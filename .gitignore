@@ -1,0 +1,12 @@
+.cache/
+
+# assistants: instructions, plans and settings stay out of the repository
+/AGENTS.md
+
+# ESP-IDF
+build/
+build-*/
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock

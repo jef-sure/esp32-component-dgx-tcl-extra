@@ -1,0 +1,8 @@
+prefix extra_pwm_
+include extra_priv.h
+type pwm {extra_pwm_t *} extra_pwm_free
+class pwm pwm
+constructor pwm {-pin int -1} {-channel int -1} {-timer int -1} {-frequency int 1000} {-resolution int 10} {-duty float 0.0}
+instance pwm duty {percent float}
+instance pwm frequency
+instance pwm stop {-level bool 0}

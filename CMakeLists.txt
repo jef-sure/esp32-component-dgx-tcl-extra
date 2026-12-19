@@ -1,0 +1,30 @@
+if(IDF_TARGET STREQUAL "linux")
+    idf_component_register()
+    return()
+endif()
+
+if(IDF_VERSION_MAJOR GREATER 5 OR (IDF_VERSION_MAJOR EQUAL 5 AND IDF_VERSION_MINOR GREATER_EQUAL 3))
+    set(drivers esp_driver_gpio esp_driver_ledc esp_driver_i2c esp_driver_spi esp_driver_uart)
+else()
+    set(drivers driver)
+endif()
+
+set(srcs)
+if(CONFIG_DGX_ENABLE_TCL)
+    set(srcs "src/adc.c" "src/pwm.c" "src/io.c" "src/i2c.c" "src/spi.c" "src/uart.c")
+endif()
+
+idf_component_register(
+    SRCS ${srcs}
+    INCLUDE_DIRS "include"
+    PRIV_INCLUDE_DIRS "src"
+    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread
+)
+
+if(CONFIG_DGX_ENABLE_TCL)
+    dgx_tcl_commands(src/extra_adc.tcmd INIT dgx_tcl_extra_adc_init)
+    dgx_tcl_commands(src/extra_pwm.tcmd INIT dgx_tcl_extra_pwm_init)
+    dgx_tcl_commands(src/extra_i2c.tcmd INIT dgx_tcl_extra_i2c_init)
+    dgx_tcl_commands(src/extra_spi.tcmd INIT dgx_tcl_extra_spi_init)
+    dgx_tcl_commands(src/extra_uart.tcmd INIT dgx_tcl_extra_uart_init)
+endif()

@@ -1,0 +1,85 @@
+# DGX Tcl Extra
+
+[Русская версия](README-ru.md)
+
+Peripheral command sets for the [DGX Tcl interpreter](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-en.md). The initial sets provide ADC, PWM (LEDC), I²C, SPI and UART. Each class can be constructed with TclOO `new` or `create`, inherited from in Tcl, and destroyed with `destroy`.
+
+## Build
+
+Add `jef-sure/dgx-tcl-extra` to the ESP-IDF project and enable `CONFIG_DGX_ENABLE_TCL`. The component uses DGX 0.12.21 or later in the 0.12 series. `dgx_tcl_need()` compiles scripts at build time and `dgx_tcl_init()` adds the sets whose commands the scripts use. The normal DGX `KEEP` rules apply to modules loaded at run time and object names computed by a script.
+
+For a firmware without build-time scripts, `dgx_tcl_extra.h` declares the individual `dgx_tcl_extra_*_init()` functions with which the program adds the sets after `dgx_tcl_init()`.
+
+## ADC and PWM
+
+```tcl
+adc create adc1 -pin 34 -atten 12
+puts [adc1 read]
+puts [adc1 millivolts]
+adc1 destroy
+
+pwm create backlight -pin 21 -frequency 5000 -resolution 10
+backlight duty 75
+puts [backlight frequency]
+backlight stop
+backlight destroy
+```
+
+`adc` reads an ADC-capable GPIO. `-atten` accepts 0, 2.5, 6 or 12 dB (default 12). `read` returns the raw ADC value and `millivolts` uses IDF calibration (on ESP32, the nominal reference of 1100 mV is used if no eFuse calibration is available). Channels on the same ADC unit share its oneshot driver. A second ADC object on the same channel is refused.
+
+`pwm` uses LEDC in the low-speed group, with optional `-channel` and `-timer` (automatic by default), `-frequency` in Hz (1000), `-resolution` in bits (10), and initial `-duty` in percent (0). `duty` takes 0–100 percent, `frequency` reads the current frequency, and `stop ?-level bool?` holds the output low or high. Timers with matching settings can serve several channels. If other firmware components use LEDC, use explicitly available channel and timer numbers; the automatic allocator tracks channels and timers managed by this set.
+
+## I²C and SPI
+
+```tcl
+i2c_bus create bus0 -sda 21 -scl 22
+if {[bus0 probe 0x44]} {
+    i2c_device create sensor -bus bus0 -address 0x44
+    sensor write [binary format H* 2400]
+    set bytes [sensor read 6]
+    sensor destroy
+}
+bus0 destroy
+
+spi_bus create bus1 -host 2 -mosi 23 -miso 19 -sclk 18
+spi_device create flash -bus bus1 -cs 5 -frequency 1000000 -mode 0
+set answer [flash transfer [binary format H* 9f000000]]
+flash destroy
+bus1 destroy
+```
+
+| Class | Options and methods |
+| --- | --- |
+| `i2c_bus` | `-sda`, `-scl`, `-port` (automatic), `-pullup` (true). `probe address ?-timeout ms?` returns whether the slave acknowledges. |
+| `i2c_device` | `-bus`, `-address` (7-bit), `-frequency` (100000 Hz). `write data`, `read count`, `transfer data count` (write followed by read with a repeated start), each with an optional `-timeout ms` (100). |
+| `spi_bus` | `-host` (2 or 3, depending on chip), `-sclk`, `-mosi`, `-miso` (unused data pin can be -1), `-max_transfer` (4092 bytes). |
+| `spi_device` | `-bus`, `-cs` (-1 leaves chip select to the program), `-frequency` (1000000 Hz), `-mode` (0–3). `write data`, `read count` (transmits zero bytes while reading), `transfer data` (full duplex). |
+
+Transfers use Tcl byte values, as produced by `binary format`. Bus objects initialize the ESP-IDF hardware and can serve several device objects. The driver remains allocated until all devices and any outstanding transactions are gone. One worker task services the I²C and SPI requests while at least one bus exists; the script pauses until its transaction finishes. Creating an I²C device while a transaction is running may raise `ESP_ERR_INVALID_STATE`; retry once the transaction ends. The application must allocate the bus and pins to the scripts, or use the bus elsewhere only after the Tcl objects have been released.
+
+## UART
+
+```tcl
+uart create serial -port 1 -tx 17 -rx 16 -baud 115200
+serial write "hello\r\n"
+set response [serial read 64 -timeout 100]
+serial destroy
+```
+
+`uart` also accepts `-bits` (5–8, default 8), `-parity none|even|odd`, `-stop one|two`, `-rx_buffer` (1024 bytes), and `-notify` (false). `available` returns the number of buffered RX bytes, `read count ?-timeout ms?` reads up to the requested count and returns what has arrived at the deadline (default 0, -1 waits without a deadline); `write data ?-timeout ms?` returns the number queued to the TX FIFO (default 1000, -1 waits without a deadline). `flush` discards buffered input. An unfinished read or write pauses between attempts, allowing other scripts to run. The same port can have one read and one write in progress.
+
+With `-notify true`, a derived class can implement `on_data count`, where `count` is the number of bytes available when the notification was posted. The application supplies a DGX Tcl message ring (`dgx_tcl_ring_init`) for these notifications. A method can read binary data with `my read $count`; the event itself does not consume any bytes.
+
+## Errors
+
+Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.
+
+```tcl
+try {
+    adc create adc1 -pin 34
+} trap {ESP_ERR ESP_ERR_INVALID_ARG} {message options} {
+    puts $message
+}
+```
+
+The component's test firmware in `test/firmware` builds the five sets against a local checkout of DGX beside this repository. It checks invalid constructor arguments without choosing board pins.

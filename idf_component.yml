@@ -1,0 +1,24 @@
+version: "0.1.0"
+description: "Peripheral and network extensions for the Tcl interpreter of DGX"
+url: https://github.com/jef-sure/esp32-component-dgx-tcl-extra
+repository: https://github.com/jef-sure/esp32-component-dgx-tcl-extra.git
+dependencies:
+  idf:
+    version: ">=5.2.0"
+  jef-sure/dgx:
+    version: "^0.12.21"
+    require: public
+license: MIT
+files:
+  exclude:
+    - "**/*"
+  include:
+    - "idf_component.yml"
+    - "CMakeLists.txt"
+    - "include/**/*.h"
+    - "src/**/*.h"
+    - "src/**/*.c"
+    - "src/**/*.tcmd"
+    - "README.md"
+    - "README-ru.md"
+    - "LICENSE"
