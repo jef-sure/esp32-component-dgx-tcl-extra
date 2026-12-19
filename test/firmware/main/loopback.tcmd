@@ -1,0 +1,9 @@
+prefix fixture_
+command fixture i2c_open
+command fixture i2c_load {data bytes}
+command fixture i2c_received
+command fixture i2c_close
+command fixture pwm_open
+command fixture pwm_start
+command fixture pwm_result
+command fixture pwm_close
