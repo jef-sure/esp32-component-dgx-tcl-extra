@@ -50,4 +50,10 @@ config DGX_TCL_EXTRA_MQTT
     help
         Add the mqtt_client TclOO class using ESP-MQTT.
 
+config DGX_TCL_EXTRA_HTTP_CLIENT
+    bool "HTTP client"
+    default n
+    help
+        Add the http_client TclOO class using the ESP-IDF HTTP client.
+
 endmenu

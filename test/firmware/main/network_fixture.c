@@ -15,6 +15,7 @@ static struct {
     atomic_int state;
     int port;
     int socket;
+    int32_t delay;
     int32_t seconds;
     size_t input_size;
     size_t output_size;
@@ -42,7 +43,7 @@ static bool socket_timeout(int fd, int seconds)
 
 /* A persistent HTTP connection may stay open after its response. The test
  * peer reads the complete Content-Length body without waiting for EOF. */
-static bool complete_http_response(void)
+static bool complete_http_message(bool request)
 {
     const uint8_t *start = peer.output;
     const uint8_t *end = start + peer.output_size;
@@ -71,7 +72,7 @@ static bool complete_http_response(void)
         }
         line = next + 1;
     }
-    return false;
+    return request;
 }
 
 static esp_err_t exchange_http(int fd)
@@ -89,7 +90,7 @@ static esp_err_t exchange_http(int fd)
         if (n < 0) return ESP_FAIL;
         if (n == 0) return peer.output_size ? ESP_OK : ESP_FAIL;
         peer.output_size += n;
-        if (complete_http_response()) return ESP_OK;
+        if (complete_http_message(false)) return ESP_OK;
     }
     return ESP_ERR_INVALID_SIZE;
 }
@@ -130,6 +131,67 @@ dgx_tcl_status_t dgx_tcl_test_net_http_result(dgx_tcl_call_t *call)
     dgx_tcl_status_t status = peer.error == ESP_OK ? dgx_tcl_return_bytes(call, peer.output, peer.output_size) : test_error(call, peer.error);
     atomic_store(&peer.state, IDLE);
     return status;
+}
+
+static esp_err_t serve_http(int fd)
+{
+    while (peer.output_size < sizeof peer.output) {
+        int n = recv(fd, peer.output + peer.output_size, sizeof peer.output - peer.output_size, 0);
+        if (n <= 0) return ESP_FAIL;
+        peer.output_size += n;
+        if (complete_http_message(true)) break;
+    }
+    if (!complete_http_message(true)) return ESP_ERR_INVALID_SIZE;
+    if (peer.delay) vTaskDelay(pdMS_TO_TICKS(peer.delay));
+    size_t sent = 0;
+    while (sent < peer.input_size) {
+        int n = send(fd, peer.input + sent, peer.input_size - sent, 0);
+        if (n <= 0) return ESP_FAIL;
+        sent += n;
+    }
+    return ESP_OK;
+}
+
+static void http_server_task(void *arg)
+{
+    int fd = accept(peer.socket, NULL, NULL);
+    peer.error = ESP_FAIL;
+    if (fd >= 0) {
+        if (socket_timeout(fd, 5)) peer.error = serve_http(fd);
+        close(fd);
+    }
+    close(peer.socket);
+    atomic_store(&peer.state, DONE);
+    vTaskDelete(NULL);
+}
+
+dgx_tcl_status_t dgx_tcl_test_net_http_serve(dgx_tcl_call_t *call, int32_t port, dgx_tcl_bytes_t data, int32_t delay)
+{
+    if (port <= 0 || port > UINT16_MAX || !data.len || data.len > sizeof peer.input || delay < 0) return test_error(call, ESP_ERR_INVALID_ARG);
+    if (atomic_load(&peer.state) != IDLE) return test_error(call, ESP_ERR_INVALID_STATE);
+    esp_err_t err = esp_netif_init();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return test_error(call, err);
+    int fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (fd < 0) return test_error(call, ESP_FAIL);
+    int reuse = 1;
+    struct sockaddr_in address = local_address(port);
+    if (!socket_timeout(fd, 5) || setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse) ||
+        bind(fd, (struct sockaddr *)&address, sizeof address) || listen(fd, 1)) {
+        close(fd);
+        return test_error(call, ESP_FAIL);
+    }
+    peer.socket = fd;
+    peer.delay = delay;
+    peer.input_size = data.len;
+    peer.output_size = 0;
+    memcpy(peer.input, data.data, data.len);
+    atomic_store(&peer.state, RUNNING);
+    if (xTaskCreate(http_server_task, "test_httpd", 4096, NULL, tskIDLE_PRIORITY + 1, NULL) != pdPASS) {
+        close(fd);
+        atomic_store(&peer.state, IDLE);
+        return test_error(call, ESP_ERR_NO_MEM);
+    }
+    return DGX_TCL_OK;
 }
 
 static esp_err_t exchange_ntp(int fd)

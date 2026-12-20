@@ -1,0 +1,6 @@
+prefix dgx_tcl_http_client_
+include extra_priv.h
+type http_client {dgx_tcl_http_client_t *} dgx_tcl_http_client_free
+class http_client http_client
+constructor http_client {-timeout int 10000} {-max_body int 16384} {-max_headers int 4096} {-ca any {}}
+instance http_client request {method {enum get post put delete head patch options}} {url any} {-body bytes {}} {-headers list {}}

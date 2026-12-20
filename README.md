@@ -222,6 +222,27 @@ The constructor accepts `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-userna
 
 With `-notify true`, a derived class can implement `on_event type` and retrieve the event using `my wait`. The application must provide a Tcl message ring. A full ring can lose notifications while the events remain available in the receive queue.
 
+## HTTP client
+
+Enable `CONFIG_DGX_TCL_EXTRA_HTTP_CLIENT` to add `http_client`. It uses an existing network interface and supports HTTP and HTTPS.
+
+```tcl
+http_client create fetch -timeout 5000 -max_body 8192
+try {
+    set response [fetch request post https://example.com/api \
+        -headers {Content-Type application/json} \
+        -body {{"temperature":21.5}}]
+    puts [dict get $response status]
+    puts [dict get $response body]
+} finally {
+    fetch destroy
+}
+```
+
+Constructor options are `-timeout` (10000 ms for network operations), `-max_body` (16384 bytes), `-max_headers` (4096 bytes), and `-ca` (server CA in PEM). HTTPS verifies the server using the supplied CA or ESP certificate bundle when enabled. Set the system clock before connecting over TLS.
+
+`request method url ?-body bytes? ?-headers list?` accepts `get`, `post`, `put`, `delete`, `head`, `patch` and `options`. Request headers are alternating names and values. Content length is derived from the binary body. The returned dictionary contains `status` (HTTP status code), `headers` (the response header block as bytes, one CRLF-terminated line per header, preserving repeated names), and `body` (binary bytes). Redirects and HTTP error status codes are returned to the script. Fixed-length, chunked and close-delimited bodies are supported. A response exceeding either configured limit raises `ESP_ERR_INVALID_SIZE`. Network work runs in the network worker, suspending the calling script during the request.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.

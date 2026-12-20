@@ -37,6 +37,9 @@ if(CONFIG_DGX_ENABLE_TCL)
     if(CONFIG_DGX_TCL_EXTRA_MQTT)
         list(APPEND srcs "src/mqtt.c")
     endif()
+    if(CONFIG_DGX_TCL_EXTRA_HTTP_CLIENT)
+        list(APPEND srcs "src/http_client.c")
+    endif()
 endif()
 
 if("${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}" VERSION_GREATER_EQUAL "5.5")
@@ -50,7 +53,7 @@ idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server mbedtls
+    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client mbedtls
 )
 
 if(CONFIG_DGX_ENABLE_TCL)
@@ -83,5 +86,8 @@ if(CONFIG_DGX_ENABLE_TCL)
     endif()
     if(CONFIG_DGX_TCL_EXTRA_MQTT)
         dgx_tcl_commands(src/extra_mqtt.tcmd INIT dgx_tcl_extra_mqtt_init)
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_HTTP_CLIENT)
+        dgx_tcl_commands(src/extra_http_client.tcmd INIT dgx_tcl_extra_http_client_init)
     endif()
 endif()
