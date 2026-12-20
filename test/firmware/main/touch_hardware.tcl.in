@@ -1,0 +1,30 @@
+touch create pad1 -pin @DGX_EXTRA_TOUCH_TEST_PIN@
+try {
+    after 100
+    set first [pad1 read]
+    if {$first <= 0} {error "touch channel has no measurement"}
+    set status [catch {touch create duplicate_touch -pin @DGX_EXTRA_TOUCH_TEST_PIN@} message options]
+    if {$status != 1 || [lrange [dict get $options -errorcode] 0 1] ne {ESP_ERR ESP_ERR_INVALID_STATE}} {error "touch duplicate channel"}
+    touch create pad2 -pin @DGX_EXTRA_TOUCH_TEST_SECOND_PIN@
+    try {
+        after 100
+        set first [pad1 read]
+        set second [pad2 read]
+        if {$first <= 0 || $second <= 0} {error "touch measurements with two channels"}
+        puts "Touch GPIO@DGX_EXTRA_TOUCH_TEST_PIN@: $first, GPIO@DGX_EXTRA_TOUCH_TEST_SECOND_PIN@: $second"
+    } finally {
+        pad2 destroy
+    }
+    after 100
+    if {[pad1 read] <= 0} {error "touch measurement after channel removal"}
+} finally {
+    pad1 destroy
+}
+touch create pad1 -pin @DGX_EXTRA_TOUCH_TEST_PIN@
+try {
+    after 100
+    if {[pad1 read] <= 0} {error "touch measurement after reopening"}
+} finally {
+    pad1 destroy
+}
+puts "Touch hardware checks passed"

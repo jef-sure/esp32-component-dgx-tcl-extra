@@ -66,3 +66,26 @@ try {
     storage destroy
 }
 puts "NVS read, write and reopen checks passed"
+
+# Retain a known set of values for the next boot. The second boot checks
+# persistence and removes these test keys.
+nvs create persistence -namespace dgx_persist
+try {
+    if {[persistence get_int marker] == 0} {
+        persistence set_int marker 12345
+        persistence set_string text {Across reset}
+        persistence set_bytes bytes [binary format H* 00ff80]
+        persistence commit
+        puts "NVS persistence prepared for next boot"
+    } else {
+        binary scan [persistence get_bytes bytes] H* data
+        if {[persistence get_int marker] != 12345 || [persistence get_string text] ne "Across reset" || $data ne "00ff80"} {
+            error "NVS data changed across reset"
+        }
+        foreach key {marker text bytes} {persistence erase $key}
+        persistence commit
+        puts "NVS persistence after reset passed"
+    }
+} finally {
+    persistence destroy
+}

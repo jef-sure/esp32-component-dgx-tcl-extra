@@ -1,0 +1,5 @@
+prefix dgx_tcl_test_net_
+command net_fixture http_start {port int} {data bytes}
+command net_fixture http_result
+command net_fixture ntp_start {seconds int}
+command net_fixture ntp_done

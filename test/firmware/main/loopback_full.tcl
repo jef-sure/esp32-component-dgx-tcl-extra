@@ -3,7 +3,7 @@
 puts "DGX Tcl Extra hardware loopback test"
 report UART [catch {test_uart 27 14} message] $message
 report SPI [catch {test_spi 23 19 18} message] $message
-report I2C [catch {test_i2c} message] $message
+report I2C [catch {test_i2c 21 22 32 33} message] $message
 report PWM [catch {test_pwm 25 26} message] $message
 report Servo [catch {test_servo 25 26} message] $message
 if {$failures} {

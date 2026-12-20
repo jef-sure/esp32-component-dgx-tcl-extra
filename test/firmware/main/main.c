@@ -7,6 +7,9 @@
 #if defined(DGX_EXTRA_UART_LOOPBACK)
 #define TEST_ASSET dgx_asset_uart_loopback
 #define TEST_ASSET_SIZE dgx_asset_uart_loopback_size
+#elif defined(DGX_EXTRA_WIFI_EXTERNAL)
+#define TEST_ASSET dgx_asset_wifi_external_config
+#define TEST_ASSET_SIZE dgx_asset_wifi_external_config_size
 #else
 #define TEST_ASSET dgx_asset_peripherals
 #define TEST_ASSET_SIZE dgx_asset_peripherals_size

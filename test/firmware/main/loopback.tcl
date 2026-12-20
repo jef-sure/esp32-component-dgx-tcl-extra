@@ -55,10 +55,10 @@ proc i2c_received {} {
     error "I2C slave did not receive data"
 }
 
-proc test_i2c {} {
-    fixture i2c_open
+proc test_i2c {sda scl slave_sda slave_scl} {
+    fixture i2c_open -sda $slave_sda -scl $slave_scl
     try {
-        i2c_bus create ibus -port 0 -sda 21 -scl 22
+        i2c_bus create ibus -port 0 -sda $sda -scl $scl
         try {
             same [ibus probe 0x42] 1 "I2C slave ACK"
             same [ibus probe 0x43] 0 "I2C absent slave NACK"
@@ -83,7 +83,7 @@ proc test_i2c {} {
         } finally {
             catch {ibus destroy}
         }
-        i2c_bus create ibus2 -port 0 -sda 21 -scl 22
+        i2c_bus create ibus2 -port 0 -sda $sda -scl $scl
         ibus2 destroy
     } finally {
         fixture i2c_close
@@ -174,4 +174,11 @@ proc test_pwm {output input} {
     } finally {
         fixture pwm_close
     }
+}
+
+proc test_gpio_pair {} {
+    report UART [catch {test_uart 17 16} message] $message
+    report SPI [catch {test_spi 17 16 18} message] $message
+    report PWM [catch {test_pwm 17 16} message] $message
+    report Servo [catch {test_servo 17 16} message] $message
 }
