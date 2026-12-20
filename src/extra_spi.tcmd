@@ -1,9 +1,9 @@
-prefix extra_spi_
+prefix dgx_tcl_spi_
 include extra_priv.h
-type spi_bus {extra_spi_bus_t *} extra_spi_bus_free
+type spi_bus {dgx_tcl_spi_bus_t *} dgx_tcl_spi_bus_free
 class spi_bus spi_bus
 constructor spi_bus {-host int 2} {-mosi int -1} {-miso int -1} {-sclk int -1} {-max_transfer int 4092}
-type spi_device {extra_spi_device_t *} extra_spi_device_free
+type spi_device {dgx_tcl_spi_device_t *} dgx_tcl_spi_device_free
 class spi_device spi_device
 constructor spi_device {-bus spi_bus} {-cs int -1} {-frequency int 1000000} {-mode int 0}
 instance spi_device read {count int}

@@ -1,6 +1,6 @@
-prefix extra_adc_
+prefix dgx_tcl_adc_
 include extra_priv.h
-type adc {extra_adc_t *} extra_adc_free
+type adc {dgx_tcl_adc_t *} dgx_tcl_adc_free
 class adc adc
 constructor adc {-pin int -1} {-atten float 12.0}
 instance adc read

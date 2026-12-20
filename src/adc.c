@@ -24,7 +24,7 @@ struct extra_adc {
     adc_cali_handle_t calibration;
 };
 
-static esp_err_t acquire_channel(extra_adc_t *adc)
+static esp_err_t acquire_channel(dgx_tcl_adc_t *adc)
 {
     const uint32_t bit = UINT32_C(1) << adc->channel;
     pthread_mutex_lock(&adc_lock);
@@ -52,7 +52,7 @@ static esp_err_t acquire_channel(extra_adc_t *adc)
     return err;
 }
 
-void extra_adc_free(extra_adc_t *adc)
+void dgx_tcl_adc_free(dgx_tcl_adc_t *adc)
 {
     if (adc->calibration) {
 #if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
@@ -73,7 +73,7 @@ void extra_adc_free(extra_adc_t *adc)
     free(adc);
 }
 
-dgx_tcl_status_t extra_adc_adc_new(dgx_tcl_call_t *call, int32_t pin, float atten)
+dgx_tcl_status_t dgx_tcl_adc_adc_new(dgx_tcl_call_t *call, int32_t pin, float atten)
 {
     if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_GPIO(pin)) return extra_error(call, ESP_ERR_INVALID_ARG);
     adc_atten_t attenuation;
@@ -87,7 +87,7 @@ dgx_tcl_status_t extra_adc_adc_new(dgx_tcl_call_t *call, int32_t pin, float atte
     adc_channel_t channel;
     esp_err_t err = adc_oneshot_io_to_channel(pin, &unit, &channel);
     if (err != ESP_OK) return extra_error(call, err);
-    extra_adc_t *adc = calloc(1, sizeof *adc);
+    dgx_tcl_adc_t *adc = calloc(1, sizeof *adc);
     if (!adc) return extra_error(call, ESP_ERR_NO_MEM);
     adc->unit = unit;
     adc->channel = channel;
@@ -100,14 +100,14 @@ dgx_tcl_status_t extra_adc_adc_new(dgx_tcl_call_t *call, int32_t pin, float atte
     return dgx_tcl_return_instance(call, adc);
 }
 
-dgx_tcl_status_t extra_adc_adc_read(dgx_tcl_call_t *call, extra_adc_t *self)
+dgx_tcl_status_t dgx_tcl_adc_adc_read(dgx_tcl_call_t *call, dgx_tcl_adc_t *self)
 {
     int raw;
     esp_err_t err = adc_oneshot_read(self->handle, self->channel, &raw);
     return err == ESP_OK ? dgx_tcl_return_int(call, raw) : extra_error(call, err);
 }
 
-static esp_err_t calibrate(extra_adc_t *adc)
+static esp_err_t calibrate(dgx_tcl_adc_t *adc)
 {
 #if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
     const adc_cali_curve_fitting_config_t config = {
@@ -127,7 +127,7 @@ static esp_err_t calibrate(extra_adc_t *adc)
 #endif
 }
 
-dgx_tcl_status_t extra_adc_adc_millivolts(dgx_tcl_call_t *call, extra_adc_t *self)
+dgx_tcl_status_t dgx_tcl_adc_adc_millivolts(dgx_tcl_call_t *call, dgx_tcl_adc_t *self)
 {
     esp_err_t err = self->calibration ? ESP_OK : calibrate(self);
     if (err != ESP_OK) return extra_error(call, err);
@@ -139,5 +139,5 @@ dgx_tcl_status_t extra_adc_adc_millivolts(dgx_tcl_call_t *call, extra_adc_t *sel
 
 dgx_tcl_status_t dgx_tcl_extra_adc_init(dgx_tcl_t *tcl)
 {
-    return dgx_tcl_add_commands(tcl, &extra_adc_commands, NULL);
+    return dgx_tcl_add_commands(tcl, &dgx_tcl_adc_commands, NULL);
 }

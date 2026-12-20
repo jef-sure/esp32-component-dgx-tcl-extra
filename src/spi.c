@@ -7,23 +7,23 @@
 #include "extra_spi_tcl.h"
 #include "io.h"
 
-struct extra_spi_bus {
+struct dgx_tcl_spi_bus {
     spi_host_device_t host;
     int32_t max_transfer;
     extra_io_worker_t *worker;
     atomic_uint refs;
 };
 
-struct extra_spi_device {
+struct dgx_tcl_spi_device {
     spi_device_handle_t handle;
-    extra_spi_bus_t *bus;
+    dgx_tcl_spi_bus_t *bus;
     atomic_uint refs;
 };
 
-static void bus_retain(extra_spi_bus_t *bus) { atomic_fetch_add(&bus->refs, 1); }
-static void device_retain(extra_spi_device_t *device) { atomic_fetch_add(&device->refs, 1); }
+static void bus_retain(dgx_tcl_spi_bus_t *bus) { atomic_fetch_add(&bus->refs, 1); }
+static void device_retain(dgx_tcl_spi_device_t *device) { atomic_fetch_add(&device->refs, 1); }
 
-void extra_spi_bus_free(extra_spi_bus_t *bus)
+void dgx_tcl_spi_bus_free(dgx_tcl_spi_bus_t *bus)
 {
     if (atomic_fetch_sub(&bus->refs, 1) != 1) return;
     spi_bus_free(bus->host);
@@ -31,28 +31,28 @@ void extra_spi_bus_free(extra_spi_bus_t *bus)
     free(bus);
 }
 
-void extra_spi_device_free(extra_spi_device_t *device)
+void dgx_tcl_spi_device_free(dgx_tcl_spi_device_t *device)
 {
     if (atomic_fetch_sub(&device->refs, 1) != 1) return;
     spi_bus_remove_device(device->handle);
-    extra_spi_bus_free(device->bus);
+    dgx_tcl_spi_bus_free(device->bus);
     free(device);
 }
 
-static void release_device_job(void *object) { extra_spi_device_free(object); }
+static void release_device_job(void *object) { dgx_tcl_spi_device_free(object); }
 
 static bool output_pin(int32_t pin)
 {
     return pin >= 0 && pin < GPIO_NUM_MAX && GPIO_IS_VALID_OUTPUT_GPIO(pin);
 }
 
-dgx_tcl_status_t extra_spi_spi_bus_new(dgx_tcl_call_t *call, int32_t host, int32_t mosi, int32_t miso, int32_t sclk, int32_t max_transfer)
+dgx_tcl_status_t dgx_tcl_spi_spi_bus_new(dgx_tcl_call_t *call, int32_t host, int32_t mosi, int32_t miso, int32_t sclk, int32_t max_transfer)
 {
     if (host < 2 || host > SOC_SPI_PERIPH_NUM || !output_pin(sclk) || (mosi != -1 && !output_pin(mosi)) ||
         (miso != -1 && (miso < 0 || miso >= GPIO_NUM_MAX || !GPIO_IS_VALID_GPIO(miso))) || (mosi == -1 && miso == -1) ||
         (mosi >= 0 && mosi == miso) || sclk == mosi || sclk == miso || max_transfer <= 0 || (size_t)max_transfer > SIZE_MAX / 8)
         return extra_error(call, ESP_ERR_INVALID_ARG);
-    extra_spi_bus_t *bus = calloc(1, sizeof *bus);
+    dgx_tcl_spi_bus_t *bus = calloc(1, sizeof *bus);
     if (!bus) return extra_error(call, ESP_ERR_NO_MEM);
     atomic_init(&bus->refs, 1);
     bus->host = (spi_host_device_t)(host - 1);
@@ -77,11 +77,11 @@ dgx_tcl_status_t extra_spi_spi_bus_new(dgx_tcl_call_t *call, int32_t host, int32
     return dgx_tcl_return_instance(call, bus);
 }
 
-dgx_tcl_status_t extra_spi_spi_device_new(dgx_tcl_call_t *call, extra_spi_bus_t *bus, int32_t cs, int32_t frequency, int32_t mode)
+dgx_tcl_status_t dgx_tcl_spi_spi_device_new(dgx_tcl_call_t *call, dgx_tcl_spi_bus_t *bus, int32_t cs, int32_t frequency, int32_t mode)
 {
     if (!bus || (cs != -1 && !output_pin(cs)) || frequency <= 0 || mode < 0 || mode > 3)
         return extra_error(call, ESP_ERR_INVALID_ARG);
-    extra_spi_device_t *device = calloc(1, sizeof *device);
+    dgx_tcl_spi_device_t *device = calloc(1, sizeof *device);
     if (!device) return extra_error(call, ESP_ERR_NO_MEM);
     atomic_init(&device->refs, 1);
     const spi_device_interface_config_t config = {
@@ -99,7 +99,7 @@ dgx_tcl_status_t extra_spi_spi_device_new(dgx_tcl_call_t *call, extra_spi_bus_t 
 
 static esp_err_t transfer(extra_io_job_t *job)
 {
-    extra_spi_device_t *device = job->object;
+    dgx_tcl_spi_device_t *device = job->object;
     spi_transaction_t transaction = {
         .length = job->input_size * 8,
         .rxlength = job->output_size * 8,
@@ -109,7 +109,7 @@ static esp_err_t transfer(extra_io_job_t *job)
     return spi_device_transmit(device->handle, &transaction);
 }
 
-static dgx_tcl_status_t start_transfer(dgx_tcl_call_t *call, extra_spi_device_t *self, const uint8_t *input, size_t count, bool receive)
+static dgx_tcl_status_t start_transfer(dgx_tcl_call_t *call, dgx_tcl_spi_device_t *self, const uint8_t *input, size_t count, bool receive)
 {
     if (call->entry) return extra_io_resume(call);
     if (count > (size_t)self->bus->max_transfer) return extra_error(call, ESP_ERR_INVALID_ARG);
@@ -124,24 +124,24 @@ static dgx_tcl_status_t start_transfer(dgx_tcl_call_t *call, extra_spi_device_t 
     return extra_io_submit(call, self->bus->worker, job);
 }
 
-dgx_tcl_status_t extra_spi_spi_device_read(dgx_tcl_call_t *call, extra_spi_device_t *self, int32_t count)
+dgx_tcl_status_t dgx_tcl_spi_spi_device_read(dgx_tcl_call_t *call, dgx_tcl_spi_device_t *self, int32_t count)
 {
     if (call->entry) return extra_io_resume(call);
     if (count < 0) return extra_error(call, ESP_ERR_INVALID_ARG);
     return start_transfer(call, self, NULL, count, true);
 }
 
-dgx_tcl_status_t extra_spi_spi_device_write(dgx_tcl_call_t *call, extra_spi_device_t *self, dgx_tcl_bytes_t data)
+dgx_tcl_status_t dgx_tcl_spi_spi_device_write(dgx_tcl_call_t *call, dgx_tcl_spi_device_t *self, dgx_tcl_bytes_t data)
 {
     return start_transfer(call, self, data.data, data.len, false);
 }
 
-dgx_tcl_status_t extra_spi_spi_device_transfer(dgx_tcl_call_t *call, extra_spi_device_t *self, dgx_tcl_bytes_t data)
+dgx_tcl_status_t dgx_tcl_spi_spi_device_transfer(dgx_tcl_call_t *call, dgx_tcl_spi_device_t *self, dgx_tcl_bytes_t data)
 {
     return start_transfer(call, self, data.data, data.len, true);
 }
 
 dgx_tcl_status_t dgx_tcl_extra_spi_init(dgx_tcl_t *tcl)
 {
-    return dgx_tcl_add_commands(tcl, &extra_spi_commands, NULL);
+    return dgx_tcl_add_commands(tcl, &dgx_tcl_spi_commands, NULL);
 }

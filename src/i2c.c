@@ -8,24 +8,24 @@
 #include "extra_i2c_tcl.h"
 #include "io.h"
 
-struct extra_i2c_bus {
+struct dgx_tcl_i2c_bus {
     i2c_master_bus_handle_t handle;
     extra_io_worker_t *worker;
     atomic_uint refs;
     pthread_mutex_t lock;
 };
 
-struct extra_i2c_device {
+struct dgx_tcl_i2c_device {
     extra_io_work_t close_work;
     i2c_master_dev_handle_t handle;
-    extra_i2c_bus_t *bus;
+    dgx_tcl_i2c_bus_t *bus;
     atomic_uint refs;
 };
 
-static void bus_retain(extra_i2c_bus_t *bus) { atomic_fetch_add(&bus->refs, 1); }
-static void device_retain(extra_i2c_device_t *device) { atomic_fetch_add(&device->refs, 1); }
+static void bus_retain(dgx_tcl_i2c_bus_t *bus) { atomic_fetch_add(&bus->refs, 1); }
+static void device_retain(dgx_tcl_i2c_device_t *device) { atomic_fetch_add(&device->refs, 1); }
 
-void extra_i2c_bus_free(extra_i2c_bus_t *bus)
+void dgx_tcl_i2c_bus_free(dgx_tcl_i2c_bus_t *bus)
 {
     if (atomic_fetch_sub(&bus->refs, 1) != 1) return;
     esp_err_t err = i2c_del_master_bus(bus->handle);
@@ -37,23 +37,23 @@ void extra_i2c_bus_free(extra_i2c_bus_t *bus)
 
 /* IDF cannot remove a device while a transaction of another device on
  * the same bus is running. Serialize removal with the transfers. */
-static void close_device(extra_i2c_device_t *device)
+static void close_device(dgx_tcl_i2c_device_t *device)
 {
     esp_err_t err = i2c_master_bus_rm_device(device->handle);
     pthread_mutex_unlock(&device->bus->lock);
     if (err != ESP_OK) ESP_LOGE("tcl_i2c", "remove device: %s", esp_err_to_name(err));
-    extra_i2c_bus_free(device->bus);
+    dgx_tcl_i2c_bus_free(device->bus);
     free(device);
 }
 
 static void close_on_worker(extra_io_work_t *work)
 {
-    extra_i2c_device_t *device = (extra_i2c_device_t *)work;
+    dgx_tcl_i2c_device_t *device = (dgx_tcl_i2c_device_t *)work;
     pthread_mutex_lock(&device->bus->lock);
     close_device(device);
 }
 
-void extra_i2c_device_free(extra_i2c_device_t *device)
+void dgx_tcl_i2c_device_free(dgx_tcl_i2c_device_t *device)
 {
     if (atomic_fetch_sub(&device->refs, 1) != 1) return;
     if (pthread_mutex_trylock(&device->bus->lock) == 0) {
@@ -64,15 +64,15 @@ void extra_i2c_device_free(extra_i2c_device_t *device)
     }
 }
 
-static void release_bus_job(void *object) { extra_i2c_bus_free(object); }
-static void release_device_job(void *object) { extra_i2c_device_free(object); }
+static void release_bus_job(void *object) { dgx_tcl_i2c_bus_free(object); }
+static void release_device_job(void *object) { dgx_tcl_i2c_device_free(object); }
 
-dgx_tcl_status_t extra_i2c_i2c_bus_new(dgx_tcl_call_t *call, int32_t sda, int32_t scl, int32_t port, bool pullup)
+dgx_tcl_status_t dgx_tcl_i2c_i2c_bus_new(dgx_tcl_call_t *call, int32_t sda, int32_t scl, int32_t port, bool pullup)
 {
     if (sda < 0 || sda >= GPIO_NUM_MAX || !GPIO_IS_VALID_OUTPUT_GPIO(sda) ||
         scl < 0 || scl >= GPIO_NUM_MAX || !GPIO_IS_VALID_OUTPUT_GPIO(scl) || sda == scl ||
         port < -1 || port >= I2C_NUM_MAX) return extra_error(call, ESP_ERR_INVALID_ARG);
-    extra_i2c_bus_t *bus = calloc(1, sizeof *bus);
+    dgx_tcl_i2c_bus_t *bus = calloc(1, sizeof *bus);
     if (!bus) return extra_error(call, ESP_ERR_NO_MEM);
     atomic_init(&bus->refs, 1);
     if (pthread_mutex_init(&bus->lock, NULL) != 0) {
@@ -101,7 +101,7 @@ dgx_tcl_status_t extra_i2c_i2c_bus_new(dgx_tcl_call_t *call, int32_t sda, int32_
 
 static esp_err_t probe(extra_io_job_t *job)
 {
-    extra_i2c_bus_t *bus = job->object;
+    dgx_tcl_i2c_bus_t *bus = job->object;
     pthread_mutex_lock(&bus->lock);
     esp_err_t err = i2c_master_probe(bus->handle, job->argument, job->timeout);
     pthread_mutex_unlock(&bus->lock);
@@ -109,7 +109,7 @@ static esp_err_t probe(extra_io_job_t *job)
     return err == ESP_ERR_NOT_FOUND ? ESP_OK : err;
 }
 
-dgx_tcl_status_t extra_i2c_i2c_bus_probe(dgx_tcl_call_t *call, extra_i2c_bus_t *self, int32_t address, int32_t timeout)
+dgx_tcl_status_t dgx_tcl_i2c_i2c_bus_probe(dgx_tcl_call_t *call, dgx_tcl_i2c_bus_t *self, int32_t address, int32_t timeout)
 {
     if (call->entry) return extra_io_resume(call);
     if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("I2C transactions require a script that can wait"));
@@ -126,10 +126,10 @@ dgx_tcl_status_t extra_i2c_i2c_bus_probe(dgx_tcl_call_t *call, extra_i2c_bus_t *
     return extra_io_submit(call, self->worker, job);
 }
 
-dgx_tcl_status_t extra_i2c_i2c_device_new(dgx_tcl_call_t *call, extra_i2c_bus_t *bus, int32_t address, int32_t frequency)
+dgx_tcl_status_t dgx_tcl_i2c_i2c_device_new(dgx_tcl_call_t *call, dgx_tcl_i2c_bus_t *bus, int32_t address, int32_t frequency)
 {
     if (!bus || address < 0 || address > 0x7f || frequency <= 0) return extra_error(call, ESP_ERR_INVALID_ARG);
-    extra_i2c_device_t *device = calloc(1, sizeof *device);
+    dgx_tcl_i2c_device_t *device = calloc(1, sizeof *device);
     if (!device) return extra_error(call, ESP_ERR_NO_MEM);
     atomic_init(&device->refs, 1);
     const i2c_device_config_t config = {
@@ -152,7 +152,7 @@ dgx_tcl_status_t extra_i2c_i2c_device_new(dgx_tcl_call_t *call, extra_i2c_bus_t 
 
 static esp_err_t transfer(extra_io_job_t *job)
 {
-    extra_i2c_device_t *device = job->object;
+    dgx_tcl_i2c_device_t *device = job->object;
     esp_err_t err;
     pthread_mutex_lock(&device->bus->lock);
     if (job->input_size && job->output_size)
@@ -163,7 +163,7 @@ static esp_err_t transfer(extra_io_job_t *job)
     return err;
 }
 
-static dgx_tcl_status_t start_transfer(dgx_tcl_call_t *call, extra_i2c_device_t *self, const uint8_t *data, size_t size, int32_t count, int32_t timeout)
+static dgx_tcl_status_t start_transfer(dgx_tcl_call_t *call, dgx_tcl_i2c_device_t *self, const uint8_t *data, size_t size, int32_t count, int32_t timeout)
 {
     if (call->entry) return extra_io_resume(call);
     if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("I2C transactions require a script that can wait"));
@@ -178,22 +178,22 @@ static dgx_tcl_status_t start_transfer(dgx_tcl_call_t *call, extra_i2c_device_t 
     return extra_io_submit(call, self->bus->worker, job);
 }
 
-dgx_tcl_status_t extra_i2c_i2c_device_read(dgx_tcl_call_t *call, extra_i2c_device_t *self, int32_t count, int32_t timeout)
+dgx_tcl_status_t dgx_tcl_i2c_i2c_device_read(dgx_tcl_call_t *call, dgx_tcl_i2c_device_t *self, int32_t count, int32_t timeout)
 {
     return start_transfer(call, self, NULL, 0, count, timeout);
 }
 
-dgx_tcl_status_t extra_i2c_i2c_device_write(dgx_tcl_call_t *call, extra_i2c_device_t *self, dgx_tcl_bytes_t data, int32_t timeout)
+dgx_tcl_status_t dgx_tcl_i2c_i2c_device_write(dgx_tcl_call_t *call, dgx_tcl_i2c_device_t *self, dgx_tcl_bytes_t data, int32_t timeout)
 {
     return start_transfer(call, self, data.data, data.len, 0, timeout);
 }
 
-dgx_tcl_status_t extra_i2c_i2c_device_transfer(dgx_tcl_call_t *call, extra_i2c_device_t *self, dgx_tcl_bytes_t data, int32_t count, int32_t timeout)
+dgx_tcl_status_t dgx_tcl_i2c_i2c_device_transfer(dgx_tcl_call_t *call, dgx_tcl_i2c_device_t *self, dgx_tcl_bytes_t data, int32_t count, int32_t timeout)
 {
     return start_transfer(call, self, data.data, data.len, count, timeout);
 }
 
 dgx_tcl_status_t dgx_tcl_extra_i2c_init(dgx_tcl_t *tcl)
 {
-    return dgx_tcl_add_commands(tcl, &extra_i2c_commands, NULL);
+    return dgx_tcl_add_commands(tcl, &dgx_tcl_i2c_commands, NULL);
 }

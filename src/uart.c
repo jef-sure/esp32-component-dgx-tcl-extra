@@ -23,7 +23,7 @@ struct extra_uart {
 };
 
 typedef struct {
-    extra_uart_t *owner;
+    dgx_tcl_uart_t *owner;
     int64_t deadline;
     size_t transferred;
     uint8_t data[];
@@ -33,7 +33,7 @@ typedef struct {
  * requested. Tcl receives a notification and reads the bytes itself. */
 static void uart_event_task(void *arg)
 {
-    extra_uart_t *uart = arg;
+    dgx_tcl_uart_t *uart = arg;
     uart_event_t event;
     while (xQueueReceive(uart->events, &event, portMAX_DELAY) == pdTRUE) {
         if (atomic_load(&uart->stopping)) break;
@@ -51,7 +51,7 @@ static void uart_event_task(void *arg)
     vTaskDelete(NULL);
 }
 
-static void release_uart(extra_uart_t *uart)
+static void release_uart(dgx_tcl_uart_t *uart)
 {
     if (--uart->refs) return;
     if (uart->stopped) {
@@ -66,13 +66,13 @@ static void release_uart(extra_uart_t *uart)
     free(uart);
 }
 
-void extra_uart_free(extra_uart_t *uart)
+void dgx_tcl_uart_free(dgx_tcl_uart_t *uart)
 {
     release_uart(uart);
 }
 
-dgx_tcl_status_t extra_uart_uart_new(dgx_tcl_call_t *call, int32_t port, int32_t tx, int32_t rx, int32_t baud, int32_t bits,
-                                     extra_uart_parity_t parity, extra_uart_stop_t stop, int32_t rx_buffer, bool notify)
+dgx_tcl_status_t dgx_tcl_uart_uart_new(dgx_tcl_call_t *call, int32_t port, int32_t tx, int32_t rx, int32_t baud, int32_t bits,
+                                     dgx_tcl_uart_parity_t parity, dgx_tcl_uart_stop_t stop, int32_t rx_buffer, bool notify)
 {
     if (port < 0 || port >= UART_NUM_MAX || baud <= 0 || bits < 5 || bits > 8 || rx_buffer <= UART_HW_FIFO_LEN(port) ||
         (tx != -1 && (tx < 0 || tx >= GPIO_NUM_MAX || !GPIO_IS_VALID_OUTPUT_GPIO(tx))) ||
@@ -80,7 +80,7 @@ dgx_tcl_status_t extra_uart_uart_new(dgx_tcl_call_t *call, int32_t port, int32_t
         (tx >= 0 && tx == rx)) return extra_error(call, ESP_ERR_INVALID_ARG);
     if (uart_is_driver_installed(port)) return extra_error(call, ESP_ERR_INVALID_STATE);
     if (notify && !call->tcl->config.ring) return dgx_tcl_error(call, DGX_TCL_LIT("UART notifications need a Tcl message ring"));
-    extra_uart_t *uart = calloc(1, sizeof *uart);
+    dgx_tcl_uart_t *uart = calloc(1, sizeof *uart);
     if (!uart) return extra_error(call, ESP_ERR_NO_MEM);
     uart->port = port;
     uart->tcl = call->tcl;
@@ -95,8 +95,8 @@ dgx_tcl_status_t extra_uart_uart_new(dgx_tcl_call_t *call, int32_t port, int32_t
     }
     const uart_config_t config = {
         .baud_rate = baud, .data_bits = (uart_word_length_t)(bits - 5),
-        .parity = parity == EXTRA_UART_PARITY_EVEN ? UART_PARITY_EVEN : parity == EXTRA_UART_PARITY_ODD ? UART_PARITY_ODD : UART_PARITY_DISABLE,
-        .stop_bits = stop == EXTRA_UART_STOP_TWO ? UART_STOP_BITS_2 : UART_STOP_BITS_1,
+        .parity = parity == DGX_TCL_UART_PARITY_EVEN ? UART_PARITY_EVEN : parity == DGX_TCL_UART_PARITY_ODD ? UART_PARITY_ODD : UART_PARITY_DISABLE,
+        .stop_bits = stop == DGX_TCL_UART_STOP_TWO ? UART_STOP_BITS_2 : UART_STOP_BITS_1,
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE, .source_clk = UART_SCLK_DEFAULT,
     };
     err = uart_param_config(port, &config);
@@ -111,20 +111,20 @@ dgx_tcl_status_t extra_uart_uart_new(dgx_tcl_call_t *call, int32_t port, int32_t
         }
     }
     if (err != ESP_OK) {
-        extra_uart_free(uart);
+        dgx_tcl_uart_free(uart);
         return extra_error(call, err);
     }
     return dgx_tcl_return_instance(call, uart);
 }
 
-dgx_tcl_status_t extra_uart_uart_available(dgx_tcl_call_t *call, extra_uart_t *self)
+dgx_tcl_status_t dgx_tcl_uart_uart_available(dgx_tcl_call_t *call, dgx_tcl_uart_t *self)
 {
     size_t count;
     esp_err_t err = uart_get_buffered_data_len(self->port, &count);
     return err == ESP_OK ? dgx_tcl_return_int(call, count) : extra_error(call, err);
 }
 
-static uart_io_t *start_io(dgx_tcl_call_t *call, extra_uart_t *uart, int32_t timeout, size_t size)
+static uart_io_t *start_io(dgx_tcl_call_t *call, dgx_tcl_uart_t *uart, int32_t timeout, size_t size)
 {
     if (size > SIZE_MAX - sizeof(uart_io_t)) return NULL;
     uart_io_t *io = calloc(1, sizeof *io + size);
@@ -140,7 +140,7 @@ static void finish_io(dgx_tcl_call_t *call, bool read)
 {
     uart_io_t *io = (uart_io_t *)call->state;
     if (!io) return;
-    extra_uart_t *uart = io->owner;
+    dgx_tcl_uart_t *uart = io->owner;
     if (read) uart->reading = false;
     else uart->writing = false;
     free(io);
@@ -148,7 +148,7 @@ static void finish_io(dgx_tcl_call_t *call, bool read)
     release_uart(uart);
 }
 
-dgx_tcl_status_t extra_uart_uart_read(dgx_tcl_call_t *call, extra_uart_t *self, int32_t count, int32_t timeout)
+dgx_tcl_status_t dgx_tcl_uart_uart_read(dgx_tcl_call_t *call, dgx_tcl_uart_t *self, int32_t count, int32_t timeout)
 {
     if (call->entry == DGX_TCL_ENTRY_CANCEL) {
         finish_io(call, true);
@@ -179,7 +179,7 @@ dgx_tcl_status_t extra_uart_uart_read(dgx_tcl_call_t *call, extra_uart_t *self, 
     return status;
 }
 
-dgx_tcl_status_t extra_uart_uart_write(dgx_tcl_call_t *call, extra_uart_t *self, dgx_tcl_bytes_t data, int32_t timeout)
+dgx_tcl_status_t dgx_tcl_uart_uart_write(dgx_tcl_call_t *call, dgx_tcl_uart_t *self, dgx_tcl_bytes_t data, int32_t timeout)
 {
     if (call->entry == DGX_TCL_ENTRY_CANCEL) {
         finish_io(call, false);
@@ -210,7 +210,7 @@ dgx_tcl_status_t extra_uart_uart_write(dgx_tcl_call_t *call, extra_uart_t *self,
     return status;
 }
 
-dgx_tcl_status_t extra_uart_uart_flush(dgx_tcl_call_t *call, extra_uart_t *self)
+dgx_tcl_status_t dgx_tcl_uart_uart_flush(dgx_tcl_call_t *call, dgx_tcl_uart_t *self)
 {
     if (self->reading) return extra_error(call, ESP_ERR_INVALID_STATE);
     esp_err_t err = uart_flush_input(self->port);
@@ -219,5 +219,5 @@ dgx_tcl_status_t extra_uart_uart_flush(dgx_tcl_call_t *call, extra_uart_t *self)
 
 dgx_tcl_status_t dgx_tcl_extra_uart_init(dgx_tcl_t *tcl)
 {
-    return dgx_tcl_add_commands(tcl, &extra_uart_commands, NULL);
+    return dgx_tcl_add_commands(tcl, &dgx_tcl_uart_commands, NULL);
 }

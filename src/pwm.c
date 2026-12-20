@@ -54,7 +54,7 @@ static uint32_t duty_count(int32_t bits, float percent)
     return (uint32_t)((float)((UINT32_C(1) << bits) - 1) * (percent / 100.0f) + 0.5f);
 }
 
-static esp_err_t configure_pwm(extra_pwm_t *pwm, int32_t channel, int32_t timer, int32_t frequency, float duty)
+static esp_err_t configure_pwm(dgx_tcl_pwm_t *pwm, int32_t channel, int32_t timer, int32_t frequency, float duty)
 {
     for (int i = 0; i < SOC_LEDC_CHANNEL_NUM; ++i)
         if (channels[i].used && channels[i].pin == pwm->pin) return ESP_ERR_INVALID_STATE;
@@ -96,7 +96,7 @@ static esp_err_t configure_pwm(extra_pwm_t *pwm, int32_t channel, int32_t timer,
     return ESP_OK;
 }
 
-void extra_pwm_free(extra_pwm_t *pwm)
+void dgx_tcl_pwm_free(dgx_tcl_pwm_t *pwm)
 {
     pthread_mutex_lock(&pwm_lock);
     ledc_stop(LEDC_LOW_SPEED_MODE, pwm->channel, 0);
@@ -107,12 +107,12 @@ void extra_pwm_free(extra_pwm_t *pwm)
     free(pwm);
 }
 
-dgx_tcl_status_t extra_pwm_pwm_new(dgx_tcl_call_t *call, int32_t pin, int32_t channel, int32_t timer, int32_t frequency, int32_t resolution, float duty)
+dgx_tcl_status_t dgx_tcl_pwm_pwm_new(dgx_tcl_call_t *call, int32_t pin, int32_t channel, int32_t timer, int32_t frequency, int32_t resolution, float duty)
 {
     if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_OUTPUT_GPIO(pin) || channel < -1 || channel >= SOC_LEDC_CHANNEL_NUM ||
         timer < -1 || timer >= SOC_LEDC_TIMER_NUM || frequency <= 0 || resolution < 1 || resolution > SOC_LEDC_TIMER_BIT_WIDTH ||
         !(duty >= 0.0f && duty <= 100.0f)) return extra_error(call, ESP_ERR_INVALID_ARG);
-    extra_pwm_t *pwm = calloc(1, sizeof *pwm);
+    dgx_tcl_pwm_t *pwm = calloc(1, sizeof *pwm);
     if (!pwm) return extra_error(call, ESP_ERR_NO_MEM);
     pwm->pin = pin;
     pwm->resolution = resolution;
@@ -126,7 +126,7 @@ dgx_tcl_status_t extra_pwm_pwm_new(dgx_tcl_call_t *call, int32_t pin, int32_t ch
     return dgx_tcl_return_instance(call, pwm);
 }
 
-dgx_tcl_status_t extra_pwm_pwm_duty(dgx_tcl_call_t *call, extra_pwm_t *self, float percent)
+dgx_tcl_status_t dgx_tcl_pwm_pwm_duty(dgx_tcl_call_t *call, dgx_tcl_pwm_t *self, float percent)
 {
     if (!(percent >= 0.0f && percent <= 100.0f)) return extra_error(call, ESP_ERR_INVALID_ARG);
     esp_err_t err = percent == 100.0f ? ledc_stop(LEDC_LOW_SPEED_MODE, self->channel, 1) :
@@ -134,12 +134,12 @@ dgx_tcl_status_t extra_pwm_pwm_duty(dgx_tcl_call_t *call, extra_pwm_t *self, flo
     return err == ESP_OK ? DGX_TCL_OK : extra_error(call, err);
 }
 
-dgx_tcl_status_t extra_pwm_pwm_frequency(dgx_tcl_call_t *call, extra_pwm_t *self)
+dgx_tcl_status_t dgx_tcl_pwm_pwm_frequency(dgx_tcl_call_t *call, dgx_tcl_pwm_t *self)
 {
     return dgx_tcl_return_int(call, ledc_get_freq(LEDC_LOW_SPEED_MODE, self->timer));
 }
 
-dgx_tcl_status_t extra_pwm_pwm_stop(dgx_tcl_call_t *call, extra_pwm_t *self, bool level)
+dgx_tcl_status_t dgx_tcl_pwm_pwm_stop(dgx_tcl_call_t *call, dgx_tcl_pwm_t *self, bool level)
 {
     esp_err_t err = ledc_stop(LEDC_LOW_SPEED_MODE, self->channel, level);
     return err == ESP_OK ? DGX_TCL_OK : extra_error(call, err);
@@ -147,5 +147,5 @@ dgx_tcl_status_t extra_pwm_pwm_stop(dgx_tcl_call_t *call, extra_pwm_t *self, boo
 
 dgx_tcl_status_t dgx_tcl_extra_pwm_init(dgx_tcl_t *tcl)
 {
-    return dgx_tcl_add_commands(tcl, &extra_pwm_commands, NULL);
+    return dgx_tcl_add_commands(tcl, &dgx_tcl_pwm_commands, NULL);
 }

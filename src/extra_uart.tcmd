@@ -1,6 +1,6 @@
-prefix extra_uart_
+prefix dgx_tcl_uart_
 include extra_priv.h
-type uart {extra_uart_t *} extra_uart_free
+type uart {dgx_tcl_uart_t *} dgx_tcl_uart_free
 class uart uart
 constructor uart {-port int -1} {-tx int -1} {-rx int -1} {-baud int 115200} {-bits int 8} {-parity {enum none even odd} none} {-stop {enum one two} one} {-rx_buffer int 1024} {-notify bool 0}
 instance uart available

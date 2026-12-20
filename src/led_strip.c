@@ -38,7 +38,7 @@ static void release_pin(int32_t pin)
     pthread_mutex_unlock(&pins_lock);
 }
 
-void extra_led_strip_free(extra_led_strip_t *strip)
+void dgx_tcl_led_strip_free(dgx_tcl_led_strip_t *strip)
 {
     if (atomic_fetch_sub(&strip->refs, 1) != 1) return;
     esp_err_t err = led_strip_del(strip->handle);
@@ -49,32 +49,32 @@ void extra_led_strip_free(extra_led_strip_t *strip)
 }
 
 static const led_model_t models[] = {
-    [EXTRA_LED_STRIP_MODEL_WS2812] = LED_MODEL_WS2812,
-    [EXTRA_LED_STRIP_MODEL_SK6812] = LED_MODEL_SK6812,
-    [EXTRA_LED_STRIP_MODEL_WS2811] = LED_MODEL_WS2811,
+    [DGX_TCL_LED_STRIP_MODEL_WS2812] = LED_MODEL_WS2812,
+    [DGX_TCL_LED_STRIP_MODEL_SK6812] = LED_MODEL_SK6812,
+    [DGX_TCL_LED_STRIP_MODEL_WS2811] = LED_MODEL_WS2811,
 };
 
-static led_color_component_format_t color_order(extra_led_strip_order_t order)
+static led_color_component_format_t color_order(dgx_tcl_led_strip_order_t order)
 {
     switch (order) {
-        case EXTRA_LED_STRIP_ORDER_RGB: return LED_STRIP_COLOR_COMPONENT_FMT_RGB;
-        case EXTRA_LED_STRIP_ORDER_GRBW: return LED_STRIP_COLOR_COMPONENT_FMT_GRBW;
-        case EXTRA_LED_STRIP_ORDER_RGBW: return LED_STRIP_COLOR_COMPONENT_FMT_RGBW;
+        case DGX_TCL_LED_STRIP_ORDER_RGB: return LED_STRIP_COLOR_COMPONENT_FMT_RGB;
+        case DGX_TCL_LED_STRIP_ORDER_GRBW: return LED_STRIP_COLOR_COMPONENT_FMT_GRBW;
+        case DGX_TCL_LED_STRIP_ORDER_RGBW: return LED_STRIP_COLOR_COMPONENT_FMT_RGBW;
         default: return LED_STRIP_COLOR_COMPONENT_FMT_GRB;
     }
 }
 
-dgx_tcl_status_t extra_led_strip_led_strip_new(dgx_tcl_call_t *call, int32_t pin, int32_t count, extra_led_strip_model_t model,
-                                               extra_led_strip_order_t order, bool dma)
+dgx_tcl_status_t dgx_tcl_led_strip_led_strip_new(dgx_tcl_call_t *call, int32_t pin, int32_t count, dgx_tcl_led_strip_model_t model,
+                                               dgx_tcl_led_strip_order_t order, bool dma)
 {
     if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_OUTPUT_GPIO(pin) || count <= 0)
         return extra_error(call, ESP_ERR_INVALID_ARG);
-    if ((unsigned)model >= sizeof models / sizeof models[0] || order > EXTRA_LED_STRIP_ORDER_RGBW)
+    if ((unsigned)model >= sizeof models / sizeof models[0] || order > DGX_TCL_LED_STRIP_ORDER_RGBW)
         return extra_error(call, ESP_ERR_INVALID_ARG);
     const led_color_component_format_t format = color_order(order);
     if ((size_t)count > heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / format.format.num_components)
         return extra_error(call, ESP_ERR_NO_MEM);
-    extra_led_strip_t *strip = calloc(1, sizeof *strip);
+    dgx_tcl_led_strip_t *strip = calloc(1, sizeof *strip);
     if (!strip) return extra_error(call, ESP_ERR_NO_MEM);
     if (!claim_pin(pin)) {
         free(strip);
@@ -105,25 +105,25 @@ dgx_tcl_status_t extra_led_strip_led_strip_new(dgx_tcl_call_t *call, int32_t pin
     return dgx_tcl_return_instance(call, strip);
 }
 
-dgx_tcl_status_t extra_led_strip_led_strip_count(dgx_tcl_call_t *call, extra_led_strip_t *self)
+dgx_tcl_status_t dgx_tcl_led_strip_led_strip_count(dgx_tcl_call_t *call, dgx_tcl_led_strip_t *self)
 {
     return dgx_tcl_return_int(call, self->count);
 }
 
-static esp_err_t check_color(extra_led_strip_t *strip, int32_t red, int32_t green, int32_t blue, int32_t white)
+static esp_err_t check_color(dgx_tcl_led_strip_t *strip, int32_t red, int32_t green, int32_t blue, int32_t white)
 {
     if ((uint32_t)red > 255 || (uint32_t)green > 255 || (uint32_t)blue > 255 || (uint32_t)white > 255 ||
         (!strip->rgbw && white)) return ESP_ERR_INVALID_ARG;
     return atomic_load(&strip->busy) ? ESP_ERR_INVALID_STATE : ESP_OK;
 }
 
-static esp_err_t set_pixel(extra_led_strip_t *strip, int32_t index, int32_t red, int32_t green, int32_t blue, int32_t white)
+static esp_err_t set_pixel(dgx_tcl_led_strip_t *strip, int32_t index, int32_t red, int32_t green, int32_t blue, int32_t white)
 {
     if (strip->rgbw) return led_strip_set_pixel_rgbw(strip->handle, index, red, green, blue, white);
     return led_strip_set_pixel(strip->handle, index, red, green, blue);
 }
 
-dgx_tcl_status_t extra_led_strip_led_strip_set(dgx_tcl_call_t *call, extra_led_strip_t *self, int32_t index, int32_t red,
+dgx_tcl_status_t dgx_tcl_led_strip_led_strip_set(dgx_tcl_call_t *call, dgx_tcl_led_strip_t *self, int32_t index, int32_t red,
                                                int32_t green, int32_t blue, int32_t white)
 {
     if (index < 0 || index >= self->count) return extra_error(call, ESP_ERR_INVALID_ARG);
@@ -132,7 +132,7 @@ dgx_tcl_status_t extra_led_strip_led_strip_set(dgx_tcl_call_t *call, extra_led_s
     return err == ESP_OK ? DGX_TCL_OK : extra_error(call, err);
 }
 
-dgx_tcl_status_t extra_led_strip_led_strip_fill(dgx_tcl_call_t *call, extra_led_strip_t *self, int32_t red, int32_t green,
+dgx_tcl_status_t dgx_tcl_led_strip_led_strip_fill(dgx_tcl_call_t *call, dgx_tcl_led_strip_t *self, int32_t red, int32_t green,
                                                 int32_t blue, int32_t white)
 {
     esp_err_t err = check_color(self, red, green, blue, white);
@@ -143,15 +143,15 @@ dgx_tcl_status_t extra_led_strip_led_strip_fill(dgx_tcl_call_t *call, extra_led_
 
 static esp_err_t refresh(extra_io_job_t *job)
 {
-    extra_led_strip_t *strip = job->object;
+    dgx_tcl_led_strip_t *strip = job->object;
     esp_err_t err = job->argument ? led_strip_clear(strip->handle) : led_strip_refresh(strip->handle);
     atomic_store(&strip->busy, false);
     return err;
 }
 
-static void release_strip_job(void *object) { extra_led_strip_free(object); }
+static void release_strip_job(void *object) { dgx_tcl_led_strip_free(object); }
 
-static dgx_tcl_status_t start_refresh(dgx_tcl_call_t *call, extra_led_strip_t *strip, bool clear)
+static dgx_tcl_status_t start_refresh(dgx_tcl_call_t *call, dgx_tcl_led_strip_t *strip, bool clear)
 {
     if (call->entry) return extra_io_resume(call);
     if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("LED strip refresh requires a script that can wait"));
@@ -169,17 +169,17 @@ static dgx_tcl_status_t start_refresh(dgx_tcl_call_t *call, extra_led_strip_t *s
     return extra_io_submit(call, strip->worker, job);
 }
 
-dgx_tcl_status_t extra_led_strip_led_strip_show(dgx_tcl_call_t *call, extra_led_strip_t *self)
+dgx_tcl_status_t dgx_tcl_led_strip_led_strip_show(dgx_tcl_call_t *call, dgx_tcl_led_strip_t *self)
 {
     return start_refresh(call, self, false);
 }
 
-dgx_tcl_status_t extra_led_strip_led_strip_clear(dgx_tcl_call_t *call, extra_led_strip_t *self)
+dgx_tcl_status_t dgx_tcl_led_strip_led_strip_clear(dgx_tcl_call_t *call, dgx_tcl_led_strip_t *self)
 {
     return start_refresh(call, self, true);
 }
 
 dgx_tcl_status_t dgx_tcl_extra_led_strip_init(dgx_tcl_t *tcl)
 {
-    return dgx_tcl_add_commands(tcl, &extra_led_strip_commands, NULL);
+    return dgx_tcl_add_commands(tcl, &dgx_tcl_led_strip_commands, NULL);
 }

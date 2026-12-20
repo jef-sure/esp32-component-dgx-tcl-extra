@@ -1,2 +1,2 @@
-prefix extra_esp_
+prefix dgx_tcl_esp_
 command esp info

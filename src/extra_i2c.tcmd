@@ -1,10 +1,10 @@
-prefix extra_i2c_
+prefix dgx_tcl_i2c_
 include extra_priv.h
-type i2c_bus {extra_i2c_bus_t *} extra_i2c_bus_free
+type i2c_bus {dgx_tcl_i2c_bus_t *} dgx_tcl_i2c_bus_free
 class i2c_bus i2c_bus
 constructor i2c_bus {-sda int -1} {-scl int -1} {-port int -1} {-pullup bool 1}
 instance i2c_bus probe {address int} {-timeout int 100}
-type i2c_device {extra_i2c_device_t *} extra_i2c_device_free
+type i2c_device {dgx_tcl_i2c_device_t *} dgx_tcl_i2c_device_free
 class i2c_device i2c_device
 constructor i2c_device {-bus i2c_bus} {-address int -1} {-frequency int 100000}
 instance i2c_device read {count int} {-timeout int 100}

@@ -13,7 +13,7 @@
 #include "extra_priv.h"
 #include "extra_esp_tcl.h"
 
-dgx_tcl_status_t extra_esp_info(dgx_tcl_call_t *call)
+dgx_tcl_status_t dgx_tcl_esp_info(dgx_tcl_call_t *call)
 {
     esp_chip_info_t chip;
     esp_chip_info(&chip);
@@ -56,5 +56,5 @@ dgx_tcl_status_t extra_esp_info(dgx_tcl_call_t *call)
 
 dgx_tcl_status_t dgx_tcl_extra_esp_init(dgx_tcl_t *tcl)
 {
-    return dgx_tcl_add_commands(tcl, &extra_esp_commands, NULL);
+    return dgx_tcl_add_commands(tcl, &dgx_tcl_esp_commands, NULL);
 }
