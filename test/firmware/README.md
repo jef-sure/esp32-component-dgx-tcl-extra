@@ -30,6 +30,14 @@ idf.py -B build-pair -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.pair -D DGX_EXTR
 
 На чипе с ёмкостными входами добавьте `sdkconfig.touch.defaults` к настройкам и укажите два свободных GPIO, поддерживающих эту периферию, в `DGX_EXTRA_TOUCH_TEST_PIN` и `DGX_EXTRA_TOUCH_TEST_SECOND_PIN`. Самопроверка читает оба канала, проверяет отказ второго объекта на занятом канале, удаление одного канала и повторное создание. Для обычной ESP32 подходят GPIO4 и GPIO27, если они свободны.
 
+## ESP32-S3 N16R8
+
+Сборка для платы с 16 МБ flash, 8 МБ октальной PSRAM и встроенным RGB на GPIO48 использует профиль учебных примеров. Проверяется заполнение до 4 МиБ в PSRAM, освобождение и повторное выделение буфера, ёмкостные входы GPIO4/5 и сетевые наборы. В последовательности RGB нужно визуально убедиться в появлении красного, зелёного и синего цветов и выключении светодиода.
+
+```sh
+idf.py -B build-s3 -D IDF_TARGET=esp32s3 -D SDKCONFIG=sdkconfig.s3 -D 'SDKCONFIG_DEFAULTS=../../examples/s3_tutorial/sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.network.defaults;sdkconfig.touch.defaults;sdkconfig.rgb.defaults' -D DGX_EXTRA_TOUCH_TEST_PIN=4 -D DGX_EXTRA_TOUCH_TEST_SECOND_PIN=5 -D DGX_EXTRA_LED_STRIP_TEST_PIN=48 build
+```
+
 ## Аппаратная самопроверка ESP32
 
 Для проверки UART, SPI, PWM и I²C нужен обычный ESP32 с двумя контроллерами I²C (например, ESP32-WROOM-32). На свободной плате соединить выводы:

@@ -1,0 +1,16 @@
+led_strip create visual_rgb -pin @DGX_EXTRA_LED_STRIP_TEST_PIN@ -count 1
+try {
+    foreach {red green blue name} {24 0 0 red 0 24 0 green 0 0 24 blue} {
+        puts "RGB visual check: $name"
+        visual_rgb fill $red $green $blue
+        visual_rgb show
+        after 750
+    }
+    visual_rgb clear
+} finally {
+    visual_rgb destroy
+}
+led_strip create visual_rgb -pin @DGX_EXTRA_LED_STRIP_TEST_PIN@ -count 1
+visual_rgb clear
+visual_rgb destroy
+puts "RGB visual sequence finished"

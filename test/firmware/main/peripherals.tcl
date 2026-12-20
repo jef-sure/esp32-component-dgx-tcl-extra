@@ -30,6 +30,23 @@ binary scan [check_buffer read 0 5] H* contents
 if {$contents ne "01ff000201"} {error "buffer write"}
 check_invalid [catch {check_buffer read 4 2} message options] $options
 check_buffer destroy
+if {[dict get $chip psram_bytes] > 0} {
+    set free [dict get $chip psram_free]
+    set size [expr {$free >= 4194304 ? 4194304 : ($free / 4) * 2}]
+    if {$size < 2} {error "no PSRAM for buffer check"}
+    buffer create psram_check -size $size -memory psram
+    try {
+        psram_check fill [binary format H* 0102]
+        if {[psram_check sum] != ($size / 2) * 3} {error "PSRAM buffer sum"}
+        binary scan [psram_check read [expr {$size - 2}] 2] H* contents
+        if {$contents ne "0102"} {error "PSRAM buffer contents"}
+    } finally {
+        psram_check destroy
+    }
+    buffer create psram_check -size $size -memory psram
+    psram_check destroy
+    puts "PSRAM $size bytes checked and reopened"
+}
 check_invalid [catch {nvs create invalid_namespace -namespace {}} message options] $options
 puts "Buffer and NVS constructor checks passed"
 
