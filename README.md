@@ -83,6 +83,17 @@ backlight destroy
 
 `pwm` uses LEDC in the low-speed group, with optional `-channel` and `-timer` (automatic by default), `-frequency` in Hz (1000), `-resolution` in bits (10), and initial `-duty` in percent (0). `duty` takes 0–100 percent, `frequency` reads the current frequency, and `stop ?-level bool?` holds the output low or high. Timers with matching settings can serve several channels. If other firmware components use LEDC, use explicitly available channel and timer numbers; the automatic allocator tracks channels and timers managed by this set.
 
+### Servo motors
+
+A servo motor is controlled by a `pwm` object at 50 Hz (a 20 ms period). Duty cycles of 5, 7.5 and 10 percent correspond to pulse widths of 1000, 1500 and 2000 microseconds. Choose pulse limits according to the particular servo's specifications.
+
+```tcl
+pwm create servo -pin 7 -frequency 50 -resolution 14 -duty 7.5
+servo duty 10
+```
+
+[Lesson 13 for ESP32-S3](examples/s3_tutorial/main/lessons/13_servo.tcl) reads a potentiometer through `adc` and calculates the pulse width in Tcl.
+
 ## I²C and SPI
 
 ```tcl
