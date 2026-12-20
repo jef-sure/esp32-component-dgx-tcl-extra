@@ -18,6 +18,12 @@ dependencies:
     require: private
     matches:
       - if: "$CONFIG{DGX_TCL_EXTRA_MDNS} == True"
+  espressif/mqtt:
+    version: "^1.0.0"
+    require: private
+    rules:
+      - if: "idf_version >=6.0"
+      - if: "$CONFIG{DGX_TCL_EXTRA_MQTT} == True"
 license: MIT
 files:
   exclude:

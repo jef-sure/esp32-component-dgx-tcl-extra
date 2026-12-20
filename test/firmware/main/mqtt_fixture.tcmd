@@ -1,0 +1,3 @@
+prefix dgx_tcl_test_mqtt_
+command mqtt_fixture start
+command mqtt_fixture result

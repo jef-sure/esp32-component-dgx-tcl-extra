@@ -193,6 +193,35 @@ puts [clock format [clock seconds] -format {%Y-%m-%d %H:%M:%S}]
 
 An `sntp` object starts the system SNTP client with the specified server. `wait ?-timeout ms?` waits for its first synchronization, for up to 15000 ms by default. `synced` becomes true after synchronization. `destroy` stops the client and the system clock keeps running. One client may be active at a time. Synchronization needs a configured network interface.
 
+## MQTT client
+
+Enable `CONFIG_DGX_TCL_EXTRA_MQTT` to add `mqtt_client`. The client uses an existing network interface and MQTT 3.1.1. ESP-IDF 5.x includes ESP-MQTT, and ESP-IDF 6.x uses the managed `espressif/mqtt` component.
+
+```tcl
+mqtt_client create mq -uri mqtt://192.168.1.10:1883 -client_id sensor1
+try {
+    mq connect
+    mq subscribe sensors/temperature -qos 1
+    mq publish sensors/status online -qos 1 -retain true
+    while {[mq connected]} {
+        set event [mq wait -timeout 1000]
+        if {$event ne {} && [dict get $event type] eq "message"} {
+            puts "[dict get $event topic]: [dict get $event payload]"
+        }
+    }
+} finally {
+    mq destroy
+}
+```
+
+The constructor accepts `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-username`, `-password`, `-ca` (broker CA in PEM), `-keepalive` (60 seconds), `-reconnect` (true), `-max_message` (16384 bytes for topic and payload together), `-queue` (8 events) and `-notify` (false). With `mqtts://`, the client verifies the broker using the supplied CA or the ESP certificate bundle when enabled. Set the system clock before connecting over TLS.
+
+`connect ?-timeout ms?` (15000) waits for the broker, `connected` returns the connection state, and `disconnect` stops the MQTT task. Automatic reconnection uses a clean MQTT session, so subscribe again after each `connected` event. `subscribe topic ?-qos 0|1|2?`, `unsubscribe topic` and `publish topic payload ?-qos 0|1|2? ?-retain bool?` return the packet ID (0 for QoS 0 publication). Publication sends the bytes through ESP-MQTT. MQTT operations that may block run in the network worker, suspending only the calling script.
+
+`wait ?-timeout ms?` returns the next event dictionary (0 checks immediately, -1 waits indefinitely, an expired wait returns an empty value). All events have `type` and `id`. The `message` event also has `topic`, binary `payload`, `qos`, `retain` and `dup`. `connected` has `session_present`; `subscribed` has the granted `qos` (128 indicates refusal). The `published` event acknowledges QoS 1 or 2 publication, `unsubscribed` acknowledges removal of a subscription, and `disconnected` reports loss or explicit closure. `error` supplies `error_type`, `reason`, `tls_error` and `socket_error`. `lost` counts dropped events, including oversized or incomplete messages and a full receive queue. Incoming fragments are assembled before delivery.
+
+With `-notify true`, a derived class can implement `on_event type` and retrieve the event using `my wait`. The application must provide a Tcl message ring. A full ring can lose notifications while the events remain available in the receive queue.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.

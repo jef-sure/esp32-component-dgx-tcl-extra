@@ -34,17 +34,23 @@ if(CONFIG_DGX_ENABLE_TCL)
     if(CONFIG_DGX_TCL_EXTRA_CLOCK)
         list(APPEND srcs "src/clock.c" "src/sntp.c")
     endif()
+    if(CONFIG_DGX_TCL_EXTRA_MQTT)
+        list(APPEND srcs "src/mqtt.c")
+    endif()
 endif()
 
 if("${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}" VERSION_GREATER_EQUAL "5.5")
     list(APPEND drivers esp_driver_touch_sens)
+endif()
+if(IDF_VERSION_MAJOR LESS 6)
+    list(APPEND drivers mqtt)
 endif()
 
 idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server
+    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server mbedtls
 )
 
 if(CONFIG_DGX_ENABLE_TCL)
@@ -74,5 +80,8 @@ if(CONFIG_DGX_ENABLE_TCL)
     if(CONFIG_DGX_TCL_EXTRA_CLOCK)
         dgx_tcl_commands(src/extra_clock.tcmd INIT dgx_tcl_extra_clock_init)
         dgx_tcl_commands(src/extra_sntp.tcmd INIT dgx_tcl_extra_sntp_init)
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_MQTT)
+        dgx_tcl_commands(src/extra_mqtt.tcmd INIT dgx_tcl_extra_mqtt_init)
     endif()
 endif()

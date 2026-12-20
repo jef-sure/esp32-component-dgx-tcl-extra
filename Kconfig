@@ -44,4 +44,10 @@ config DGX_TCL_EXTRA_CLOCK
     help
         Add clock commands using the system time and an SNTP client.
 
+config DGX_TCL_EXTRA_MQTT
+    bool "MQTT client"
+    default n
+    help
+        Add the mqtt_client TclOO class using ESP-MQTT.
+
 endmenu

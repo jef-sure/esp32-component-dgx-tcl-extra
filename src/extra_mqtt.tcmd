@@ -1,0 +1,14 @@
+prefix dgx_tcl_mqtt_
+include extra_priv.h
+type mqtt_client {dgx_tcl_mqtt_client_t *} dgx_tcl_mqtt_client_free
+class mqtt_client mqtt_client
+constructor mqtt_client {-uri any} {-client_id any {}} {-username any {}} {-password any {}} {-ca any {}} {-keepalive int 60} {-reconnect bool 1} {-max_message int 16384} {-queue int 8} {-notify bool 0}
+instance mqtt_client connect {-timeout int 15000}
+instance mqtt_client disconnect
+instance mqtt_client connected
+instance mqtt_client subscribe {topic any} {-qos int 0}
+instance mqtt_client unsubscribe {topic any}
+instance mqtt_client publish {topic any} {payload bytes} {-qos int 0} {-retain bool 0}
+instance mqtt_client wait {-timeout int 0}
+instance mqtt_client lost
+callback mqtt_client on_event type
