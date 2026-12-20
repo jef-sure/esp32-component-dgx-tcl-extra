@@ -26,4 +26,22 @@ config DGX_TCL_EXTRA_WIFI
         Add the wifi_station TclOO class for scanning and connecting to
         Wi-Fi networks on chips with a Wi-Fi radio.
 
+config DGX_TCL_EXTRA_HTTP_SERVER
+    bool "HTTP server"
+    default n
+    help
+        Add the http_server TclOO class using the ESP-IDF HTTP server.
+
+config DGX_TCL_EXTRA_MDNS
+    bool "mDNS responder"
+    default n
+    help
+        Add the mdns TclOO class for local hostname and service discovery.
+
+config DGX_TCL_EXTRA_CLOCK
+    bool "Wall clock and SNTP"
+    default n
+    help
+        Add clock commands using the system time and an SNTP client.
+
 endmenu

@@ -46,3 +46,5 @@ idf.py -B build-loopback -p PORT flash monitor
 ```sh
 idf.py -B build-wifi -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.wifi -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.wifi.defaults' build
 ```
+
+Добавьте `sdkconfig.network.defaults` к списку настроек для проверки HTTP, mDNS и формата системных часов. Для проверки реальных HTTP-запросов и разрешения имени используется пример `17_web_rgb`, для получения времени от NTP-сервера — `18_ntp_clock` из `examples/s3_tutorial`.

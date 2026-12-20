@@ -2,7 +2,7 @@
 
 [Русская версия](README-ru.md)
 
-Peripheral command sets for the [DGX Tcl interpreter](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-en.md). The sets provide ADC, PWM (LEDC), I²C, SPI, UART, addressable RGB LEDs and chip information. Each class can be constructed with TclOO `new` or `create`, inherited from in Tcl, and destroyed with `destroy`.
+Peripheral and network command sets for the [DGX Tcl interpreter](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-en.md). Each class can be constructed with TclOO `new` or `create`, inherited from in Tcl, and destroyed with `destroy`.
 
 ## Build
 
@@ -161,6 +161,37 @@ wifi destroy
 ```
 
 `scan ?-hidden bool? ?-limit count?` returns a flat list of four-element groups (SSID, RSSI in dBm, channel and security type), up to 64 networks by default. `connect -ssid name ?-password text? ?-timeout ms?` waits for an IPv4 address from DHCP, `connected` checks the connection and address, `ip` returns the address, and `reason` returns the last access-point disconnection reason code for a managed station. `connect` and `disconnect` are available on an owned interface. The driver keeps the password in RAM. Scanning and connecting pause the script while they run on a separate network task. Disconnect before calling `connect` again. A connection timeout raises `ESP_ERR_TIMEOUT`.
+
+## HTTP server and mDNS
+
+`http_server` is enabled with `CONFIG_DGX_TCL_EXTRA_HTTP_SERVER`. It listens on `-port` (80), with a `-max_body` limit (4096 bytes), UDP `-control_port` (32768), and `-request_timeout` (10000 ms) for the script's response. Its `wait ?-timeout ms?` method returns a dictionary with the request `id`, `method`, `path`, URL-encoded `query`, and binary `body`. An expired wait returns an empty value (0 checks immediately, -1 waits indefinitely). Routes are handled in Tcl. The ESP-IDF server task serves requests sequentially.
+
+```tcl
+http_server create web -port 80
+mdns create discovery -hostname dgx
+discovery add_service _http 80
+while {1} {
+    set req [web wait]
+    web respond [dict get $req id] -type text/plain -body {Hello from Tcl}
+}
+```
+
+`respond id ?-status code? ?-type mime? ?-body data?` completes a request and waits for the send to finish. The defaults are status 200 and type `text/plain`. An expired or already answered request ID raises an error. The script pauses while receiving a request or sending a response.
+
+`mdns` is enabled with `CONFIG_DGX_TCL_EXTRA_MDNS` and uses Espressif's mDNS component. A single object owns the responder, and `-hostname` specifies its name without the `.local` suffix. Its `add_service service port ?-protocol tcp|udp?` and `remove_service service ?-protocol tcp|udp?` methods advertise or remove services such as `_http`. Destroying the object releases its services and the responder. The application must allocate the responder to the script. Both classes use an already configured network interface.
+
+## Wall clock
+
+Enable `CONFIG_DGX_TCL_EXTRA_CLOCK` for `clock seconds` (seconds since the start of 1970) and `clock format seconds ?-format pattern? ?-gmt bool?`, with formats provided by ESP-IDF's `strftime`. `clock timezone zone` sets the system time zone using POSIX TZ syntax. Seconds are limited to the range of Tcl's 32-bit integers.
+
+```tcl
+clock timezone {CET-1CEST,M3.5.0,M10.5.0/3}
+sntp create ntp -server pool.ntp.org
+ntp wait -timeout 20000
+puts [clock format [clock seconds] -format {%Y-%m-%d %H:%M:%S}]
+```
+
+An `sntp` object starts the system SNTP client with the specified server. `wait ?-timeout ms?` waits for its first synchronization, for up to 15000 ms by default. `synced` becomes true after synchronization. `destroy` stops the client and the system clock keeps running. One client may be active at a time. Synchronization needs a configured network interface.
 
 ## Errors
 

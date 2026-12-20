@@ -13,6 +13,11 @@ dependencies:
     require: private
     matches:
       - if: "$CONFIG{DGX_TCL_EXTRA_LED_STRIP} == True"
+  espressif/mdns:
+    version: "^1.14.0"
+    require: private
+    matches:
+      - if: "$CONFIG{DGX_TCL_EXTRA_MDNS} == True"
 license: MIT
 files:
   exclude:
@@ -35,6 +40,8 @@ files:
     - "examples/s3_tutorial/sdkconfig.rgb.defaults"
     - "examples/s3_tutorial/sdkconfig.touch.defaults"
     - "examples/s3_tutorial/sdkconfig.wifi.defaults"
+    - "examples/s3_tutorial/sdkconfig.web.defaults"
+    - "examples/s3_tutorial/sdkconfig.clock.defaults"
     - "examples/s3_tutorial/main/CMakeLists.txt"
     - "examples/s3_tutorial/main/idf_component.yml"
     - "examples/s3_tutorial/main/main.c"

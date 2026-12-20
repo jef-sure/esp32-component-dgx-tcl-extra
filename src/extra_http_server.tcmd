@@ -1,0 +1,7 @@
+prefix dgx_tcl_http_server_
+include extra_priv.h
+type http_server {dgx_tcl_http_server_t *} dgx_tcl_http_server_free
+class http_server http_server
+constructor http_server {-port int 80} {-control_port int 32768} {-max_body int 4096} {-request_timeout int 10000}
+instance http_server wait {-timeout int -1}
+instance http_server respond {id int} {-status int 200} {-type any text/plain} {-body bytes {}}

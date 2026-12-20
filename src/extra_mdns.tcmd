@@ -1,0 +1,7 @@
+prefix dgx_tcl_mdns_
+include extra_priv.h
+type mdns {dgx_tcl_mdns_t *} dgx_tcl_mdns_free
+class mdns mdns
+constructor mdns {-hostname any}
+instance mdns add_service {service any} {port int} {-protocol {enum tcp udp} tcp}
+instance mdns remove_service {service any} {-protocol {enum tcp udp} tcp}

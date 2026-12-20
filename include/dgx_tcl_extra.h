@@ -23,6 +23,13 @@ dgx_tcl_status_t dgx_tcl_extra_led_strip_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_touch_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_WIFI is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_wifi_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_HTTP_SERVER is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_http_server_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_MDNS is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_mdns_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_CLOCK is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_clock_init(dgx_tcl_t *tcl);
+dgx_tcl_status_t dgx_tcl_extra_sntp_init(dgx_tcl_t *tcl);
 
 #ifdef __cplusplus
 }

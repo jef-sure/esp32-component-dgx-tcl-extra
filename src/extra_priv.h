@@ -20,6 +20,9 @@ typedef struct dgx_tcl_nvs dgx_tcl_nvs_t;
 typedef struct dgx_tcl_buffer dgx_tcl_buffer_t;
 typedef struct dgx_tcl_touch dgx_tcl_touch_t;
 typedef struct dgx_tcl_wifi_station dgx_tcl_wifi_station_t;
+typedef struct dgx_tcl_http_server dgx_tcl_http_server_t;
+typedef struct dgx_tcl_mdns dgx_tcl_mdns_t;
+typedef struct dgx_tcl_sntp dgx_tcl_sntp_t;
 
 void dgx_tcl_adc_free(dgx_tcl_adc_t *adc);
 void dgx_tcl_pwm_free(dgx_tcl_pwm_t *pwm);
@@ -33,3 +36,6 @@ void dgx_tcl_nvs_free(dgx_tcl_nvs_t *storage);
 void dgx_tcl_buffer_free(dgx_tcl_buffer_t *buffer);
 void dgx_tcl_touch_free(dgx_tcl_touch_t *touch);
 void dgx_tcl_wifi_station_free(dgx_tcl_wifi_station_t *station);
+void dgx_tcl_http_server_free(dgx_tcl_http_server_t *server);
+void dgx_tcl_mdns_free(dgx_tcl_mdns_t *responder);
+void dgx_tcl_sntp_free(dgx_tcl_sntp_t *client);

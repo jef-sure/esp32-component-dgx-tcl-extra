@@ -169,7 +169,10 @@ static esp_err_t run_scan(extra_io_job_t *job)
     const wifi_scan_config_t config = {.show_hidden = job->value};
     esp_err_t err = esp_wifi_scan_start(&config, true);
     if (err != ESP_OK) {
-        if (err == ESP_ERR_WIFI_TIMEOUT) esp_wifi_clear_ap_list();
+        if (err == ESP_ERR_WIFI_TIMEOUT) {
+            esp_wifi_scan_stop();
+            esp_wifi_clear_ap_list();
+        }
         return err;
     }
     uint16_t count = 0;

@@ -25,6 +25,15 @@ if(CONFIG_DGX_ENABLE_TCL)
     if(CONFIG_DGX_TCL_EXTRA_WIFI)
         list(APPEND srcs "src/wifi.c")
     endif()
+    if(CONFIG_DGX_TCL_EXTRA_HTTP_SERVER)
+        list(APPEND srcs "src/http_server.c")
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_MDNS)
+        list(APPEND srcs "src/mdns.c")
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_CLOCK)
+        list(APPEND srcs "src/clock.c" "src/sntp.c")
+    endif()
 endif()
 
 if("${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}" VERSION_GREATER_EQUAL "5.5")
@@ -35,7 +44,7 @@ idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event
+    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server
 )
 
 if(CONFIG_DGX_ENABLE_TCL)
@@ -55,5 +64,15 @@ if(CONFIG_DGX_ENABLE_TCL)
     endif()
     if(CONFIG_DGX_TCL_EXTRA_WIFI)
         dgx_tcl_commands(src/extra_wifi.tcmd INIT dgx_tcl_extra_wifi_init)
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_HTTP_SERVER)
+        dgx_tcl_commands(src/extra_http_server.tcmd INIT dgx_tcl_extra_http_server_init)
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_MDNS)
+        dgx_tcl_commands(src/extra_mdns.tcmd INIT dgx_tcl_extra_mdns_init)
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_CLOCK)
+        dgx_tcl_commands(src/extra_clock.tcmd INIT dgx_tcl_extra_clock_init)
+        dgx_tcl_commands(src/extra_sntp.tcmd INIT dgx_tcl_extra_sntp_init)
     endif()
 endif()

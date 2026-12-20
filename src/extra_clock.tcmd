@@ -1,0 +1,5 @@
+prefix dgx_tcl_clock_
+include extra_priv.h
+command clock seconds
+command clock format {seconds int} {-format any {%a %b %d %H:%M:%S %Z %Y}} {-gmt bool 0}
+command clock timezone {zone any}

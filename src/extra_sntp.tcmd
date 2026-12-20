@@ -1,0 +1,7 @@
+prefix dgx_tcl_sntp_
+include extra_priv.h
+type sntp {dgx_tcl_sntp_t *} dgx_tcl_sntp_free
+class sntp sntp
+constructor sntp {-server any pool.ntp.org}
+instance sntp wait {-timeout int 15000}
+instance sntp synced
