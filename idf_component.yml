@@ -25,6 +25,7 @@ files:
     - "src/**/*.h"
     - "src/**/*.c"
     - "src/**/*.tcmd"
+    - "tcl/servo.tcl"
     - "README.md"
     - "README-ru.md"
     - "LICENSE"

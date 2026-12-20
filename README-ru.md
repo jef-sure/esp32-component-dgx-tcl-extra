@@ -85,14 +85,24 @@ backlight destroy
 
 ### Сервопривод
 
-Сервопривод управляется объектом `pwm` с частотой 50 Гц (период 20 мс). Заполнение 5, 7.5 и 10 процентов соответствует импульсам 1000, 1500 и 2000 мкс. Границы длительности импульса выбираются по характеристикам конкретного сервопривода.
+Класс [`servo`](tcl/servo.tcl) написан на Tcl и наследует `pwm`. Он настраивает частоту 50 Гц и разрядность 14 бит. Метод `angle degrees` задаёт положение от 0 до 180 градусов. Опции `-min_us` и `-max_us` задают границы длительности импульса в микросекундах (1000 и 2000 по умолчанию), `-pin`, `-channel` и `-timer` передаются базовому классу. До первого вызова `angle` заполнение равно нулю.
 
 ```tcl
-pwm create servo -pin 7 -frequency 50 -resolution 14 -duty 7.5
-servo duty 10
+servo create arm -pin 7 -min_us 1000 -max_us 2000
+arm angle 90
+arm angle 180
+arm stop
+arm destroy
 ```
 
-В [уроке 13 для ESP32-S3](examples/s3_tutorial/main/lessons/13_servo.tcl) положение задаётся потенциометром через `adc`, а длительность импульса вычисляется на Tcl.
+Определение класса компилируется в один Tcl-модуль с использующим его скриптом. В `CMakeLists.txt` приложения после `idf_component_register()` укажите оба файла.
+
+```cmake
+idf_component_get_property(extra_dir jef-sure__dgx-tcl-extra COMPONENT_DIR)
+dgx_tcl_need(app.tcl "${extra_dir}/tcl/servo.tcl")
+```
+
+В [уроке 13 для ESP32-S3](examples/s3_tutorial/main/lessons/13_servo.tcl) положение задаётся потенциометром через `adc`.
 
 ## I²C и SPI
 

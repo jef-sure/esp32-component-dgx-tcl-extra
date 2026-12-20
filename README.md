@@ -85,14 +85,24 @@ backlight destroy
 
 ### Servo motors
 
-A servo motor is controlled by a `pwm` object at 50 Hz (a 20 ms period). Duty cycles of 5, 7.5 and 10 percent correspond to pulse widths of 1000, 1500 and 2000 microseconds. Choose pulse limits according to the particular servo's specifications.
+The [`servo`](tcl/servo.tcl) class is written in Tcl and inherits from `pwm`. It sets the frequency to 50 Hz and resolution to 14 bits. Its `angle degrees` method sets the position from 0 to 180 degrees. Options `-min_us` and `-max_us` set the pulse limits in microseconds (1000 and 2000 by default), while `-pin`, `-channel` and `-timer` are passed to the base class. The initial duty cycle is zero.
 
 ```tcl
-pwm create servo -pin 7 -frequency 50 -resolution 14 -duty 7.5
-servo duty 10
+servo create arm -pin 7 -min_us 1000 -max_us 2000
+arm angle 90
+arm angle 180
+arm stop
+arm destroy
 ```
 
-[Lesson 13 for ESP32-S3](examples/s3_tutorial/main/lessons/13_servo.tcl) reads a potentiometer through `adc` and calculates the pulse width in Tcl.
+Compile the class definition into the same Tcl module as the script that uses it. In the application's `CMakeLists.txt`, specify both files after `idf_component_register()`.
+
+```cmake
+idf_component_get_property(extra_dir jef-sure__dgx-tcl-extra COMPONENT_DIR)
+dgx_tcl_need(app.tcl "${extra_dir}/tcl/servo.tcl")
+```
+
+[Lesson 13 for ESP32-S3](examples/s3_tutorial/main/lessons/13_servo.tcl) reads the position of a potentiometer through `adc`.
 
 ## I²C and SPI
 
