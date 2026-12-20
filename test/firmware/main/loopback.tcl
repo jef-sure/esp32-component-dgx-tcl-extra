@@ -2,17 +2,6 @@
 # UART: 27 -> 14; SPI: 23 -> 19; PWM: 25 -> 26.
 # I2C: 21 <-> 32 (SDA), 22 <-> 33 (SCL).
 set failures 0
-set rx_events 0
-set heartbeat 0
-
-proc same {actual expected label} {
-    if {$actual ne $expected} {error "$label: expected $expected, got $actual"}
-}
-proc same_bytes {actual expected label} {
-    binary scan $actual H* a
-    binary scan $expected H* b
-    same $a $b $label
-}
 proc between {actual low high label} {
     if {$actual < $low || $actual > $high} {error "$label: expected $low..$high, got $actual"}
 }
@@ -24,43 +13,6 @@ proc report {label status message} {
         puts "FAIL $label: $message"
         incr failures
     }
-}
-
-oo::class create uart_receiver {
-    superclass uart
-    method on_data {count} {
-        global rx_events
-        incr rx_events
-    }
-}
-
-proc test_uart {} {
-    global rx_events heartbeat
-    set rx_events 0
-    uart_receiver create serial -port 1 -tx 27 -rx 14 -baud 115200 -notify 1
-    try {
-        set data [binary format H* [string repeat 00017f80ff55aa 37]]
-        same [serial write $data -timeout 500] 259 "UART write count"
-        for {set i 0} {$rx_events == 0 && $i < 50} {incr i} {after 2}
-        if {$rx_events == 0} {error "UART on_data was not called"}
-        same_bytes [serial read 259 -timeout 500] $data "UART RX"
-        same [serial available] 0 "UART RX remaining"
-        set heartbeat 0
-        after 5 {set heartbeat 1}
-        same [serial read 1 -timeout 30] {} "UART read timeout"
-        same $heartbeat 1 "UART wait lets another script run"
-    } finally {
-        serial destroy
-    }
-    # Destroy an object while its read is paused, then take the port again.
-    uart create cancelled -port 1 -tx 27 -rx 14
-    after 5 {cancelled destroy}
-    if {![catch {cancelled read 1 -timeout 300} message options]} {
-        error "UART read survived object destruction"
-    }
-    same [lrange [dict get $options -errorcode] 0 1] {ESP_ERR ESP_ERR_INVALID_STATE} "UART cancel error"
-    uart create recreated -port 1 -tx 27 -rx 14
-    recreated destroy
 }
 
 proc test_spi {} {
@@ -198,7 +150,7 @@ proc test_pwm {} {
 }
 
 puts "DGX Tcl Extra hardware loopback test"
-report UART [catch {test_uart} message] $message
+report UART [catch {test_uart 27 14} message] $message
 report SPI [catch {test_spi} message] $message
 report I2C [catch {test_i2c} message] $message
 report PWM [catch {test_pwm} message] $message

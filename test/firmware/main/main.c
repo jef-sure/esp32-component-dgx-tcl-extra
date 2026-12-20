@@ -4,6 +4,13 @@
 #ifdef DGX_EXTRA_LOOPBACK
 #include "loopback.h"
 #endif
+#if defined(DGX_EXTRA_UART_LOOPBACK)
+#define TEST_ASSET dgx_asset_uart_loopback
+#define TEST_ASSET_SIZE dgx_asset_uart_loopback_size
+#else
+#define TEST_ASSET dgx_asset_peripherals
+#define TEST_ASSET_SIZE dgx_asset_peripherals_size
+#endif
 
 void app_main(void)
 {
@@ -11,13 +18,13 @@ void app_main(void)
     static dgx_tcl_t tcl;
     static dgx_tcl_unit_t module;
     dgx_tcl_config_t config = dgx_tcl_config_default(&memory);
-#ifdef DGX_EXTRA_LOOPBACK
+#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK)
     static dgx_tcl_ring_t messages;
     if (dgx_tcl_ring_init(&messages, 2048) != DGX_TCL_OK) return;
     config.ring = &messages;
 #endif
     if (dgx_tcl_init(&tcl, &config) == DGX_TCL_OK) {
-        if (dgx_tcl_load(&tcl, dgx_asset_peripherals, dgx_asset_peripherals_size, &module) == DGX_TCL_OK &&
+        if (dgx_tcl_load(&tcl, TEST_ASSET, TEST_ASSET_SIZE, &module) == DGX_TCL_OK &&
             dgx_tcl_start(&tcl, &module, 0) == DGX_TCL_OK) {
             while (dgx_tcl_step_wait(&tcl, 1000, -1) != -1) {
             }
@@ -26,6 +33,8 @@ void app_main(void)
     }
 #ifdef DGX_EXTRA_LOOPBACK
     loopback_cleanup();
+#endif
+#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK)
     dgx_tcl_ring_deinit(&messages);
 #endif
 }
