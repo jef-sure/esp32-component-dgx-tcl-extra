@@ -16,6 +16,9 @@ typedef struct dgx_tcl_spi_bus dgx_tcl_spi_bus_t;
 typedef struct dgx_tcl_spi_device dgx_tcl_spi_device_t;
 typedef struct extra_uart dgx_tcl_uart_t;
 typedef struct extra_led_strip dgx_tcl_led_strip_t;
+typedef struct dgx_tcl_nvs dgx_tcl_nvs_t;
+typedef struct dgx_tcl_buffer dgx_tcl_buffer_t;
+typedef struct dgx_tcl_touch dgx_tcl_touch_t;
 
 void dgx_tcl_adc_free(dgx_tcl_adc_t *adc);
 void dgx_tcl_pwm_free(dgx_tcl_pwm_t *pwm);
@@ -25,3 +28,6 @@ void dgx_tcl_spi_bus_free(dgx_tcl_spi_bus_t *bus);
 void dgx_tcl_spi_device_free(dgx_tcl_spi_device_t *device);
 void dgx_tcl_uart_free(dgx_tcl_uart_t *uart);
 void dgx_tcl_led_strip_free(dgx_tcl_led_strip_t *strip);
+void dgx_tcl_nvs_free(dgx_tcl_nvs_t *storage);
+void dgx_tcl_buffer_free(dgx_tcl_buffer_t *buffer);
+void dgx_tcl_touch_free(dgx_tcl_touch_t *touch);

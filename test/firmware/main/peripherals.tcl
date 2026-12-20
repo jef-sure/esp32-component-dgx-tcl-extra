@@ -21,3 +21,14 @@ if {[string length [dict get $chip mac]] != 17 || [dict get $chip psram_free] > 
     error "bad chip memory or MAC information"
 }
 puts "Chip information checks passed"
+buffer create check_buffer -size 5
+check_buffer fill [binary format H* 0102]
+binary scan [check_buffer read 0 5] H* contents
+if {$contents ne "0102010201" || [check_buffer sum] != 7} {error "buffer fill or sum"}
+check_buffer write 1 [binary format H* ff00]
+binary scan [check_buffer read 0 5] H* contents
+if {$contents ne "01ff000201"} {error "buffer write"}
+check_invalid [catch {check_buffer read 4 2} message options] $options
+check_buffer destroy
+check_invalid [catch {nvs create invalid_namespace -namespace {}} message options] $options
+puts "Buffer and NVS constructor checks passed"

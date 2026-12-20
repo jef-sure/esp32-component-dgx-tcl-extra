@@ -1,15 +1,18 @@
 cmake_minimum_required(VERSION 3.16)
 
 set(DGX_TUTORIAL_LESSON "01_hello" CACHE STRING "Name of the Tcl lesson to build")
-set_property(CACHE DGX_TUTORIAL_LESSON PROPERTY STRINGS 01_hello 02_chip 03_rgb 04_rainbow 05_button)
+set_property(CACHE DGX_TUTORIAL_LESSON PROPERTY STRINGS 01_hello 02_chip 03_rgb 04_rainbow 05_button 06_touch 08_psram 09_preferences 10_pwm 11_potentiometer 13_servo)
 if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/main/lessons/${DGX_TUTORIAL_LESSON}.tcl")
     message(FATAL_ERROR "Unknown Tcl lesson: ${DGX_TUTORIAL_LESSON}")
 endif()
 if(NOT DEFINED SDKCONFIG)
     set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig")
 endif()
-if(DGX_TUTORIAL_LESSON MATCHES "^(03_rgb|04_rainbow|05_button)$")
+if(DGX_TUTORIAL_LESSON MATCHES "^(03_rgb|04_rainbow|05_button|06_touch|09_preferences|11_potentiometer)$")
     set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;sdkconfig.rgb.defaults")
+endif()
+if(DGX_TUTORIAL_LESSON STREQUAL "06_touch")
+    list(APPEND SDKCONFIG_DEFAULTS sdkconfig.touch.defaults)
 endif()
 
 # Use local checkouts when this is an example inside the repository. ESP-IDF
@@ -39,4 +42,5 @@ if(EXISTS "${extra_dir}/include/dgx_tcl_extra.h")
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_BINARY_DIR}/dependencies.lock")
 project(dgx_tcl_s3_tutorial)

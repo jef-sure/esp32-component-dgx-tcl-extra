@@ -10,4 +10,12 @@ config DGX_TCL_EXTRA_LED_STRIP
         and an RMT channel. The component manager adds that driver when
         this option is enabled.
 
+config DGX_TCL_EXTRA_TOUCH
+    bool "Capacitive touch inputs"
+    depends on SOC_TOUCH_SENSOR_SUPPORTED
+    default n
+    help
+        Add the touch TclOO class using the ESP-IDF touch sensor driver
+        available in ESP-IDF 5.5 and later.
+
 endmenu

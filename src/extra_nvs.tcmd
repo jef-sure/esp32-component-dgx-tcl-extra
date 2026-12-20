@@ -1,0 +1,13 @@
+prefix dgx_tcl_nvs_
+include extra_priv.h
+type nvs {dgx_tcl_nvs_t *} dgx_tcl_nvs_free
+class nvs nvs
+constructor nvs {-namespace any} {-readonly bool 0}
+instance nvs get_int {key any} {fallback int 0}
+instance nvs get_string {key any} {fallback any {}}
+instance nvs get_bytes {key any} {fallback bytes {}}
+instance nvs set_int {key any} {value int}
+instance nvs set_string {key any} {value any}
+instance nvs set_bytes {key any} {value bytes}
+instance nvs erase {key any}
+instance nvs commit

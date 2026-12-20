@@ -34,6 +34,36 @@ rgb destroy
 
 В [примерах для ESP32-S3 N16R8](examples/s3_tutorial/README.md) — вывод в порт, сведения о чипе, управление цветом, радуга и кнопка BOOT.
 
+## Сенсорные входы, постоянная память и буферы
+
+Класс `touch` включается настройкой `CONFIG_DGX_TCL_EXTRA_TOUCH` с ESP-IDF 5.5 и новее на чипах с ёмкостными входами. Все объекты делят непрерывно сканирующий контроллер, метод `read` возвращает последний отсчёт. Скрипт может определить порог относительно значения в отсутствие касания.
+
+```tcl
+touch create key -pin 4
+after 100
+puts [key read]
+key destroy
+```
+
+`nvs` открывает пространство имён в основном разделе NVS. Методы `get_int`, `get_string`, `get_bytes` принимают ключ и необязательное значение на случай отсутствия ключа (0 или пустое значение). Запись выполняют `set_int`, `set_string`, `set_bytes`, `erase` и `commit`. Опция `-readonly true` открывает хранилище для чтения. Двоичные данные, в том числе с нулевыми байтами, сохраняются через `set_bytes`. Ошибка инициализации раздела передаётся скрипту.
+
+```tcl
+nvs create settings -namespace my_app
+settings set_int volume 23
+settings commit
+puts [settings get_int volume 10]
+settings destroy
+```
+
+`buffer` выделяет и обнуляет буфер из `-size` байтов в `-memory internal` (по умолчанию) или `psram`. Методы `size`, `read offset count`, `write offset data`, `fill data ?-offset offset? ?-count count?` и `sum ?-offset offset? ?-count count?` работают с байтами. `fill` повторяет образец, `sum` считает сумму беззнаковых байтов по модулю 2³². Значение `-count -1` означает остаток буфера. Память выделяется вне границы памяти самого интерпретатора и возвращается при `destroy`.
+
+```tcl
+buffer create ram -size 4194304 -memory psram
+ram fill [binary format H* 1234]
+puts [ram sum]
+ram destroy
+```
+
 ## ADC и PWM
 
 ```tcl

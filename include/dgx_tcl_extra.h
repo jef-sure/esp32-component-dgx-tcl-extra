@@ -15,8 +15,12 @@ dgx_tcl_status_t dgx_tcl_extra_i2c_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_spi_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_uart_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_esp_init(dgx_tcl_t *tcl);
+dgx_tcl_status_t dgx_tcl_extra_nvs_init(dgx_tcl_t *tcl);
+dgx_tcl_status_t dgx_tcl_extra_buffer_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_LED_STRIP is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_led_strip_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_TOUCH is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_touch_init(dgx_tcl_t *tcl);
 
 #ifdef __cplusplus
 }

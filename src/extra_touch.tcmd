@@ -1,0 +1,6 @@
+prefix dgx_tcl_touch_
+include extra_priv.h
+type touch {dgx_tcl_touch_t *} dgx_tcl_touch_free
+class touch touch
+constructor touch {-pin int -1}
+instance touch read

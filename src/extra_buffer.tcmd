@@ -1,0 +1,10 @@
+prefix dgx_tcl_buffer_
+include extra_priv.h
+type buffer {dgx_tcl_buffer_t *} dgx_tcl_buffer_free
+class buffer buffer
+constructor buffer {-size int 0} {-memory {enum internal psram} internal}
+instance buffer size
+instance buffer read {offset int} {count int}
+instance buffer write {offset int} {data bytes}
+instance buffer fill {data bytes} {-offset int 0} {-count int -1}
+instance buffer sum {-offset int 0} {-count int -1}

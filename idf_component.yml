@@ -32,6 +32,7 @@ files:
     - "examples/s3_tutorial/README.md"
     - "examples/s3_tutorial/sdkconfig.defaults"
     - "examples/s3_tutorial/sdkconfig.rgb.defaults"
+    - "examples/s3_tutorial/sdkconfig.touch.defaults"
     - "examples/s3_tutorial/main/CMakeLists.txt"
     - "examples/s3_tutorial/main/idf_component.yml"
     - "examples/s3_tutorial/main/main.c"

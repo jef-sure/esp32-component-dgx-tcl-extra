@@ -34,6 +34,36 @@ The constructor accepts `-pin`, `-count` (1), `-model ws2812|sk6812|ws2811`, `-o
 
 The [ESP32-S3 tutorial examples](examples/s3_tutorial/README.md) include the serial console, chip information, RGB colors, animation and a BOOT button.
 
+## Touch inputs, persistent settings and memory buffers
+
+Enable `CONFIG_DGX_TCL_EXTRA_TOUCH` on ESP-IDF 5.5 or later for capacitive touch pins on a supported chip. Objects on the same controller share continuous scanning, and `read` returns the latest sensor value. The script can calibrate it against an untouched pad.
+
+```tcl
+touch create key -pin 4
+after 100
+puts [key read]
+key destroy
+```
+
+`nvs` opens a namespace in the default NVS partition. Its methods `get_int`, `get_string` and `get_bytes` take a key and an optional fallback for a missing key (0 or empty). `set_int`, `set_string`, `set_bytes`, `erase` and `commit` write changes. `-readonly true` opens it for reading only. A binary value containing NUL belongs in `set_bytes`. Errors initializing the partition are returned to the script.
+
+```tcl
+nvs create settings -namespace my_app
+settings set_int volume 23
+settings commit
+puts [settings get_int volume 10]
+settings destroy
+```
+
+`buffer` allocates and zeros a buffer of `-size` bytes from `-memory internal` (default) or `psram`. The `size`, `read offset count`, `write offset data`, `fill data ?-offset offset? ?-count count?` and `sum ?-offset offset? ?-count count?` methods operate on bytes. `fill` repeats a byte pattern, and `sum` returns the sum of the unsigned bytes modulo 2³². A count of -1 for `fill` and `sum` means the remaining bytes. The buffer is freed by `destroy` and is independent of the interpreter's allocation limit.
+
+```tcl
+buffer create ram -size 4194304 -memory psram
+ram fill [binary format H* 1234]
+puts [ram sum]
+ram destroy
+```
+
 ## ADC and PWM
 
 ```tcl
