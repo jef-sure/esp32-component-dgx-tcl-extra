@@ -32,3 +32,37 @@ check_invalid [catch {check_buffer read 4 2} message options] $options
 check_buffer destroy
 check_invalid [catch {nvs create invalid_namespace -namespace {}} message options] $options
 puts "Buffer and NVS constructor checks passed"
+
+nvs create storage -namespace dgx_extra_test
+try {
+    foreach key {number text bytes} {storage erase $key}
+    if {[storage get_int number 42] != 42 || [storage get_string text missing] ne "missing"} {error "NVS fallback"}
+    storage set_int number -1234
+    storage set_string text {NVS text with spaces}
+    storage set_bytes bytes [binary format H* 00ff807f]
+    storage commit
+} finally {
+    storage destroy
+}
+nvs create storage -namespace dgx_extra_test -readonly true
+try {
+    binary scan [storage get_bytes bytes] H* contents
+    if {[storage get_int number] != -1234 || [storage get_string text] ne "NVS text with spaces" || $contents ne "00ff807f"} {
+        error "NVS data after reopen"
+    }
+    set status [catch {storage set_int number 0} message options]
+    if {$status != 1 || [lrange [dict get $options -errorcode] 0 1] ne {ESP_ERR ESP_ERR_NVS_READ_ONLY}} {error "NVS readonly"}
+    set status [catch {storage get_string number} message options]
+    if {$status != 1 || [lrange [dict get $options -errorcode] 0 1] ne {ESP_ERR ESP_ERR_NVS_TYPE_MISMATCH}} {error "NVS type mismatch"}
+} finally {
+    storage destroy
+}
+nvs create storage -namespace dgx_extra_test
+try {
+    foreach key {number text bytes} {storage erase $key}
+    storage commit
+    if {[storage get_int number 42] != 42} {error "NVS erase"}
+} finally {
+    storage destroy
+}
+puts "NVS read, write and reopen checks passed"

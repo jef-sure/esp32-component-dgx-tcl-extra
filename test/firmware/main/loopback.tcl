@@ -129,23 +129,54 @@ proc test_i2c {} {
     }
 }
 
+proc read_pulses {} {
+    for {set i 0} {$i < 50} {incr i} {
+        set times [fixture pwm_result]
+        if {$times ne {}} {return $times}
+        after 2
+    }
+    error "PWM capture timed out"
+}
+
 proc capture_pwm {duty high_expected low_expected} {
     wave duty $duty
     after 3
     fixture pwm_start
     after 20
     wave stop
-    for {set i 0} {$i < 50} {incr i} {
-        set times [fixture pwm_result]
-        if {$times ne {}} break
-        after 2
-    }
-    if {$times eq {}} {error "PWM capture timed out"}
-    lassign $times high low
+    lassign [read_pulses] high low
     puts "PWM $duty%: high $high us, low $low us"
     between $high [expr {$high_expected - 40}] [expr {$high_expected + 40}] "PWM high pulse"
     between $low [expr {$low_expected - 40}] [expr {$low_expected + 40}] "PWM low pulse"
     between [expr {$high + $low}] 970 1030 "PWM period"
+}
+
+proc test_servo {} {
+    fixture pwm_open
+    try {
+        servo create arm -pin 25 -channel 0 -timer 0
+        try {
+            same [arm frequency] 50 "Servo PWM frequency"
+            foreach {angle expected} {0 1000 90 1500 180 2000} {
+                arm angle $angle
+                after 25
+                fixture pwm_start -max_us 25000
+                after 160
+                arm stop
+                lassign [read_pulses] high low
+                puts "Servo $angle degrees: pulse $high us, period [expr {$high + $low}] us"
+                between $high [expr {$expected - 40}] [expr {$expected + 40}] "Servo high pulse"
+                between [expr {$high + $low}] 19900 20100 "Servo period"
+            }
+            if {![catch {arm angle 181}]} {error "accepted invalid servo angle"}
+        } finally {
+            arm destroy
+        }
+        servo create arm -pin 25 -channel 0 -timer 0 -min_us 500 -max_us 2500
+        arm destroy
+    } finally {
+        fixture pwm_close
+    }
 }
 
 proc test_pwm {} {
@@ -171,6 +202,7 @@ report UART [catch {test_uart} message] $message
 report SPI [catch {test_spi} message] $message
 report I2C [catch {test_i2c} message] $message
 report PWM [catch {test_pwm} message] $message
+report Servo [catch {test_servo} message] $message
 if {$failures} {
     error "$failures loopback test sets failed"
 }

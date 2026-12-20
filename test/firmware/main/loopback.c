@@ -145,10 +145,11 @@ dgx_tcl_status_t fixture_pwm_open(dgx_tcl_call_t *call)
     return DGX_TCL_OK;
 }
 
-dgx_tcl_status_t fixture_pwm_start(dgx_tcl_call_t *call)
+dgx_tcl_status_t fixture_pwm_start(dgx_tcl_call_t *call, int32_t max_us)
 {
+    if (max_us <= 1 || max_us > 32767) return fixture_error(call, ESP_ERR_INVALID_ARG);
     if (!rmt || capture_pending) return fixture_error(call, ESP_ERR_INVALID_STATE);
-    const rmt_receive_config_t config = {.signal_range_min_ns = 1000, .signal_range_max_ns = 2000000};
+    const rmt_receive_config_t config = {.signal_range_min_ns = 1000, .signal_range_max_ns = (uint32_t)max_us * 1000};
     esp_err_t err = rmt_receive(rmt, symbols, sizeof symbols, &config);
     if (err != ESP_OK) return fixture_error(call, err);
     capture_pending = true;
