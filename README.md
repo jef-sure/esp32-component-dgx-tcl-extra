@@ -160,7 +160,7 @@ wifi disconnect
 wifi destroy
 ```
 
-`scan ?-hidden bool? ?-limit count?` returns a flat list of four-element groups (SSID, RSSI in dBm, channel and security type), up to 64 networks by default. `connect -ssid name ?-password text? ?-timeout ms?` waits for an IPv4 address from DHCP, `connected` checks the connection and address, `ip` returns the address, and `reason` returns the last access-point disconnection reason code for a managed station. `connect` and `disconnect` are available on an owned interface. The driver keeps the password in RAM. Scanning and connecting pause the script while they run on a separate network task. Disconnect before calling `connect` again. A connection timeout raises `ESP_ERR_TIMEOUT`.
+`scan ?-hidden bool? ?-limit count?` returns a flat list of four-element groups (SSID, RSSI in dBm, channel and security type), up to 64 networks by default. `connect -ssid name ?-password text? ?-timeout ms?` searches all channels for the network, selects access points by signal strength, and waits for an IPv4 address from DHCP. `connected` checks the connection and address, `ip` returns the address, and `reason` returns the last access-point disconnection reason code for a managed station. `connect` and `disconnect` are available on an owned interface. The driver keeps the password in RAM. Scanning and connecting pause the script while they run on a separate network task. Disconnect before calling `connect` again. A connection timeout raises `ESP_ERR_TIMEOUT`.
 
 ## HTTP server and mDNS
 

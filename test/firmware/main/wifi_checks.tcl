@@ -9,6 +9,8 @@ try {
 } finally {
     radio destroy
 }
-wifi_station create radio
-radio destroy
+for {set i 0} {$i < 5} {incr i} {
+    wifi_station create radio
+    radio destroy
+}
 puts "Wi-Fi station checks passed"

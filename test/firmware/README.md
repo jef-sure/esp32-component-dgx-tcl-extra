@@ -105,3 +105,5 @@ idf.py -B build-external -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.external -D 
 ```
 
 После подключения и повторного подключения к сети прошивка проверяет SNTP и выводит `NETWORK READY`, IP, имя `.local` и порт 8080. С компьютера в той же сети можно выполнить GET `/health`, POST `/echo`, передав двоичные данные, GET `/clock`, а затем GET `/done` для завершения теста и освобождения ресурсов.
+
+Если компьютер одновременно подключён по Ethernet и Wi-Fi к одной подсети, при проверке доступности HTTP-сервера можно явно указать интерфейс Wi-Fi с помощью `curl --interface <interface> http://<ip>:8080/health`.

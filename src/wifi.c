@@ -9,6 +9,7 @@
 #include "esp_wifi.h"
 #include "esp_wifi_default.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
 #include "io.h"
@@ -19,6 +20,8 @@ struct dgx_tcl_wifi_station {
     extra_io_worker_t *worker;
     esp_event_handler_instance_t wifi_handler;
     esp_event_handler_instance_t ip_handler;
+    esp_event_handler_instance_t start_handler;
+    SemaphoreHandle_t ready;
     atomic_uint refs;
     atomic_bool busy;
     atomic_bool got_ip;
@@ -30,6 +33,12 @@ struct dgx_tcl_wifi_station {
 
 static pthread_mutex_t wifi_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool station_in_use;
+
+static void wifi_started(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    dgx_tcl_wifi_station_t *station = arg;
+    xSemaphoreGive(station->ready);
+}
 
 static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -58,6 +67,9 @@ static void close_station(dgx_tcl_wifi_station_t *station)
         log_cleanup(esp_event_handler_instance_unregister(IP_EVENT, ESP_EVENT_ANY_ID, station->ip_handler));
     if (station->wifi_handler)
         log_cleanup(esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, station->wifi_handler));
+    if (station->start_handler)
+        log_cleanup(esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_START, station->start_handler));
+    if (station->ready) vSemaphoreDelete(station->ready);
     if (station->owned) {
         log_cleanup(esp_wifi_deinit());
         if (station->netif) {
@@ -109,6 +121,11 @@ static esp_err_t open_station(dgx_tcl_wifi_station_t *station, bool attach)
     station->attached = true;
     err = esp_wifi_set_default_wifi_sta_handlers();
     if (err != ESP_OK) return err;
+    station->ready = xSemaphoreCreateBinary();
+    if (!station->ready) return ESP_ERR_NO_MEM;
+    err = esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_START,
+        wifi_started, station, &station->start_handler);
+    if (err != ESP_OK) return err;
     err = esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED,
         wifi_event, station, &station->wifi_handler);
     if (err != ESP_OK) return err;
@@ -117,7 +134,12 @@ static esp_err_t open_station(dgx_tcl_wifi_station_t *station, bool attach)
     err = esp_wifi_set_storage(WIFI_STORAGE_RAM);
     if (err == ESP_OK) err = esp_wifi_set_mode(WIFI_MODE_STA);
     if (err == ESP_OK) err = esp_wifi_start();
-    if (err == ESP_OK) station->started = true;
+    if (err == ESP_OK) {
+        station->started = true;
+        /* The default STA_START handler must finish configuring the netif
+         * before the station can be destroyed or used by the script. */
+        if (xSemaphoreTake(station->ready, pdMS_TO_TICKS(1000)) != pdTRUE) err = ESP_ERR_TIMEOUT;
+    }
     return err;
 }
 
@@ -277,6 +299,11 @@ dgx_tcl_status_t dgx_tcl_wifi_wifi_station_connect(dgx_tcl_call_t *call, dgx_tcl
     if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("Wi-Fi connection requires a script that can wait"));
     memcpy(config.sta.ssid, ssid.text, ssid.len);
     memcpy(config.sta.password, password.text, password.len);
+    /* A network can be advertised by several access points. Consider all
+     * channels and let the driver retry before moving to the next AP. */
+    config.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    config.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    config.sta.failure_retry_cnt = 1;
     extra_io_job_t *job = extra_io_job_new((const uint8_t *)&config, sizeof config, 0);
     if (!job) return extra_error(call, ESP_ERR_NO_MEM);
     job->run = run_connect;

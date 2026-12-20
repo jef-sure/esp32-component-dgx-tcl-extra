@@ -1,18 +1,24 @@
 # The preceding file supplies network_ssid and network_password.
 if {![info exists network_ntp_server]} {set network_ntp_server pool.ntp.org}
+proc connect_checked {ssid password} {
+    if {[catch {radio connect -ssid $ssid -password $password -timeout 25000} message options]} {
+        puts "Wi-Fi connection failed: $message, reason [radio reason]"
+        return -options $options $message
+    }
+}
 wifi_station create radio
 try {
-    radio connect -ssid $network_ssid -password $network_password
+    connect_checked $network_ssid $network_password
     if {![radio connected]} {error "Wi-Fi station has no address"}
     puts "Wi-Fi connected: [radio ip]"
     radio disconnect
     after 100
-    radio connect -ssid $network_ssid -password $network_password
+    connect_checked $network_ssid $network_password
     puts "Wi-Fi reconnected: [radio ip]"
 
     sntp create external_ntp -server $network_ntp_server
     try {
-        if {[catch {external_ntp wait -timeout 20000} message]} {
+        if {[catch {external_ntp wait -timeout 60000} message]} {
             puts "FAIL external SNTP: $message"
         } else {
             puts "PASS external SNTP: [clock format [clock seconds] -gmt true]"
@@ -35,6 +41,7 @@ try {
                 set id [dict get $req id]
                 set method [dict get $req method]
                 set path [dict get $req path]
+                puts "HTTP request $method $path"
                 if {$method eq "GET" && $path eq "/health"} {
                     web respond $id -body OK
                 } elseif {$method eq "POST" && $path eq "/echo"} {
@@ -43,6 +50,8 @@ try {
                     web respond $id -body [clock seconds]
                 } elseif {$method eq "GET" && $path eq "/done"} {
                     web respond $id -body OK
+                    # Let TCP deliver the final response before stopping Wi-Fi.
+                    after 1000
                     break
                 } else {
                     web respond $id -status 404 -body {Not found}
