@@ -3,7 +3,8 @@ command fixture i2c_open
 command fixture i2c_load {data bytes}
 command fixture i2c_received
 command fixture i2c_close
-command fixture pwm_open
+command fixture pwm_open {-pin int 26}
 command fixture pwm_start {-max_us int 2000}
 command fixture pwm_result
+command fixture pin_level {pin int}
 command fixture pwm_close

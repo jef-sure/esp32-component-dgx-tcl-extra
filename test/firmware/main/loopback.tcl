@@ -1,6 +1,3 @@
-# GPIO wiring for one ESP32:
-# UART: 27 -> 14; SPI: 23 -> 19; PWM: 25 -> 26.
-# I2C: 21 <-> 32 (SDA), 22 <-> 33 (SCL).
 set failures 0
 proc between {actual low high label} {
     if {$actual < $low || $actual > $high} {error "$label: expected $low..$high, got $actual"}
@@ -15,8 +12,8 @@ proc report {label status message} {
     }
 }
 
-proc test_spi {} {
-    spi_bus create sbus -host 2 -mosi 23 -miso 19 -sclk 18
+proc test_spi {mosi miso sclk} {
+    spi_bus create sbus -host 2 -mosi $mosi -miso $miso -sclk $sclk
     try {
         spi_device create spi -bus sbus -frequency 1000000
         try {
@@ -33,8 +30,20 @@ proc test_spi {} {
     } finally {
         catch {sbus destroy}
     }
-    spi_bus create sbus2 -host 2 -mosi 23 -miso 19 -sclk 18
-    sbus2 destroy
+    spi_bus create sbus2 -host 2 -mosi $mosi -miso $miso -sclk $sclk
+    try {
+        foreach {mode frequency} {0 100000 1 1000000 2 2000000 3 4000000} {
+            spi_device create spi_mode -bus sbus2 -mode $mode -frequency $frequency
+            try {
+                same_bytes [spi_mode transfer $data] $data "SPI mode $mode"
+                puts "SPI: mode $mode, $frequency Hz passed"
+            } finally {
+                spi_mode destroy
+            }
+        }
+    } finally {
+        sbus2 destroy
+    }
 }
 
 proc i2c_received {} {
@@ -92,70 +101,77 @@ proc read_pulses {} {
 
 proc capture_pwm {duty high_expected low_expected} {
     wave duty $duty
-    after 3
+    after 5
     fixture pwm_start
-    after 20
+    after 35
     wave stop
     lassign [read_pulses] high low
     puts "PWM $duty%: high $high us, low $low us"
-    between $high [expr {$high_expected - 40}] [expr {$high_expected + 40}] "PWM high pulse"
-    between $low [expr {$low_expected - 40}] [expr {$low_expected + 40}] "PWM low pulse"
-    between [expr {$high + $low}] 970 1030 "PWM period"
+    between $high [expr {$high_expected - 15}] [expr {$high_expected + 15}] "PWM high pulse"
+    between $low [expr {$low_expected - 15}] [expr {$low_expected + 15}] "PWM low pulse"
+    between [expr {$high + $low}] 980 1020 "PWM period"
 }
 
-proc test_servo {} {
-    fixture pwm_open
+proc capture_servo {angle expected} {
+    arm angle $angle
+    after 25
+    fixture pwm_start -max_us 25000
+    after 160
+    arm stop
+    lassign [read_pulses] high low
+    puts "Servo $angle degrees: pulse $high us, period [expr {$high + $low}] us"
+    between $high [expr {$expected - 40}] [expr {$expected + 40}] "Servo high pulse"
+    between [expr {$high + $low}] 19900 20100 "Servo period"
+}
+
+proc test_servo {output input} {
+    fixture pwm_open -pin $input
     try {
-        servo create arm -pin 25 -channel 0 -timer 0
+        servo create arm -pin $output -channel 0 -timer 0
         try {
             same [arm frequency] 50 "Servo PWM frequency"
             foreach {angle expected} {0 1000 90 1500 180 2000} {
-                arm angle $angle
-                after 25
-                fixture pwm_start -max_us 25000
-                after 160
-                arm stop
-                lassign [read_pulses] high low
-                puts "Servo $angle degrees: pulse $high us, period [expr {$high + $low}] us"
-                between $high [expr {$expected - 40}] [expr {$expected + 40}] "Servo high pulse"
-                between [expr {$high + $low}] 19900 20100 "Servo period"
+                capture_servo $angle $expected
             }
             if {![catch {arm angle 181}]} {error "accepted invalid servo angle"}
         } finally {
             arm destroy
         }
-        servo create arm -pin 25 -channel 0 -timer 0 -min_us 500 -max_us 2500
-        arm destroy
+        servo create arm -pin $output -channel 0 -timer 0 -min_us 500 -max_us 2500
+        try {
+            capture_servo 0 500
+            capture_servo 180 2500
+        } finally {
+            arm destroy
+        }
     } finally {
         fixture pwm_close
     }
 }
 
-proc test_pwm {} {
-    fixture pwm_open
+proc test_pwm {output input} {
+    fixture pwm_open -pin $input
     try {
-        pwm create wave -pin 25 -channel 0 -timer 0 -frequency 1000 -resolution 10
+        pwm create wave -pin $output -channel 0 -timer 0 -frequency 1000 -resolution 10
         try {
             same [wave frequency] 1000 "PWM frequency"
+            wave duty 0
+            after 3
+            same [fixture pin_level $input] 0 "PWM zero duty"
+            wave duty 100
+            after 3
+            same [fixture pin_level $input] 1 "PWM full duty"
+            wave stop
+            same [fixture pin_level $input] 0 "PWM stop level"
+            check_invalid [catch {wave duty 101} message options] $options
             capture_pwm 25 250 750
             capture_pwm 75 750 250
         } finally {
             wave destroy
         }
-        pwm create wave2 -pin 25 -channel 0 -timer 0 -frequency 1000
+        pwm create wave2 -pin $output -channel 0 -timer 0 -frequency 1000
         wave2 destroy
     } finally {
         fixture pwm_close
     }
 }
-
-puts "DGX Tcl Extra hardware loopback test"
-report UART [catch {test_uart 27 14} message] $message
-report SPI [catch {test_spi} message] $message
-report I2C [catch {test_i2c} message] $message
-report PWM [catch {test_pwm} message] $message
-report Servo [catch {test_servo} message] $message
-if {$failures} {
-    error "$failures loopback test sets failed"
-}
-puts "ALL LOOPBACK TESTS PASSED"

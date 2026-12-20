@@ -1,4 +1,6 @@
 #include <string.h>
+#include <stdlib.h>
+#include "driver/gpio.h"
 #include "driver/i2c_slave.h"
 #include "driver/rmt_rx.h"
 #include "esp_err.h"
@@ -121,13 +123,13 @@ static void close_pwm(void)
     }
 }
 
-dgx_tcl_status_t fixture_pwm_open(dgx_tcl_call_t *call)
+dgx_tcl_status_t fixture_pwm_open(dgx_tcl_call_t *call, int32_t pin)
 {
     if (rmt) return fixture_error(call, ESP_ERR_INVALID_STATE);
     captured = xQueueCreate(1, sizeof(size_t));
     if (!captured) return fixture_error(call, ESP_ERR_NO_MEM);
     const rmt_rx_channel_config_t config = {
-        .gpio_num = 26, .clk_src = RMT_CLK_SRC_DEFAULT, .resolution_hz = 1000000, .mem_block_symbols = RMT_SYMBOL_COUNT,
+        .gpio_num = pin, .clk_src = RMT_CLK_SRC_DEFAULT, .resolution_hz = 1000000, .mem_block_symbols = RMT_SYMBOL_COUNT,
     };
     esp_err_t err = rmt_new_rx_channel(&config, &rmt);
     if (err == ESP_OK) {
@@ -156,6 +158,11 @@ dgx_tcl_status_t fixture_pwm_start(dgx_tcl_call_t *call, int32_t max_us)
     return DGX_TCL_OK;
 }
 
+static int compare_pulses(const void *a, const void *b)
+{
+    return (int)*(const uint16_t *)a - (int)*(const uint16_t *)b;
+}
+
 dgx_tcl_status_t fixture_pwm_result(dgx_tcl_call_t *call)
 {
     if (!rmt || !capture_pending) return fixture_error(call, ESP_ERR_INVALID_STATE);
@@ -164,20 +171,28 @@ dgx_tcl_status_t fixture_pwm_result(dgx_tcl_call_t *call)
     capture_pending = false;
     if (count < 5 || count > RMT_SYMBOL_COUNT) return dgx_tcl_error(call, DGX_TCL_LIT("not enough PWM pulses"));
 
-    /* Ignore the first partial pulse and the last pulse when PWM stopped. */
-    uint32_t high = 0, low = 0;
-    unsigned high_count = 0, low_count = 0;
+    /* Measure the steady-state widths using the median of complete symbols.
+     * The start and stop of generation may truncate boundary pulses. */
+    uint16_t high[RMT_SYMBOL_COUNT], low[RMT_SYMBOL_COUNT];
+    size_t samples = 0;
     for (size_t i = 1; i + 1 < count; ++i) {
         const rmt_symbol_word_t symbol = symbols[i];
         if (!symbol.duration0 || !symbol.duration1 || symbol.level0 == symbol.level1) continue;
-        high += symbol.level0 ? symbol.duration0 : symbol.duration1;
-        low += symbol.level0 ? symbol.duration1 : symbol.duration0;
-        high_count++;
-        low_count++;
+        high[samples] = symbol.level0 ? symbol.duration0 : symbol.duration1;
+        low[samples] = symbol.level0 ? symbol.duration1 : symbol.duration0;
+        samples++;
     }
-    if (!high_count || !low_count) return dgx_tcl_error(call, DGX_TCL_LIT("no complete PWM periods"));
-    if (dgx_tcl_append_int(call, high / high_count) != DGX_TCL_OK) return DGX_TCL_ERROR;
-    return dgx_tcl_append_int(call, low / low_count);
+    if (samples < 3) return dgx_tcl_error(call, DGX_TCL_LIT("not enough complete PWM periods"));
+    qsort(high, samples, sizeof *high, compare_pulses);
+    qsort(low, samples, sizeof *low, compare_pulses);
+    if (dgx_tcl_append_int(call, high[samples / 2]) != DGX_TCL_OK) return DGX_TCL_ERROR;
+    return dgx_tcl_append_int(call, low[samples / 2]);
+}
+
+dgx_tcl_status_t fixture_pin_level(dgx_tcl_call_t *call, int32_t pin)
+{
+    if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_GPIO(pin)) return fixture_error(call, ESP_ERR_INVALID_ARG);
+    return dgx_tcl_return_int(call, gpio_get_level(pin));
 }
 
 dgx_tcl_status_t fixture_pwm_close(dgx_tcl_call_t *call)
