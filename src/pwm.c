@@ -129,8 +129,15 @@ dgx_tcl_status_t dgx_tcl_pwm_pwm_new(dgx_tcl_call_t *call, int32_t pin, int32_t 
 dgx_tcl_status_t dgx_tcl_pwm_pwm_duty(dgx_tcl_call_t *call, dgx_tcl_pwm_t *self, float percent)
 {
     if (!(percent >= 0.0f && percent <= 100.0f)) return extra_error(call, ESP_ERR_INVALID_ARG);
-    esp_err_t err = percent == 100.0f ? ledc_stop(LEDC_LOW_SPEED_MODE, self->channel, 1) :
-        ledc_set_duty_and_update(LEDC_LOW_SPEED_MODE, self->channel, duty_count(self->resolution, percent), 0);
+    pthread_mutex_lock(&pwm_lock);
+    esp_err_t err;
+    if (percent == 100.0f) {
+        err = ledc_stop(LEDC_LOW_SPEED_MODE, self->channel, 1);
+    } else {
+        err = ledc_set_duty(LEDC_LOW_SPEED_MODE, self->channel, duty_count(self->resolution, percent));
+        if (err == ESP_OK) err = ledc_update_duty(LEDC_LOW_SPEED_MODE, self->channel);
+    }
+    pthread_mutex_unlock(&pwm_lock);
     return err == ESP_OK ? DGX_TCL_OK : extra_error(call, err);
 }
 
@@ -141,7 +148,9 @@ dgx_tcl_status_t dgx_tcl_pwm_pwm_frequency(dgx_tcl_call_t *call, dgx_tcl_pwm_t *
 
 dgx_tcl_status_t dgx_tcl_pwm_pwm_stop(dgx_tcl_call_t *call, dgx_tcl_pwm_t *self, bool level)
 {
+    pthread_mutex_lock(&pwm_lock);
     esp_err_t err = ledc_stop(LEDC_LOW_SPEED_MODE, self->channel, level);
+    pthread_mutex_unlock(&pwm_lock);
     return err == ESP_OK ? DGX_TCL_OK : extra_error(call, err);
 }
 
