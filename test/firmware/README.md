@@ -49,3 +49,9 @@ idf.py -B build-wifi -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.wifi -D 'SDKCONF
 ```
 
 Добавьте `sdkconfig.network.defaults` к списку настроек для проверки HTTP, mDNS и формата системных часов. Для проверки реальных HTTP-запросов и разрешения имени используется пример `17_web_rgb`, для получения времени от NTP-сервера — `18_ntp_clock` из `examples/s3_tutorial`.
+
+На ESP32 с двумя контроллерами I²C можно включить сетевые тесты и аппаратную самопроверку в одну прошивку. Подключения те же, что в таблице выше.
+
+```sh
+idf.py -B build-all -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.all -D DGX_EXTRA_LOOPBACK=ON -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.network.defaults' build
+```
