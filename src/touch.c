@@ -50,7 +50,7 @@ static esp_err_t open_controller(void)
 {
     const touch_sensor_config_t config = TOUCH_SENSOR_DEFAULT_BASIC_CONFIG(1, sample_config);
     esp_err_t err = touch_sensor_new_controller(&config, &controller);
-#if SOC_TOUCH_SENSOR_VERSION == 3
+#if SOC_TOUCH_SENSOR_VERSION == 1 || SOC_TOUCH_SENSOR_VERSION == 3
     if (err == ESP_OK) {
         const touch_sensor_filter_config_t filter = TOUCH_SENSOR_DEFAULT_FILTER_CONFIG();
         err = touch_sensor_config_filter(controller, &filter);
@@ -165,7 +165,7 @@ dgx_tcl_status_t dgx_tcl_touch_touch_new(dgx_tcl_call_t *call, int32_t pin)
 dgx_tcl_status_t dgx_tcl_touch_touch_read(dgx_tcl_call_t *call, dgx_tcl_touch_t *self)
 {
     uint32_t value[TOUCH_SAMPLE_CFG_NUM] = {0};
-#if SOC_TOUCH_SENSOR_VERSION == 3
+#if SOC_TOUCH_SENSOR_VERSION == 1 || SOC_TOUCH_SENSOR_VERSION == 3
     const touch_chan_data_type_t type = TOUCH_CHAN_DATA_TYPE_SMOOTH;
 #else
     const touch_chan_data_type_t type = TOUCH_CHAN_DATA_TYPE_RAW;

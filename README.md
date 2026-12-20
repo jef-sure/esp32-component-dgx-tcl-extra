@@ -36,7 +36,7 @@ The [ESP32-S3 tutorial examples](examples/s3_tutorial/README.md) include the ser
 
 ## Touch inputs, persistent settings and memory buffers
 
-Enable `CONFIG_DGX_TCL_EXTRA_TOUCH` on ESP-IDF 5.5 or later for capacitive touch pins on a supported chip. Objects on the same controller share continuous scanning, and `read` returns the latest sensor value. The script can calibrate it against an untouched pad.
+Enable `CONFIG_DGX_TCL_EXTRA_TOUCH` on ESP-IDF 5.5 or later for capacitive touch pins on a supported chip. Objects on the same controller share continuous scanning, and `read` returns the latest sensor value. The driver filter is enabled on first- and third-generation sensors. The script can calibrate it against an untouched pad.
 
 ```tcl
 touch create key -pin 4
