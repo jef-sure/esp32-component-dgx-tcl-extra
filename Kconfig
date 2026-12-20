@@ -1,0 +1,13 @@
+menu "DGX Tcl Extra"
+    depends on DGX_ENABLE_TCL
+
+config DGX_TCL_EXTRA_LED_STRIP
+    bool "Addressable RGB LED strips"
+    depends on SOC_RMT_SUPPORTED
+    default n
+    help
+        Add the led_strip TclOO class using the ESP-IDF led_strip driver
+        and an RMT channel. The component manager adds that driver when
+        this option is enabled.
+
+endmenu

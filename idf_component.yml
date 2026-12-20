@@ -8,6 +8,11 @@ dependencies:
   jef-sure/dgx:
     version: "^0.12.21"
     require: public
+  espressif/led_strip:
+    version: "^3.0.3"
+    require: private
+    matches:
+      - if: "$CONFIG{DGX_TCL_EXTRA_LED_STRIP} == True"
 license: MIT
 files:
   exclude:
@@ -15,6 +20,7 @@ files:
   include:
     - "idf_component.yml"
     - "CMakeLists.txt"
+    - "Kconfig"
     - "include/**/*.h"
     - "src/**/*.h"
     - "src/**/*.c"
@@ -22,3 +28,11 @@ files:
     - "README.md"
     - "README-ru.md"
     - "LICENSE"
+    - "examples/s3_tutorial/CMakeLists.txt"
+    - "examples/s3_tutorial/README.md"
+    - "examples/s3_tutorial/sdkconfig.defaults"
+    - "examples/s3_tutorial/sdkconfig.rgb.defaults"
+    - "examples/s3_tutorial/main/CMakeLists.txt"
+    - "examples/s3_tutorial/main/idf_component.yml"
+    - "examples/s3_tutorial/main/main.c"
+    - "examples/s3_tutorial/main/lessons/*.tcl"

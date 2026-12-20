@@ -2,6 +2,7 @@
 
 # assistants: instructions, plans and settings stay out of the repository
 /AGENTS.md
+/PLAN*
 
 # ESP-IDF
 build/

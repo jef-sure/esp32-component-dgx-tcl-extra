@@ -11,14 +11,17 @@ endif()
 
 set(srcs)
 if(CONFIG_DGX_ENABLE_TCL)
-    set(srcs "src/adc.c" "src/pwm.c" "src/io.c" "src/i2c.c" "src/spi.c" "src/uart.c")
+    set(srcs "src/adc.c" "src/pwm.c" "src/io.c" "src/i2c.c" "src/spi.c" "src/uart.c" "src/esp_info.c")
+    if(CONFIG_DGX_TCL_EXTRA_LED_STRIP)
+        list(APPEND srcs "src/led_strip.c")
+    endif()
 endif()
 
 idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread
+    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram
 )
 
 if(CONFIG_DGX_ENABLE_TCL)
@@ -27,4 +30,8 @@ if(CONFIG_DGX_ENABLE_TCL)
     dgx_tcl_commands(src/extra_i2c.tcmd INIT dgx_tcl_extra_i2c_init)
     dgx_tcl_commands(src/extra_spi.tcmd INIT dgx_tcl_extra_spi_init)
     dgx_tcl_commands(src/extra_uart.tcmd INIT dgx_tcl_extra_uart_init)
+    dgx_tcl_commands(src/extra_esp.tcmd INIT dgx_tcl_extra_esp_init)
+    if(CONFIG_DGX_TCL_EXTRA_LED_STRIP)
+        dgx_tcl_commands(src/extra_led_strip.tcmd INIT dgx_tcl_extra_led_strip_init)
+    endif()
 endif()

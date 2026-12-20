@@ -2,13 +2,37 @@
 
 [Русская версия](README-ru.md)
 
-Peripheral command sets for the [DGX Tcl interpreter](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-en.md). The initial sets provide ADC, PWM (LEDC), I²C, SPI and UART. Each class can be constructed with TclOO `new` or `create`, inherited from in Tcl, and destroyed with `destroy`.
+Peripheral command sets for the [DGX Tcl interpreter](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-en.md). The sets provide ADC, PWM (LEDC), I²C, SPI, UART, addressable RGB LEDs and chip information. Each class can be constructed with TclOO `new` or `create`, inherited from in Tcl, and destroyed with `destroy`.
 
 ## Build
 
 Add `jef-sure/dgx-tcl-extra` to the ESP-IDF project and enable `CONFIG_DGX_ENABLE_TCL`. The component uses DGX 0.12.21 or later in the 0.12 series. `dgx_tcl_need()` compiles scripts at build time and `dgx_tcl_init()` adds the sets whose commands the scripts use. The normal DGX `KEEP` rules apply to modules loaded at run time and object names computed by a script.
 
 For a firmware without build-time scripts, `dgx_tcl_extra.h` declares the individual `dgx_tcl_extra_*_init()` functions with which the program adds the sets after `dgx_tcl_init()`.
+
+## Chip information and addressable LEDs
+
+```tcl
+set chip [esp info]
+puts [dict get $chip chip]
+puts [dict get $chip mac]
+```
+
+`esp info` returns a dictionary with the chip (`chip`), IDF chip revision (`revision`, major × 100 + minor), core count (`cores`), current CPU frequency (`cpu_mhz`), flash and PSRAM sizes in bytes (`flash_bytes`, `psram_bytes`), total and free internal 8-bit heap (`heap_internal_total`, `heap_internal_free`), free PSRAM (`psram_free`) and factory MAC (`mac`).
+
+Enable `CONFIG_DGX_TCL_EXTRA_LED_STRIP` on a chip with RMT to add the `led_strip` class and its Espressif driver.
+
+```tcl
+led_strip create rgb -pin 48 -count 1
+rgb set 0 24 0 0
+rgb show
+rgb clear
+rgb destroy
+```
+
+The constructor accepts `-pin`, `-count` (1), `-model ws2812|sk6812|ws2811`, `-order grb|rgb|grbw|rgbw` and `-dma` (false; enable on chips supporting RMT DMA). `set index red green blue ?-white value?` changes one pixel and `fill red green blue ?-white value?` changes all pixels in the driver's buffer; components range from 0 to 255. `count` gives the length of the strip. `show` sends the colors to the LEDs, `clear` turns them off, and `destroy` releases the driver. Sending a frame pauses the calling script until the transfer finishes. The strip's buffer is available again when the transfer is complete.
+
+The [ESP32-S3 tutorial examples](examples/s3_tutorial/README.md) include the serial console, chip information, RGB colors, animation and a BOOT button.
 
 ## ADC and PWM
 

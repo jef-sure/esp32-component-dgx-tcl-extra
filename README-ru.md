@@ -2,13 +2,37 @@
 
 [English version](README.md)
 
-Наборы команд периферии для [интерпретатора Tcl библиотеки DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-ru.md). Первые наборы — ADC, PWM (LEDC), I²C, SPI и UART. Классы поддерживают создание объектов через `new` и `create`, наследование на Tcl и уничтожение объектов через `destroy`.
+Наборы команд периферии для [интерпретатора Tcl библиотеки DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-ru.md). Наборы для ADC, PWM (LEDC), I²C, SPI, UART, адресных светодиодов и сведений о чипе. Классы поддерживают создание объектов через `new` и `create`, наследование на Tcl и уничтожение объектов через `destroy`.
 
 ## Сборка
 
 Добавить компонент `jef-sure/dgx-tcl-extra` в проект ESP-IDF и включить `CONFIG_DGX_ENABLE_TCL`. Компонент использует DGX начиная с 0.12.21 в серии 0.12. Скрипты компилирует `dgx_tcl_need()`, а `dgx_tcl_init()` добавляет наборы, команды которых они вызывают. Для модулей, приходящих во время работы прошивки, и имён объектов, вычисляемых скриптом, действуют обычные правила `KEEP` DGX.
 
 Если в прошивку не вкладываются скрипты при сборке, программа может сама добавить нужные наборы после `dgx_tcl_init()` функциями `dgx_tcl_extra_*_init()` из заголовка `dgx_tcl_extra.h`.
+
+## Сведения о чипе и адресные светодиоды
+
+```tcl
+set chip [esp info]
+puts [dict get $chip chip]
+puts [dict get $chip mac]
+```
+
+`esp info` возвращает словарь с моделью чипа (`chip`), его ревизией (`revision`, старший номер × 100 + младший), числом ядер (`cores`), текущей частотой процессора (`cpu_mhz`), объёмом flash и PSRAM в байтах (`flash_bytes`, `psram_bytes`), общим и свободным объёмом внутренней кучи (`heap_internal_total`, `heap_internal_free`), свободной PSRAM (`psram_free`) и заводским MAC-адресом (`mac`).
+
+Класс `led_strip` включается настройкой `CONFIG_DGX_TCL_EXTRA_LED_STRIP` на чипах с RMT, тогда в прошивку добавляется драйвер адресных светодиодов Espressif.
+
+```tcl
+led_strip create rgb -pin 48 -count 1
+rgb set 0 24 0 0
+rgb show
+rgb clear
+rgb destroy
+```
+
+Опции конструктора — `-pin`, `-count` (1), `-model ws2812|sk6812|ws2811`, `-order grb|rgb|grbw|rgbw` и `-dma` (ложь; DMA доступен на соответствующих чипах). `set index red green blue ?-white value?` меняет цвет одного светодиода, `fill red green blue ?-white value?` — всей ленты в буфере, диапазон каждой составляющей 0–255. `count` возвращает число светодиодов. `show` передаёт цвета на ленту, `clear` гасит её, `destroy` освобождает драйвер. Во время передачи кадра скрипт стоит на паузе; буфер можно снова менять после её окончания.
+
+В [примерах для ESP32-S3 N16R8](examples/s3_tutorial/README.md) — вывод в порт, сведения о чипе, управление цветом, радуга и кнопка BOOT.
 
 ## ADC и PWM
 

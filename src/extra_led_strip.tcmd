@@ -1,0 +1,10 @@
+prefix extra_led_strip_
+include extra_priv.h
+type led_strip {extra_led_strip_t *} extra_led_strip_free
+class led_strip led_strip
+constructor led_strip {-pin int -1} {-count int 1} {-model {enum ws2812 sk6812 ws2811} ws2812} {-order {enum grb rgb grbw rgbw} grb} {-dma bool 0}
+instance led_strip count
+instance led_strip set {index int} {red int} {green int} {blue int} {-white int 0}
+instance led_strip fill {red int} {green int} {blue int} {-white int 0}
+instance led_strip show
+instance led_strip clear

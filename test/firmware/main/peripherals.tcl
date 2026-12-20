@@ -13,3 +13,11 @@ check_invalid [catch {i2c_bus create bad_i2c -sda -1 -scl -1} message options] $
 check_invalid [catch {spi_bus create bad_spi -host 1} message options] $options
 check_invalid [catch {uart create bad_uart -port -1} message options] $options
 puts "Peripheral constructor checks passed"
+set chip [esp info]
+if {[dict get $chip cores] < 1 || [dict get $chip cpu_mhz] < 1 || [dict get $chip flash_bytes] < 1} {
+    error "bad chip information"
+}
+if {[string length [dict get $chip mac]] != 17 || [dict get $chip psram_free] > [dict get $chip psram_bytes]} {
+    error "bad chip memory or MAC information"
+}
+puts "Chip information checks passed"
