@@ -16,6 +16,17 @@ static bool cstring(dgx_tcl_str_t text)
     return !memchr(text.text, '\0', text.len);
 }
 
+/* A typed NVS lookup can report NOT_FOUND for an existing key of another
+ * type. Check the key before treating that result as a missing value. */
+static esp_err_t read_error(dgx_tcl_nvs_t *storage, const char *key, nvs_type_t expected, esp_err_t err)
+{
+    if (err != ESP_ERR_NVS_NOT_FOUND) return err;
+    nvs_type_t actual;
+    esp_err_t found = nvs_find_key(storage->handle, key, &actual);
+    if (found == ESP_OK) return actual == expected ? err : ESP_ERR_NVS_TYPE_MISMATCH;
+    return found;
+}
+
 void dgx_tcl_nvs_free(dgx_tcl_nvs_t *storage)
 {
     nvs_close(storage->handle);
@@ -44,6 +55,7 @@ dgx_tcl_status_t dgx_tcl_nvs_nvs_get_int(dgx_tcl_call_t *call, dgx_tcl_nvs_t *se
     if (!cstring(key)) return extra_error(call, ESP_ERR_INVALID_ARG);
     int32_t value;
     esp_err_t err = nvs_get_i32(self->handle, key.text, &value);
+    err = read_error(self, key.text, NVS_TYPE_I32, err);
     if (err == ESP_ERR_NVS_NOT_FOUND) return dgx_tcl_return_int(call, fallback);
     return err == ESP_OK ? dgx_tcl_return_int(call, value) : extra_error(call, err);
 }
@@ -53,6 +65,7 @@ dgx_tcl_status_t dgx_tcl_nvs_nvs_get_string(dgx_tcl_call_t *call, dgx_tcl_nvs_t 
     if (!cstring(key)) return extra_error(call, ESP_ERR_INVALID_ARG);
     size_t size = 0;
     esp_err_t err = nvs_get_str(self->handle, key.text, NULL, &size);
+    err = read_error(self, key.text, NVS_TYPE_STR, err);
     if (err == ESP_ERR_NVS_NOT_FOUND) return dgx_tcl_return_str(call, fallback.text, fallback.len);
     if (err != ESP_OK) return extra_error(call, err);
     char *value = malloc(size);
@@ -68,6 +81,7 @@ dgx_tcl_status_t dgx_tcl_nvs_nvs_get_bytes(dgx_tcl_call_t *call, dgx_tcl_nvs_t *
     if (!cstring(key)) return extra_error(call, ESP_ERR_INVALID_ARG);
     size_t size = 0;
     esp_err_t err = nvs_get_blob(self->handle, key.text, NULL, &size);
+    err = read_error(self, key.text, NVS_TYPE_BLOB, err);
     if (err == ESP_ERR_NVS_NOT_FOUND) return dgx_tcl_return_bytes(call, fallback.data, fallback.len);
     if (err != ESP_OK) return extra_error(call, err);
     if (!size) return dgx_tcl_return_bytes(call, NULL, 0);
