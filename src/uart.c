@@ -100,6 +100,8 @@ dgx_tcl_status_t dgx_tcl_uart_uart_new(dgx_tcl_call_t *call, int32_t port, int32
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE, .source_clk = UART_SCLK_DEFAULT,
     };
     err = uart_param_config(port, &config);
+    /* Leave FIFO headroom for interrupt latency at high baud rates. */
+    if (err == ESP_OK) err = uart_set_rx_full_threshold(port, UART_HW_FIFO_LEN(port) / 2);
     if (err == ESP_OK) err = uart_set_pin(port, tx, rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (err == ESP_OK && notify) {
         uart->stopped = xSemaphoreCreateBinary();

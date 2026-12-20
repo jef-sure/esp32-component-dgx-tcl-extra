@@ -65,15 +65,18 @@ proc test_uart {tx rx} {
         set mask [expr {(1 << $bits) - 1}]
         for {set i 0} {$i < 256} {incr i} {lappend values [expr {$i & $mask}]}
         set data [binary format c* $values]
+        set repetitions [expr {$baud >= 460800 ? 20 : 1}]
         uart create mode -port 1 -tx $tx -rx $rx -baud $baud -bits $bits -parity $parity -stop $stop -rx_buffer 512
         try {
-            same [mode write $data -timeout 1000] 256 "UART mode write"
-            same_bytes [mode read 256 -timeout 1000] $data "UART mode read"
+            for {set repetition 0} {$repetition < $repetitions} {incr repetition} {
+                same [mode write $data -timeout 1000] 256 "UART mode write"
+                same_bytes [mode read 256 -timeout 1000] $data "UART mode read"
+            }
             same [mode read 0] {} "UART zero length read"
             same [mode write {}] 0 "UART zero length write"
         } finally {
             mode destroy
         }
-        puts "UART: $baud baud, $bits bits, parity $parity, stop $stop passed"
+        puts "UART: $baud baud, $bits bits, parity $parity, stop $stop, $repetitions frames passed"
     }
 }
