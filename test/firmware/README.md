@@ -38,3 +38,11 @@ idf.py -B build-loopback -p PORT flash monitor
 В журнале будет `PASS` или `FAIL` для каждого набора, измеренные длительности PWM и строка `ALL LOOPBACK TESTS PASSED` при успехе всех проверок.
 
 Для аналогового измерения ADC нужен известный уровень напряжения на входе. Эта проверка выполняется отдельно, в самопроверке проверяется отказ конструктора при неверном GPIO.
+
+## Wi-Fi
+
+Для проверки сканирования, отказа неверных аргументов и повторного открытия станции на чипах с Wi-Fi соберите отдельную прошивку. Увеличенный раздел приложения в `sdkconfig.wifi.defaults` вмещает тесты вместе с сетевым стеком.
+
+```sh
+idf.py -B build-wifi -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.wifi -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.wifi.defaults' build
+```

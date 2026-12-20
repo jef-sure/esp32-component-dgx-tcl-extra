@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 set(DGX_TUTORIAL_LESSON "01_hello" CACHE STRING "Name of the Tcl lesson to build")
-set_property(CACHE DGX_TUTORIAL_LESSON PROPERTY STRINGS 01_hello 02_chip 03_rgb 04_rainbow 05_button 06_touch 08_psram 09_preferences 10_pwm 11_potentiometer 13_servo)
+set_property(CACHE DGX_TUTORIAL_LESSON PROPERTY STRINGS 01_hello 02_chip 03_rgb 04_rainbow 05_button 06_touch 08_psram 09_preferences 10_pwm 11_potentiometer 13_servo 16_wifi_scan)
 if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/main/lessons/${DGX_TUTORIAL_LESSON}.tcl")
     message(FATAL_ERROR "Unknown Tcl lesson: ${DGX_TUTORIAL_LESSON}")
 endif()
@@ -13,6 +13,9 @@ if(DGX_TUTORIAL_LESSON MATCHES "^(03_rgb|04_rainbow|05_button|06_touch|09_prefer
 endif()
 if(DGX_TUTORIAL_LESSON STREQUAL "06_touch")
     list(APPEND SDKCONFIG_DEFAULTS sdkconfig.touch.defaults)
+endif()
+if(DGX_TUTORIAL_LESSON STREQUAL "16_wifi_scan")
+    set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;sdkconfig.wifi.defaults")
 endif()
 
 # Use local checkouts when this is an example inside the repository. ESP-IDF

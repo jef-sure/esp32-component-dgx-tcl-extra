@@ -22,6 +22,9 @@ if(CONFIG_DGX_ENABLE_TCL)
         endif()
         list(APPEND srcs "src/touch.c")
     endif()
+    if(CONFIG_DGX_TCL_EXTRA_WIFI)
+        list(APPEND srcs "src/wifi.c")
+    endif()
 endif()
 
 if("${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}" VERSION_GREATER_EQUAL "5.5")
@@ -32,7 +35,7 @@ idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash
+    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event
 )
 
 if(CONFIG_DGX_ENABLE_TCL)
@@ -49,5 +52,8 @@ if(CONFIG_DGX_ENABLE_TCL)
     endif()
     if(CONFIG_DGX_TCL_EXTRA_TOUCH)
         dgx_tcl_commands(src/extra_touch.tcmd INIT dgx_tcl_extra_touch_init)
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_WIFI)
+        dgx_tcl_commands(src/extra_wifi.tcmd INIT dgx_tcl_extra_wifi_init)
     endif()
 endif()

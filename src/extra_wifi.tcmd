@@ -1,0 +1,11 @@
+prefix dgx_tcl_wifi_
+include extra_priv.h
+type wifi_station {dgx_tcl_wifi_station_t *} dgx_tcl_wifi_station_free
+class wifi_station wifi_station
+constructor wifi_station {-attach bool 0}
+instance wifi_station scan {-hidden bool 0} {-limit int 64}
+instance wifi_station connect {-ssid any} {-password any {}} {-timeout int 15000}
+instance wifi_station disconnect
+instance wifi_station connected
+instance wifi_station ip
+instance wifi_station reason

@@ -18,4 +18,12 @@ config DGX_TCL_EXTRA_TOUCH
         Add the touch TclOO class using the ESP-IDF touch sensor driver
         available in ESP-IDF 5.5 and later.
 
+config DGX_TCL_EXTRA_WIFI
+    bool "Wi-Fi station"
+    depends on SOC_WIFI_SUPPORTED
+    default n
+    help
+        Add the wifi_station TclOO class for scanning and connecting to
+        Wi-Fi networks on chips with a Wi-Fi radio.
+
 endmenu

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdatomic.h>
 #include "extra_priv.h"
 
@@ -8,6 +9,7 @@ typedef struct extra_io_work extra_io_work_t;
 typedef struct extra_io_job extra_io_job_t;
 typedef esp_err_t (*extra_io_run_t)(extra_io_job_t *job);
 typedef void (*extra_io_release_t)(void *object);
+typedef dgx_tcl_status_t (*extra_io_result_t)(dgx_tcl_call_t *call, extra_io_job_t *job);
 
 struct extra_io_work {
     extra_io_work_t *next;
@@ -20,9 +22,11 @@ struct extra_io_job {
     extra_io_work_t work;
     extra_io_run_t run;
     extra_io_release_t release;
+    extra_io_result_t result;
     void *object;
     atomic_uint refs;
     atomic_bool done;
+    atomic_bool cancelled;
     esp_err_t error;
     size_t input_size;
     size_t output_size;
@@ -30,12 +34,14 @@ struct extra_io_job {
     int32_t argument;
     bool returns_bool;
     bool value;
-    uint8_t data[];
+    _Alignas(max_align_t) uint8_t data[];
 };
 
 /* A single worker for the live buses, created with the first bus and
  * stopped when the last bus (including its outstanding jobs) is gone. */
 extra_io_worker_t *extra_io_acquire(void);
+/* Network calls can take seconds; keep their work off the peripheral queue. */
+extra_io_worker_t *extra_io_acquire_network(void);
 void extra_io_release(extra_io_worker_t *worker);
 void extra_io_enqueue(extra_io_worker_t *worker, extra_io_work_t *work);
 extra_io_job_t *extra_io_job_new(const uint8_t *input, size_t input_size, size_t output_size);

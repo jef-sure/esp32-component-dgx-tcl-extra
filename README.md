@@ -145,6 +145,23 @@ serial destroy
 
 With `-notify true`, a derived class can implement `on_data count`, where `count` is the number of bytes available when the notification was posted. The application supplies a DGX Tcl message ring (`dgx_tcl_ring_init`) for these notifications. A method can read binary data with `my read $count`; the event itself does not consume any bytes.
 
+## Wi-Fi
+
+The `wifi_station` class is enabled with `CONFIG_DGX_TCL_EXTRA_WIFI` on chips with Wi-Fi. A single object manages the station and releases the driver on `destroy`. Use `-attach true` when the application has already initialized the standard station interface `WIFI_STA_DEF`. In that mode the script can scan and read the connection state, while the application manages the connection. Coordinate scanning between the application and script.
+
+```tcl
+wifi_station create wifi
+foreach {ssid rssi channel auth} [wifi scan] {
+    puts [format "%s %d dBm, channel %d, %s" $ssid $rssi $channel $auth]
+}
+wifi connect -ssid $network_ssid -password $network_password -timeout 15000
+puts [wifi ip]
+wifi disconnect
+wifi destroy
+```
+
+`scan ?-hidden bool? ?-limit count?` returns a flat list of four-element groups (SSID, RSSI in dBm, channel and security type), up to 64 networks by default. `connect -ssid name ?-password text? ?-timeout ms?` waits for an IPv4 address from DHCP, `connected` checks the connection and address, `ip` returns the address, and `reason` returns the last access-point disconnection reason code for a managed station. `connect` and `disconnect` are available on an owned interface. The driver keeps the password in RAM. Scanning and connecting pause the script while they run on a separate network task. Disconnect before calling `connect` again. A connection timeout raises `ESP_ERR_TIMEOUT`.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.
