@@ -16,6 +16,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  reference:
+    name: the API reference against the command files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: every class, method and option of src/extra_*.tcmd in docs/reference-*.md, with its default
+        run: python3 tools/check_reference.py
+
   chips:
     name: ${{ matrix.target }} on ESP-IDF ${{ matrix.idf }}
     runs-on: ubuntu-latest

@@ -1,46 +1,48 @@
-# Первые примеры на ESP32-S3 N16R8
+# First examples on the ESP32-S3 N16R8
 
-Функциональные аналоги уроков [учебника ESP32-S3 N16R8](https://duino.ru/blog/esp32-s3-n16r8-uchebnik/) на Tcl. Программа на C запускает выбранный скрипт, а логика примера находится в файле `.tcl`.
+[Русская версия](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/README-ru.md)
 
-Примеры рассчитаны на ESP32-S3 с 16 МБ flash и 8 МБ октальной PSRAM. Используются параметры платы `esp32s3_devkit` из каталога `boards`. У встроенного RGB-светодиода вывод GPIO48; если светодиод на плате отключён перемычкой RGB, её нужно замкнуть. Кнопка BOOT подключена к GPIO0.
+The lessons of the [ESP32-S3 N16R8 tutorial](https://duino.ru/blog/esp32-s3-n16r8-uchebnik/) (in Russian), done in Tcl; an example's number is the number of its lesson there. A C program starts the chosen script, and the example's logic is in its `.tcl` file.
 
-| Пример | Что делает |
+The examples are for an ESP32-S3 with 16 MB of flash and 8 MB of octal PSRAM. The chip settings in `sdkconfig.defaults` come from the `esp32s3_devkit` profile of [jef-sure/boards](https://components.espressif.com/components/jef-sure/boards); the example does not need that component itself. The on-board RGB LED is on GPIO48; if the board's RGB jumper disconnects it, close the jumper. The BOOT button is on GPIO0.
+
+| Example | What it does |
 | --- | --- |
-| `01_hello` | Периодически выводит сообщение в последовательный порт. |
-| `02_chip` | Выводит информацию о чипе, памяти и MAC-адресе. |
-| `03_rgb` | Меняет цвет встроенного RGB-светодиода. |
-| `04_rainbow` | Плавно меняет оттенок светодиода. |
-| `05_button` | Переключает цвет нажатием BOOT. |
-| `06_touch` | Определяет касание свободного провода на GPIO4. |
-| `08_psram` | Выделяет 4 МиБ в PSRAM, заполняет и суммирует байты, возвращает память. |
-| `09_preferences` | Запоминает цвет и считает включения платы в NVS. |
-| `10_pwm` | Меняет яркость светодиода на GPIO6 через резистор. |
-| `11_potentiometer` | Меняет цвет по напряжению на ползунке потенциометра (GPIO5). |
-| `13_servo` | Меняет положение сервопривода (GPIO7) по напряжению на GPIO5. Использует класс `servo`, наследующий `pwm`. Границы импульсов задаются в конструкторе. |
-| `14_i2s_sound` | По нажатию BOOT играет мелодию из flash через усилитель I²S. MAX98357: BCLK — GPIO1, LRC — GPIO2, DIN — GPIO39, питание 5 В. На Guition JC3248W535 встроенный усилитель: в начале скрипта задать BCLK 42, WS 2, DOUT 41. |
-| `15_pwm_sound` | Играет ту же мелодию ШИМ-сигналом на GPIO17 с паузой 1,5 с. BOOT переключает ступенчатый вывод 8 кГц и линейную интерполяцию до 64 кГц; режим показывает RGB-светодиод (синий и зелёный). Фильтр: 1 кОм от GPIO17, 10 нФ на землю, с конденсатора через 1 мкФ на вход усилителя. |
-| `16_wifi_scan` | Периодически сканирует Wi-Fi и выводит SSID, RSSI, канал и тип защиты. |
-| `17_web_rgb` | Управляет цветом встроенного RGB-светодиода из браузера, доступен по IP-адресу и `dgx-rgb.local`. Перед сборкой задать данные Wi-Fi в скрипте. |
-| `18_ntp_clock` | Синхронизирует системные часы через SNTP и выводит местное время в последовательный порт. Перед сборкой задать данные Wi-Fi и часовой пояс. |
-| `19_usb_keyboard` | Становится USB-клавиатурой на разъёме USB (OTG): по нажатию BOOT печатает строку в окно, где фокус. Прошивка и консоль — через разъём COM. |
-| `20_ble_rgb` | Меняет цвет встроенного RGB-светодиода по Bluetooth LE: плата видна как `DGX-RGB`, характеристика `6e7a1001-5d1c-4b3e-9a51-0c2f6d0a7b01` принимает три байта RGB, например `FF0000`. Значение другой длины отбрасывается. |
+| `01_hello` | Prints a message to the serial port now and then. |
+| `02_chip` | Prints information about the chip, memory and MAC address. |
+| `03_rgb` | Changes the colour of the on-board RGB LED. |
+| `04_rainbow` | Shifts the LED's hue smoothly. |
+| `05_button` | Switches the colour when BOOT is pressed. |
+| `06_touch` | Detects a touch on a loose wire on GPIO4. |
+| `08_psram` | Allocates 4 MiB in PSRAM, fills and sums the bytes, frees the memory. |
+| `09_preferences` | Remembers the colour and counts the board's power-ups in NVS. |
+| `10_pwm` | Changes the brightness of an LED on GPIO6, through a resistor. |
+| `11_potentiometer` | Changes the colour by the voltage on a potentiometer's wiper (GPIO5). |
+| `13_servo` | Moves a servo (GPIO7) by the voltage on GPIO5. Uses the `servo` class, derived from `pwm`; the pulse limits are set in the constructor. |
+| `14_i2s_sound` | Plays a melody from flash through an I²S amplifier when BOOT is pressed. MAX98357: BCLK - GPIO1, LRC - GPIO2, DIN - GPIO39, 5 V supply. On a Guition JC3248W535 with its built-in amplifier, set BCLK 42, WS 2, DOUT 41 at the start of the script. |
+| `15_pwm_sound` | Plays the same melody as PWM on GPIO17, with a 1.5 s pause. BOOT switches between stepped 8 kHz output and linear interpolation to 64 kHz; the RGB LED shows the mode (blue and green). Filter: 1 kΩ from GPIO17, 10 nF to ground, and from the capacitor through 1 µF to the amplifier input. |
+| `16_wifi_scan` | Scans Wi-Fi now and then and prints SSID, RSSI, channel and security type. |
+| `17_web_rgb` | Sets the colour of the on-board RGB LED from a browser, at the board's IP address and at `dgx-rgb.local`. Set the Wi-Fi network in the script before building. |
+| `18_ntp_clock` | Sets the system clock by SNTP and prints the local time to the serial port. Set the Wi-Fi network and the time zone in the script before building. |
+| `19_usb_keyboard` | Becomes a USB keyboard on the USB (OTG) connector: when BOOT is pressed, it types a line into the window in focus. Flashing and the console go through the COM connector. |
+| `20_ble_rgb` | Sets the colour of the on-board RGB LED over Bluetooth LE: the board shows up as `DGX-RGB`, and the characteristic `6e7a1001-5d1c-4b3e-9a51-0c2f6d0a7b01` takes three RGB bytes, for example `FF0000`. A value of another length is ignored. |
 
-Уроки с экраном, 12 (анимация) и 18 (стрелочные часы), — в соседнем примере [s3_tutorial_screen](../s3_tutorial_screen): там дисплей поднимается через `jef-sure/boards`, а Wi-Fi и время даёт `jef-sure/board-setup`. Урок 7, работа двух ядер, относится к приложению, а не к этому компоненту.
+The lessons with a screen, 12 (animation) and 18 (analog clock), are in the neighbouring example [s3_tutorial_screen](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/tree/main/examples/s3_tutorial_screen): there the display is set up by `jef-sure/boards`, and Wi-Fi and the time come from `jef-sure/board-setup`.
 
-## Сборка
+## Building
 
-Активировать ESP-IDF и выполнить команду из каталога этого примера. Для примеров RGB автоматически включается настройка `DGX_TCL_EXTRA_LED_STRIP`, для сенсорного входа — `DGX_TCL_EXTRA_TOUCH` (ESP-IDF 5.5 и новее), для сканирования Wi-Fi — `DGX_TCL_EXTRA_WIFI`, для звука — `DGX_TCL_EXTRA_I2S_TX` или `DGX_TCL_EXTRA_PWM_AUDIO`, для USB-клавиатуры — `DGX_TCL_EXTRA_USB_HID`, для Bluetooth — `DGX_TCL_EXTRA_BLE_GATT` и NimBLE.
+Activate ESP-IDF and run the command in this example's directory. The build turns on the options a lesson needs: `DGX_TCL_EXTRA_LED_STRIP` for the RGB examples, `DGX_TCL_EXTRA_TOUCH` for the touch pin (ESP-IDF 5.5 or later), `DGX_TCL_EXTRA_WIFI` for the Wi-Fi scan, `DGX_TCL_EXTRA_I2S_TX` or `DGX_TCL_EXTRA_PWM_AUDIO` for sound, `DGX_TCL_EXTRA_USB_HID` for the USB keyboard, and `DGX_TCL_EXTRA_BLE_GATT` with NimBLE for Bluetooth.
 
 ```sh
 idf.py -B build-rgb -D IDF_TARGET=esp32s3 -D DGX_TUTORIAL_LESSON=03_rgb build
 ```
 
-Для другого урока выбрать соответствующее имя и отдельный каталог сборки. Во время разработки локальная копия DGX в соседнем репозитории используется вместо компонента из реестра. Прошивка через USB-разъём COM платы, монитор порта — 115200 бит/с.
+For another lesson, give its name and a build directory of its own. If a checkout of DGX lies next to this repository in a directory named `esp32-component-dgx`, the build uses it instead of the component from the registry. Flash through the board's COM USB connector; the serial monitor runs at 115200 baud.
 
 ```sh
 idf.py -B build-rgb -p PORT flash monitor
 ```
 
-Мелодию для уроков 14 и 15 синтезирует `main/make_melody.py` при сборке: четыре ноты с затуханием, 2,2 с, для I²S — 16 кГц и 16 бит, для ШИМ — 8 кГц и 8 бит. `main.c` передаёт их интерпретатору как PCM-ресурсы `&melody16` и `&melody8` во flash.
+The melody of lessons 14 and 15 is made at build time by `main/make_melody.py`: four notes with decay, 2.2 s, at 16 kHz and 16 bits for I²S and at 8 kHz and 8 bits for PWM. `main.c` gives them to the interpreter as the PCM resources `&melody16` and `&melody8` in flash.
 
-Источники скриптов — `main/lessons/`, настройки — `sdkconfig.defaults`. Примеры составлены самостоятельно для DGX Tcl.
+The scripts are in `main/lessons/`, the settings in `sdkconfig.defaults`. The examples were written for DGX Tcl from scratch.

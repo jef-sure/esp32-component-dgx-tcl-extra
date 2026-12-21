@@ -1,0 +1,3085 @@
+# API reference
+
+[Русская версия](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/docs/reference-ru.md)
+
+*Every command and class of DGX Tcl Extra: options, defaults, return values and errors. How the component works and why, with examples, is told in the [README](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/README.md); the Tcl language itself is described in the [Tcl reference of DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-reference-en.md).*
+
+## How to read this reference
+
+A synopsis shows a call as it is written in a script. A word in `?…?` may be left out; `obj` stands for the name of an object. Options are given as `-name value` in any order after the positional arguments. The tables give each option's type and default:
+
+| Type | What the value is |
+| --- | --- |
+| integer | a Tcl integer, 32 bits |
+| number | an integer or a float |
+| boolean | `0`, `1`, `true`, `false` and the other Tcl booleans |
+| bytes | a byte string, for example from `binary format`; NUL bytes and invalid UTF-8 pass unchanged |
+| text | a string |
+| list | a Tcl list |
+| one of `a`, `b` | one of the words listed |
+
+Each class is a TclOO class: an object is made with `create name` or `new` and removed with `destroy`, and a Tcl class may inherit from it. Wrong options and value types known at build time are reported by the `dgx_tclc` compiler.
+
+**Errors.** A failure raises a Tcl error. An error of ESP-IDF or of the component has `-errorcode {ESP_ERR name number}`, for example `{ESP_ERR ESP_ERR_TIMEOUT 263}`, and a Modbus device exception `{MODBUS name code}`. The lists of errors below name the codes by their ESP-IDF names. A few errors that are not about the hardware, such as a call from a script that cannot wait, are plain Tcl errors without an error code; their sections say so.
+
+**Waiting.** A method marked as waiting pauses only its script while a task of the component does the work; other scripts and the program go on. Its `-timeout ms` limits the wait. Each method's section gives its default and which of `0` (check and return at once) and `-1` (no limit) it accepts.
+
+**Notifications.** A callback method such as `on_data` is called in a subclass when the object was created with `-notify true` (or `-events true`) and the program has given the interpreter a message ring (`dgx_tcl_ring_init()`, the `ring` field of the configuration).
+
+## Contents
+
+- Chip, memory and storage: [`esp info`](#esp-info), [`nvs`](#nvs), [`buffer`](#buffer)
+- Peripherals: [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`i2s_rx`](#i2s_rx), [`usb_hid_keyboard`](#usb_hid_keyboard)
+- Network: [`wifi_station`](#wifi_station), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
+- Bluetooth: [`ble_server`](#ble_server), [`ble_service`](#ble_service), [`ble_characteristic`](#ble_characteristic), [`ble_client`](#ble_client)
+
+
+## esp info
+
+A command that returns information about the chip, its memory and its flash.
+
+Always built.
+
+```
+esp info
+```
+
+Takes no arguments.
+
+**Returns:** a dictionary (a flat list of key and value) with these keys, in this order:
+
+| Key | Value |
+| --- | --- |
+| `chip` | the target name from `CONFIG_IDF_TARGET`, for example `esp32s3` |
+| `mac` | the factory MAC address from eFuse, six lowercase hex pairs separated by colons |
+| `revision` | the chip revision as major × 100 + minor |
+| `cores` | the number of CPU cores |
+| `cpu_mhz` | the current CPU clock in MHz |
+| `flash_bytes` | the flash size in bytes |
+| `psram_bytes` | the PSRAM size in bytes; 0 if the build has no PSRAM support or PSRAM is not initialized |
+| `heap_internal_total` | the total size of the internal 8-bit capable heap in bytes |
+| `heap_internal_free` | the free internal 8-bit capable heap in bytes |
+| `psram_free` | the free 8-bit capable PSRAM heap in bytes; 0 without PSRAM |
+
+**Waits:** no.
+
+**Errors:** the error of `esp_flash_get_size()` or `esp_efuse_mac_get_default()`, passed through.
+
+## nvs
+
+An open namespace in the default NVS partition. Values are 32-bit integers, text strings and byte blobs.
+
+Always built.
+
+### Constructor
+
+```
+nvs create name -namespace text ?-readonly bool?
+nvs new -namespace text ?-readonly bool?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-namespace` | text | required | The namespace name. Must not be empty and must not contain a NUL byte. NVS limits names to 15 characters. |
+| `-readonly` | boolean | 0 | Open the namespace for reading only. Writes then fail with the NVS error. |
+
+The constructor calls `nvs_flash_init()` first. On an already initialized partition this does nothing. A partition that cannot be initialized (for example, one that is full or has a newer format) is not erased: the error goes to the script, and the application must recover the partition.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when the namespace is empty or contains a NUL byte.
+- `ESP_ERR_NO_MEM`.
+- Errors of `nvs_flash_init()` and `nvs_open()`, passed through. For example, `ESP_ERR_NVS_NOT_FOUND` when `-readonly true` names a namespace that does not exist yet.
+
+`destroy` closes the handle. It does not commit.
+
+### get_int
+
+```
+obj get_int key ?fallback?
+```
+
+Reads a 32-bit signed integer. `fallback` (integer, default 0) is returned when the key does not exist.
+
+**Returns:** integer.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when the key contains a NUL byte; `ESP_ERR_NVS_TYPE_MISMATCH` when the key exists with another type; other NVS errors passed through.
+
+### get_string
+
+```
+obj get_string key ?fallback?
+```
+
+Reads a text string. `fallback` (text, default empty) is returned when the key does not exist.
+
+**Returns:** text.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when the key contains a NUL byte; `ESP_ERR_NVS_TYPE_MISMATCH` when the key exists with another type; `ESP_ERR_NO_MEM`; other NVS errors passed through.
+
+### get_bytes
+
+```
+obj get_bytes key ?fallback?
+```
+
+Reads a blob. `fallback` (bytes, default empty) is returned when the key does not exist.
+
+**Returns:** bytes; empty for an empty blob.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when the key contains a NUL byte; `ESP_ERR_NVS_TYPE_MISMATCH` when the key exists with another type; `ESP_ERR_NO_MEM`; other NVS errors passed through.
+
+### set_int
+
+```
+obj set_int key value
+```
+
+Writes `value` (integer, 32-bit signed) under `key`.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when the key contains a NUL byte; NVS errors passed through (for example `ESP_ERR_NVS_READ_ONLY`).
+
+### set_string
+
+```
+obj set_string key value
+```
+
+Writes `value` (text) under `key`. Text with a NUL byte must be stored with `set_bytes`.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when the key or the value contains a NUL byte; NVS errors passed through.
+
+### set_bytes
+
+```
+obj set_bytes key value
+```
+
+Writes `value` (bytes, any content) as a blob under `key`.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when the key contains a NUL byte; NVS errors passed through.
+
+### erase
+
+```
+obj erase key
+```
+
+Removes `key`. A missing key is not an error.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when the key contains a NUL byte; other NVS errors passed through.
+
+### commit
+
+```
+obj commit
+```
+
+Calls `nvs_commit()` for the namespace.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** NVS errors passed through.
+
+## buffer
+
+A block of bytes allocated outside the interpreter's memory, in internal RAM or in PSRAM. The bytes are zeroed on creation and freed by `destroy`.
+
+Always built.
+
+### Constructor
+
+```
+buffer create name -size integer ?-memory internal|psram?
+buffer new -size integer ?-memory internal|psram?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-size` | integer | required | The size in bytes, 1 or more. The default 0 is rejected. |
+| `-memory` | one of `internal`, `psram` | `internal` | Where to allocate: internal 8-bit capable RAM or PSRAM. |
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when `-size` is 0 or negative.
+- `ESP_ERR_NO_MEM` when the memory cannot be allocated, including `-memory psram` on a chip or build without PSRAM.
+
+In the methods below, `offset` is a byte position from 0 to the size, and every range must lie inside the buffer.
+
+### size
+
+```
+obj size
+```
+
+**Returns:** integer, the size in bytes.
+**Waits:** no.
+
+### read
+
+```
+obj read offset count
+```
+
+Reads `count` bytes starting at `offset`. `count` must be 0 or more.
+
+**Returns:** bytes, exactly `count` of them; empty for 0.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when `count` is negative or the range does not fit in the buffer.
+
+### write
+
+```
+obj write offset data
+```
+
+Copies `data` (bytes) into the buffer at `offset`.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when the data does not fit between `offset` and the end of the buffer.
+
+### fill
+
+```
+obj fill data ?-offset integer? ?-count integer?
+```
+
+Repeats the pattern `data` (bytes) over `count` bytes starting at `offset`. The last copy of the pattern is cut short if `count` is not a multiple of its length. `-offset` defaults to 0. `-count` defaults to -1, which means "to the end of the buffer"; 0 fills nothing.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when `-offset` is outside the buffer, `-count` is below -1, the range does not fit, or `data` is empty and the count is not 0.
+
+### sum
+
+```
+obj sum ?-offset integer? ?-count integer?
+```
+
+Adds the bytes of the range as unsigned values, modulo 2³². `-offset` defaults to 0; `-count` defaults to -1, "to the end of the buffer".
+
+**Returns:** integer. The 32-bit sum is returned as a signed 32-bit value, so a sum of 2³¹ or more comes out negative.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when `-offset` is outside the buffer, `-count` is below -1, or the range does not fit.
+
+## adc
+
+One analog input read through the ESP-IDF oneshot ADC driver. All `adc` objects on one ADC unit share that unit's driver; each configures its own channel.
+
+Always built on chips with an ADC driver (`CONFIG_SOC_ADC_SUPPORTED`). The ESP32-H21 has none, so it has no `adc`.
+
+### Constructor
+
+```
+adc create name -pin integer ?-atten number?
+adc new -pin integer ?-atten number?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | The GPIO number of an ADC input. The default -1 is rejected. |
+| `-atten` | number | 12.0 | The input attenuation in dB: exactly 0, 2.5, 6 or 12. |
+
+The channel is configured at the chip's default bit width.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when `-pin` is not a valid GPIO.
+- A plain error (without the `ESP_ERR` code) `attenuation must be 0, 2.5, 6 or 12 dB` for any other attenuation.
+- `ESP_ERR_INVALID_STATE` when another `adc` object already uses the same channel.
+- `ESP_ERR_NO_MEM`.
+- Errors of the driver passed through: from `adc_oneshot_io_to_channel()` when the pin is not an ADC input, and from creating the unit or configuring the channel.
+
+### read
+
+```
+obj read
+```
+
+Takes one raw sample.
+
+**Returns:** integer, the raw conversion result.
+**Waits:** no.
+**Errors:** errors of `adc_oneshot_read()` passed through.
+
+### millivolts
+
+```
+obj millivolts
+```
+
+Takes one sample and converts it to millivolts with the ESP-IDF calibration. The calibration is created on the first call and kept: curve fitting where the chip supports it, otherwise line fitting. On the ESP32, line fitting uses a reference of 1100 mV when eFuse holds no calibration values.
+
+**Returns:** integer, millivolts.
+**Waits:** no.
+**Errors:** `ESP_ERR_NOT_SUPPORTED` when the chip has no calibration scheme; errors of creating the calibration, of `adc_oneshot_read()` and of `adc_cali_raw_to_voltage()` passed through.
+
+## pwm
+
+One PWM output on an LEDC channel in the low-speed group. Channels with the same frequency and resolution share an LEDC timer.
+
+Always built.
+
+### Constructor
+
+```
+pwm create name -pin integer ?-channel integer? ?-timer integer? ?-frequency integer? ?-resolution integer? ?-duty number?
+pwm new -pin integer ?-channel integer? ?-timer integer? ?-frequency integer? ?-resolution integer? ?-duty number?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | An output-capable GPIO. The default -1 is rejected. |
+| `-channel` | integer | -1 | The LEDC channel, from 0 to the chip's channel count minus 1. -1 picks the first channel not taken by another `pwm` object. |
+| `-timer` | integer | -1 | The LEDC timer, from 0 to the chip's timer count minus 1. -1 picks a timer already running at the same frequency and resolution, otherwise a free one. A given timer is accepted if it is free or runs at the same frequency and resolution. |
+| `-frequency` | integer | 1000 | The frequency in Hz, above 0. |
+| `-resolution` | integer | 10 | The duty resolution in bits, from 1 to the chip's LEDC timer width. |
+| `-duty` | number | 0.0 | The initial duty cycle in percent, 0 to 100. |
+
+Automatic picking only knows the channels and timers taken by `pwm` objects (and the classes built on them). If other code uses LEDC too, give `-channel` and `-timer` explicitly.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when an option is outside its range.
+- `ESP_ERR_INVALID_STATE` when the pin is already used by another `pwm` object, the given channel is taken, no channel is free, the given timer runs at another frequency or resolution, or no suitable timer is free.
+- `ESP_ERR_NO_MEM`.
+- Errors of `ledc_timer_config()` and `ledc_channel_config()` passed through, for example when the frequency cannot be reached at the resolution.
+
+`destroy` stops the output at low level, resets the pin, and pauses the timer when no other object uses it.
+
+### duty
+
+```
+obj duty percent
+```
+
+Sets the duty cycle, `percent` from 0 to 100 (number). The value is rounded to the nearest step of (2^resolution − 1). 100 holds the output high constantly. The call also restarts an output halted by `stop`.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when `percent` is outside 0 to 100; LEDC errors passed through.
+
+### frequency
+
+```
+obj frequency
+```
+
+**Returns:** integer, the frequency of the channel's timer in Hz as reported by `ledc_get_freq()`. It can differ slightly from the requested value.
+**Waits:** no.
+
+### stop
+
+```
+obj stop ?-level bool?
+```
+
+Halts the PWM signal and holds the output at `-level` (default 0, low). `duty` starts it again.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** LEDC errors passed through.
+
+## servo
+
+A hobby servo driven by PWM. `servo` is a Tcl class (`tcl/servo.tcl`) that inherits from `pwm`. It runs at 50 Hz with 14-bit resolution and starts with duty 0, so the output has no pulses until the first `angle`. All methods of `pwm` (`duty`, `frequency`, `stop`) are available.
+
+Always available with `pwm`. The file is not loaded by the interpreter: it is compiled into the same module as the script that uses it, by naming both files in `dgx_tcl_need()`:
+
+```cmake
+idf_component_get_property(extra_dir jef-sure__dgx-tcl-extra COMPONENT_DIR)
+dgx_tcl_need(app.tcl "${extra_dir}/tcl/servo.tcl")
+```
+
+### Constructor
+
+```
+servo create name -pin integer ?-channel integer? ?-timer integer? ?-min_us integer? ?-max_us integer?
+servo new -pin integer ?-channel integer? ?-timer integer? ?-min_us integer? ?-max_us integer?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | Passed to `pwm`. The default -1 is rejected there. |
+| `-channel` | integer | -1 | Passed to `pwm`. |
+| `-timer` | integer | -1 | Passed to `pwm`. |
+| `-min_us` | integer | 1000 | The pulse width at 0 degrees, in microseconds. |
+| `-max_us` | integer | 2000 | The pulse width at 180 degrees, in microseconds. |
+
+The pulse limits must satisfy 0 < `-min_us` < `-max_us` < 20000. The constructor accepts no other options; `-frequency`, `-resolution` and `-duty` of `pwm` are fixed.
+
+Errors (plain Tcl errors, without the `ESP_ERR` code):
+
+- `servo options must be option-value pairs` for an odd number of arguments.
+- `unknown servo option: <option>` for any other option.
+- `servo pulse limits must satisfy 0 < min_us < max_us < 20000` when a limit is not an integer or the limits are out of order.
+
+Errors of the `pwm` constructor come through unchanged.
+
+### angle
+
+```
+obj angle degrees
+```
+
+Sets the position, `degrees` a number from 0 to 180. The pulse width is `min_us + (max_us − min_us) × degrees / 180` microseconds, set as a duty of `pulse / 200` percent of the 20 ms period.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** the plain error `servo angle must be between 0 and 180 degrees` when `degrees` is not a number or is outside the range; errors of `pwm duty` passed through.
+
+## i2c_bus
+
+An I²C master bus on the ESP-IDF `i2c_master` driver. Devices on the bus are `i2c_device` objects. Transfers run in a task of the component shared with SPI and other peripherals; the calling script pauses until the transfer ends.
+
+Always built.
+
+### Constructor
+
+```
+i2c_bus create name -sda integer -scl integer ?-port integer? ?-pullup bool?
+i2c_bus new -sda integer -scl integer ?-port integer? ?-pullup bool?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-sda` | integer | required | The SDA pin, an output-capable GPIO. The default -1 is rejected. |
+| `-scl` | integer | required | The SCL pin, an output-capable GPIO different from `-sda`. The default -1 is rejected. |
+| `-port` | integer | -1 | The I²C port, from 0 to the chip's port count minus 1. -1 lets the driver pick a free port. |
+| `-pullup` | boolean | 1 | Enable the internal pull-ups on both lines. |
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when a pin is invalid, the pins are equal, or `-port` is out of range.
+- `ESP_ERR_NO_MEM`.
+- Errors of `i2c_new_master_bus()` passed through, for example when the port is busy or no port is free.
+
+`destroy` removes the object, but the driver is deleted only after every `i2c_device` on the bus is destroyed and every started transfer has finished.
+
+### probe
+
+```
+obj probe address ?-timeout ms?
+```
+
+Checks whether a device acknowledges `address` (integer, 0 to 0x7f). `-timeout` (default 100 ms) is passed to the driver and must be 0 or more; -1 is not accepted.
+
+**Returns:** boolean, 1 if the device answers, 0 if it does not.
+**Waits:** yes, until the probe ends.
+**Errors:** `ESP_ERR_INVALID_ARG` for an address out of range or a negative timeout; `ESP_ERR_NO_MEM`; driver errors other than "not found" passed through, for example `ESP_ERR_TIMEOUT`. Called where the script cannot pause (a light context), it fails with the plain error `I2C transactions require a script that can wait`.
+
+## i2c_device
+
+A device with a 7-bit address on an `i2c_bus`. The device keeps its bus alive until the device is destroyed.
+
+Always built.
+
+### Constructor
+
+```
+i2c_device create name -bus i2c_bus -address integer ?-frequency integer?
+i2c_device new -bus i2c_bus -address integer ?-frequency integer?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-bus` | object of class `i2c_bus` | required | The bus the device is on. |
+| `-address` | integer | required | The 7-bit address, 0 to 0x7f. The default -1 is rejected. |
+| `-frequency` | integer | 100000 | The SCL frequency for this device in Hz, above 0. |
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when `-bus` is missing or an option is out of range.
+- `ESP_ERR_INVALID_STATE` when a transfer is running on the bus at that moment. Retry after it ends.
+- `ESP_ERR_NO_MEM`.
+- Errors of `i2c_master_bus_add_device()` passed through.
+
+If `destroy` comes while a transfer runs on the bus, the device is removed from the driver after the transfer.
+
+In all three methods below, `-timeout` (default 100 ms) is the driver timeout of the transaction and must be 0 or more; -1 is not accepted. The time spent waiting in the queue behind other transfers does not count. If the waiting script is ended before the transfer starts, the transfer does not run.
+
+### read
+
+```
+obj read count ?-timeout ms?
+```
+
+Reads `count` bytes, 1 or more.
+
+**Returns:** bytes, exactly `count` of them.
+**Waits:** yes, until the transfer ends.
+**Errors:** `ESP_ERR_INVALID_ARG` when `count` is 0 or negative or the timeout is negative; `ESP_ERR_NO_MEM`; driver errors passed through, for example `ESP_ERR_TIMEOUT`. In a light context: the plain error `I2C transactions require a script that can wait`.
+
+### write
+
+```
+obj write data ?-timeout ms?
+```
+
+Writes `data` (bytes, not empty).
+
+**Returns:** nothing.
+**Waits:** yes, until the transfer ends.
+**Errors:** `ESP_ERR_INVALID_ARG` when `data` is empty or the timeout is negative; `ESP_ERR_NO_MEM`; driver errors passed through. In a light context: the plain error `I2C transactions require a script that can wait`.
+
+### transfer
+
+```
+obj transfer data count ?-timeout ms?
+```
+
+Writes `data` (bytes), then, after a repeated start, reads `count` bytes. With empty `data` it only reads; with `count` 0 it only writes. Both empty is an error.
+
+**Returns:** bytes, exactly `count` of them; nothing when `count` is 0.
+**Waits:** yes, until the transfer ends.
+**Errors:** `ESP_ERR_INVALID_ARG` when `count` is negative, both `data` and `count` are empty, or the timeout is negative; `ESP_ERR_NO_MEM`; driver errors passed through. In a light context: the plain error `I2C transactions require a script that can wait`.
+
+## spi_bus
+
+An SPI master bus on the ESP-IDF `spi_master` driver, with DMA channel chosen automatically. Devices on the bus are `spi_device` objects. The class has no methods besides `destroy`.
+
+Always built.
+
+### Constructor
+
+```
+spi_bus create name -sclk integer ?-host integer? ?-mosi integer? ?-miso integer? ?-max_transfer integer?
+spi_bus new -sclk integer ?-host integer? ?-mosi integer? ?-miso integer? ?-max_transfer integer?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-host` | integer | 2 | The SPI peripheral number: 2 for SPI2, 3 for SPI3 where the chip has it. |
+| `-mosi` | integer | -1 | The MOSI pin, an output-capable GPIO; -1 when the bus only reads. |
+| `-miso` | integer | -1 | The MISO pin, a valid GPIO; -1 when the bus only writes. |
+| `-sclk` | integer | required | The clock pin, an output-capable GPIO. The default -1 is rejected. |
+| `-max_transfer` | integer | 4092 | The largest transfer in bytes, above 0. Longer transfers on the bus's devices are rejected. |
+
+At least one of `-mosi` and `-miso` must be given, and the pins must be different.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when `-host` is out of range, a pin is invalid, both data lines are -1, pins coincide, or `-max_transfer` is 0 or negative.
+- `ESP_ERR_NO_MEM`.
+- Errors of `spi_bus_initialize()` passed through, for example `ESP_ERR_INVALID_STATE` when the host is already in use.
+
+`destroy` removes the object, but the driver is freed only after every `spi_device` on the bus is destroyed and every started transfer has finished.
+
+## spi_device
+
+A device on an `spi_bus`. The device keeps its bus alive until it is destroyed. Transfers run in the shared peripheral task; the calling script pauses until the transfer ends. There is no timeout.
+
+Always built.
+
+### Constructor
+
+```
+spi_device create name -bus spi_bus ?-cs integer? ?-frequency integer? ?-mode integer?
+spi_device new -bus spi_bus ?-cs integer? ?-frequency integer? ?-mode integer?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-bus` | object of class `spi_bus` | required | The bus the device is on. |
+| `-cs` | integer | -1 | The chip select pin, an output-capable GPIO. -1 when the program drives chip select itself. |
+| `-frequency` | integer | 1000000 | The clock frequency in Hz, above 0. |
+| `-mode` | integer | 0 | The SPI mode, 0 to 3. |
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when `-bus` is missing or an option is out of range.
+- `ESP_ERR_NO_MEM`.
+- Errors of `spi_bus_add_device()` passed through, for example when the bus has no free chip select slot.
+
+If the waiting script is ended before a transfer starts, the transfer does not run.
+
+### read
+
+```
+obj read count
+```
+
+Reads `count` bytes (0 to the bus's `-max_transfer`) while sending zero bytes.
+
+**Returns:** bytes, exactly `count` of them; empty for 0.
+**Waits:** yes, until the transfer ends; `count` 0 returns at once.
+**Errors:** `ESP_ERR_INVALID_ARG` when `count` is negative or above `-max_transfer`; `ESP_ERR_NO_MEM`; driver errors passed through. In a light context: the plain error `SPI transactions require a script that can wait`.
+
+### write
+
+```
+obj write data
+```
+
+Sends `data` (bytes, up to `-max_transfer`) and ignores what comes back.
+
+**Returns:** nothing.
+**Waits:** yes, until the transfer ends; empty `data` returns at once.
+**Errors:** `ESP_ERR_INVALID_ARG` when `data` is longer than `-max_transfer`; `ESP_ERR_NO_MEM`; driver errors passed through. In a light context: the plain error `SPI transactions require a script that can wait`.
+
+### transfer
+
+```
+obj transfer data
+```
+
+Sends `data` (bytes, up to `-max_transfer`) and receives the same number of bytes at the same time (full duplex).
+
+**Returns:** bytes, as many as `data` has; empty for empty `data`.
+**Waits:** yes, until the transfer ends; empty `data` returns at once.
+**Errors:** as for `write`.
+
+## uart
+
+A UART port on the ESP-IDF UART driver. Received bytes go to a driver buffer; transmitted bytes go straight to the hardware FIFO (there is no transmit buffer). A port can have one read and one write in progress at the same time. Reads and writes that wait poll the driver every millisecond from the paused script; no extra task is involved.
+
+Always built.
+
+### Constructor
+
+```
+uart create name -port integer ?-tx integer? ?-rx integer? ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-notify bool?
+uart new -port integer ?-tx integer? ?-rx integer? ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-notify bool?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-port` | integer | required | The UART port, from 0 to the chip's port count minus 1. The default -1 is rejected. |
+| `-tx` | integer | -1 | The TX pin, an output-capable GPIO. -1 leaves the TX pin routing unchanged. |
+| `-rx` | integer | -1 | The RX pin, a valid GPIO. -1 leaves the RX pin routing unchanged. |
+| `-baud` | integer | 115200 | The baud rate, above 0. |
+| `-bits` | integer | 8 | Data bits, 5 to 8. |
+| `-parity` | one of `none`, `even`, `odd` | `none` | Parity. |
+| `-stop` | one of `one`, `two` | `one` | Stop bits. |
+| `-rx_buffer` | integer | 1024 | The receive buffer in bytes. Must be larger than the port's hardware FIFO. |
+| `-notify` | boolean | 0 | Call `on_data` when bytes arrive. Needs a message ring in the interpreter's configuration. |
+
+At least one of `-tx` and `-rx` must be given, and they must be different. There is no hardware flow control.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when an option is out of range, both pins are -1, or the pins are equal.
+- `ESP_ERR_INVALID_STATE` when a UART driver is already installed on the port (by another object, `uart_rs485`, or the program).
+- A plain error `UART notifications need a Tcl message ring` for `-notify true` without a ring.
+- `ESP_ERR_NO_MEM`.
+- Errors of the UART driver passed through.
+
+On `destroy`, the driver is deleted once no read or write of the object is in progress. A read or write still waiting when its object is destroyed fails with `ESP_ERR_INVALID_STATE`.
+
+### available
+
+```
+obj available
+```
+
+**Returns:** integer, the number of received bytes waiting in the buffer.
+**Waits:** no.
+**Errors:** driver errors passed through.
+
+### read
+
+```
+obj read count ?-timeout ms?
+```
+
+Reads up to `count` bytes (0 or more). It returns when `count` bytes have arrived or the timeout expires, whichever is first.
+
+**Returns:** bytes, between 0 and `count` of them; empty for `count` 0.
+**Waits:** `-timeout` defaults to 0: take what is in the buffer and return at once. A positive value waits up to that many ms; -1 waits until `count` bytes arrive.
+**Errors:** `ESP_ERR_INVALID_ARG` when `count` is negative or the timeout is below -1; `ESP_ERR_INVALID_STATE` when another read on the object is in progress, or the object is destroyed while waiting; `ESP_ERR_NO_MEM`; `ESP_FAIL` when the driver read fails. With a non-zero timeout in a light context: the plain error `UART reads with a timeout require a script that can wait`.
+
+### write
+
+```
+obj write data ?-timeout ms?
+```
+
+Puts `data` (bytes) into the transmit FIFO as space frees up. It returns when all bytes are in the FIFO or the timeout expires; the last bytes may still be on the wire.
+
+**Returns:** integer, the number of bytes placed in the FIFO; 0 for empty `data`.
+**Waits:** `-timeout` defaults to 1000 ms. 0 places what fits now and returns; -1 waits until all bytes are placed.
+**Errors:** `ESP_ERR_INVALID_ARG` when the timeout is below -1; `ESP_ERR_INVALID_STATE` when another write on the object is in progress, or the object is destroyed while waiting; `ESP_ERR_NO_MEM`; `ESP_FAIL` when the driver write fails. With a non-zero timeout in a light context: the plain error `UART writes with a timeout require a script that can wait`.
+
+### flush
+
+```
+obj flush
+```
+
+Discards the received bytes in the buffer.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_STATE` while a read is in progress; driver errors passed through.
+
+### on_data (callback)
+
+```
+method on_data {count} { ... }
+```
+
+Defined by a subclass of `uart`. Called when the driver reports received data and the buffer is not empty. `count` is the number of bytes in the buffer at that moment, as decimal text; the method reads them itself, for example with `my read $count`.
+
+Needs `-notify true` and a message ring in the interpreter's configuration. The call is posted to the ring and runs as a new script at global level on the interpreter's next step. If the ring is full the notification is lost. An object whose class has no `on_data` is skipped.
+
+## uart_rs485
+
+A UART in RS-485 half-duplex mode: the RTS pin switches the direction of an external transceiver, and the receiver ignores the bytes the port sends. The object does one operation at a time: a read, a write or a flush. Writes run in the shared peripheral task; reads poll the receive buffer from the paused script every millisecond.
+
+Option: `CONFIG_DGX_TCL_EXTRA_RS485`.
+
+### Constructor
+
+```
+uart_rs485 create name -port integer -tx integer -rx integer -rts integer ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-tx_buffer integer? ?-invert_rts bool?
+uart_rs485 new -port integer -tx integer -rx integer -rts integer ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-tx_buffer integer? ?-invert_rts bool?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-port` | integer | required | The UART port, from 0 to the chip's port count minus 1. The default -1 is rejected. |
+| `-tx` | integer | required | The TX pin, an output-capable GPIO. The default -1 is rejected. |
+| `-rx` | integer | required | The RX pin, a valid GPIO. The default -1 is rejected. |
+| `-rts` | integer | required | The direction pin, an output-capable GPIO. The default -1 is rejected. |
+| `-baud` | integer | 115200 | The baud rate, above 0. |
+| `-bits` | integer | 8 | Data bits, 5 to 8. |
+| `-parity` | one of `none`, `even`, `odd` | `none` | Parity. |
+| `-stop` | one of `one`, `two` | `one` | Stop bits. |
+| `-rx_buffer` | integer | 1024 | The receive buffer in bytes. Must be larger than the port's hardware FIFO. |
+| `-tx_buffer` | integer | 1024 | The transmit buffer in bytes. Must be larger than the port's hardware FIFO. |
+| `-invert_rts` | boolean | 0 | Invert the RTS signal, for a transceiver whose driver enable is active low. |
+
+The four pins must all be different.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when an option is out of range or pins coincide.
+- `ESP_ERR_INVALID_STATE` when a UART driver is already installed on the port.
+- `ESP_ERR_NO_MEM`.
+- Errors of the UART driver passed through. On failure the driver is not left installed.
+
+On `destroy`, the driver is deleted once no operation of the object is in progress. A read still waiting when its object is destroyed fails with `ESP_ERR_INVALID_STATE`.
+
+### write
+
+```
+obj write data ?-timeout ms?
+```
+
+Sends `data` (bytes) and returns after the last stop bit has left the line and the direction is switched back to receive.
+
+**Returns:** integer, the number of bytes sent (all of `data`); 0 for empty `data`.
+**Waits:** yes. `-timeout` defaults to 1000 ms and counts from the start of transmission. The frame is always sent to the end: if the timeout expires in the middle, the error comes after the frame. -1 means no limit; 0 is rejected.
+**Errors:** `ESP_ERR_INVALID_ARG` when the timeout is 0 or below -1; `ESP_ERR_INVALID_STATE` when another operation is in progress, or the script or the object ended before or during the write; `ESP_ERR_TIMEOUT` when the frame finished after the deadline; `ESP_ERR_NO_MEM`; `ESP_FAIL` and driver errors passed through. In a light context: the plain error `RS-485 write requires a script that can wait`.
+
+### read
+
+```
+obj read count ?-timeout ms?
+```
+
+Reads up to `count` bytes (0 or more). It returns when `count` bytes have arrived or the timeout expires, whichever is first.
+
+**Returns:** bytes, between 0 and `count` of them; empty for `count` 0.
+**Waits:** `-timeout` defaults to 0: take what is in the buffer and return at once. A positive value waits up to that many ms; -1 waits until `count` bytes arrive.
+**Errors:** `ESP_ERR_INVALID_ARG` when `count` is negative or the timeout is below -1; `ESP_ERR_INVALID_STATE` when another operation is in progress, or the object is destroyed while waiting; `ESP_ERR_NO_MEM`; `ESP_FAIL` when the driver read fails. With a non-zero timeout in a light context: the plain error `RS-485 read requires a script that can wait`.
+
+### available
+
+```
+obj available
+```
+
+**Returns:** integer, the number of received bytes waiting in the buffer.
+**Waits:** no.
+**Errors:** driver errors passed through.
+
+### flush
+
+```
+obj flush
+```
+
+Discards the received bytes in the buffer.
+
+**Returns:** nothing.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_STATE` while a read or a write is in progress; driver errors passed through.
+
+## led_strip
+
+An addressable RGB or RGBW LED strip driven by the Espressif `led_strip` driver on one RMT channel. The object keeps a frame buffer: `set` and `fill` change it, `show` sends it to the strip.
+
+Option: `CONFIG_DGX_TCL_EXTRA_LED_STRIP`. Chips with RMT (`SOC_RMT_SUPPORTED`). Needs the `espressif/led_strip` component, which the component manager adds when the option is enabled.
+
+### Constructor
+
+```
+led_strip create name ?-option value? ...
+led_strip new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | Data GPIO. Must be an output-capable GPIO. One strip per pin. |
+| `-count` | integer | 1 | Number of LEDs, at least 1. |
+| `-model` | one of `ws2812`, `sk6812`, `ws2811` | `ws2812` | LED chip timing. |
+| `-order` | one of `grb`, `rgb`, `grbw`, `rgbw` | `grb` | Order of color components on the wire. `grbw` and `rgbw` make an RGBW strip. |
+| `-dma` | boolean | false | Use DMA for the RMT channel. Not every chip has DMA for RMT. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when `-pin` is not an output-capable GPIO or `-count` is less than 1.
+- `ESP_ERR_INVALID_STATE` when another `led_strip` object already uses the pin.
+- `ESP_ERR_NO_MEM` when the frame buffer (`-count` times 3 or 4 bytes) is larger than the largest free heap block, or an allocation fails.
+- Errors of `led_strip_new_rmt_device()` are passed through (for example when no RMT channel is free, or `-dma true` on a chip without RMT DMA).
+
+### count
+
+```
+obj count
+```
+
+**Returns:** the number of LEDs, an integer. **Waits:** no.
+
+### set
+
+```
+obj set index red green blue ?-white value?
+```
+
+Sets one LED in the frame buffer. The strip changes only at the next `show`. `index` is 0 to `count` - 1. Each component is 0 to 255. `-white` (default 0) must be 0 on an RGB strip.
+
+**Returns:** empty. **Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when `index` or a component is out of range, or `-white` is not 0 on an RGB strip; `ESP_ERR_INVALID_STATE` while `show` or `clear` is sending a frame (from another script).
+
+### fill
+
+```
+obj fill red green blue ?-white value?
+```
+
+Sets every LED in the frame buffer to one color. Ranges and errors as for `set`.
+
+**Returns:** empty. **Waits:** no.
+
+### show
+
+```
+obj show
+```
+
+Sends the frame buffer to the strip.
+
+**Returns:** empty. **Waits:** yes, until the frame is sent; there is no timeout. The transfer runs in the shared peripheral task.
+**Errors:** `ESP_ERR_INVALID_STATE` when a `show` or `clear` of this object is already in progress; `ESP_ERR_NO_MEM`; driver errors of `led_strip_refresh()`. In a context that cannot wait (a light context of the DGX C API) the method fails with the message `LED strip refresh requires a script that can wait`.
+
+### clear
+
+```
+obj clear
+```
+
+Sets every LED in the buffer to 0 and sends the frame, turning the strip off.
+
+**Returns:** empty. **Waits:** as `show`. **Errors:** as `show`, with driver errors of `led_strip_clear()`.
+
+## touch
+
+A capacitive touch pin of the chip itself, read through the ESP-IDF `touch_sens` driver. This is not a touch panel of a display.
+
+Option: `CONFIG_DGX_TCL_EXTRA_TOUCH`. Chips with touch sensor channels (`SOC_TOUCH_SENSOR_SUPPORTED`). Requires ESP-IDF 5.5 or later; on an older ESP-IDF the build stops with an error.
+
+All `touch` objects share one touch controller. The controller scans every open channel continuously; creating or destroying an object stops the scan briefly to add or remove its channel. Sensors of the first and third generation (ESP32, ESP32-P4) use the driver's filter.
+
+### Constructor
+
+```
+touch create name ?-option value? ...
+touch new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | GPIO of a touch channel of the chip. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when `-pin` is negative or is not connected to a touch channel.
+- `ESP_ERR_INVALID_STATE` when another `touch` object already uses the channel.
+- `ESP_ERR_NO_MEM`.
+- Driver errors of creating the controller or the channel, or of starting the scan, are passed through.
+
+### read
+
+```
+obj read
+```
+
+Reads the latest value of the channel from the continuous scan. The value is the filtered (smooth) value on sensors of the first and third generation and the raw value on the second generation (ESP32-S2, ESP32-S3). The class has no threshold: the script compares the value with one it recorded without a touch.
+
+**Returns:** an integer. **Waits:** no.
+**Errors:** driver errors of `touch_channel_read_data()` or of restarting the scan.
+
+## pcnt
+
+A pulse counter unit (PCNT) with one or more channels. Each channel counts edges on one GPIO, optionally controlled by the level of a second GPIO, which makes quadrature decoding possible.
+
+Option: `CONFIG_DGX_TCL_EXTRA_PCNT`. Chips with PCNT (`SOC_PCNT_SUPPORTED`).
+
+### Constructor
+
+```
+pcnt create name ?-option value? ...
+pcnt new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-low` | integer | -30000 | Lower limit of the hardware counter, -32768 to -1. |
+| `-high` | integer | 30000 | Upper limit of the hardware counter, 1 to 32767. |
+| `-accumulate` | boolean | true | Keep counting past the limits: the driver adds the limit to an accumulated value each time the hardware counter reaches it. With false, the hardware counter returns to 0 at a limit. |
+| `-filter` | integer | 0 | Glitch filter in nanoseconds: pulses shorter than this are ignored. 0 turns the filter off. Must not be negative. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when a limit or `-filter` is out of range.
+- `ESP_ERR_NO_MEM`.
+- Driver errors are passed through (for example when no PCNT unit is free, or the filter is longer than the hardware allows).
+
+### channel
+
+```
+obj channel -edge pin ?-level pin? ?-positive action? ?-negative action? ?-level_high action? ?-level_low action?
+```
+
+Adds a channel to the unit. Allowed only while the counter is stopped (before the first `start` or after `stop`).
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-edge` | integer | required | GPIO whose edges are counted. |
+| `-level` | integer | -1 | GPIO whose level controls the edge actions. -1: no level GPIO; the level is then taken as high, so `-level_high` applies. |
+| `-positive` | one of `hold`, `increase`, `decrease` | `increase` | Action on a rising edge. |
+| `-negative` | one of `hold`, `increase`, `decrease` | `hold` | Action on a falling edge. |
+| `-level_high` | one of `keep`, `inverse`, `hold` | `keep` | How the level GPIO at high changes the edge actions: keep them, invert them, or stop counting. |
+| `-level_low` | one of `keep`, `inverse`, `hold` | `keep` | The same for the level GPIO at low. |
+
+**Returns:** the number of the channel in this object, an integer counting from 0. **Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when `-edge` is not a valid GPIO, or `-level` is neither -1 nor a valid GPIO; `ESP_ERR_INVALID_STATE` while the counter is enabled; `ESP_ERR_NO_MEM`; driver errors (for example when the unit has no free channel).
+
+### start
+
+```
+obj start
+```
+
+Enables the unit if needed and starts counting.
+
+**Returns:** empty. **Waits:** no.
+**Errors:** `ESP_ERR_INVALID_STATE` when the counter is already running or has no channels; driver errors.
+
+### stop
+
+```
+obj stop
+```
+
+Stops counting and disables the unit. The count is kept. Channels can be added again after `stop`.
+
+**Returns:** empty. **Waits:** no.
+**Errors:** `ESP_ERR_INVALID_STATE` when the counter was not started; driver errors.
+
+### count
+
+```
+obj count
+```
+
+**Returns:** the current count, an integer. With `-accumulate true` it includes the accumulated overflows. **Waits:** no. **Errors:** driver errors.
+
+### clear
+
+```
+obj clear
+```
+
+Sets the count to 0, accumulated value included.
+
+**Returns:** empty. **Waits:** no. **Errors:** driver errors.
+
+## rmt_tx
+
+An RMT transmit channel that sends a sequence of pulses, each given as a duration in ticks and a level.
+
+Option: `CONFIG_DGX_TCL_EXTRA_RMT_TX`. Chips with RMT (`SOC_RMT_SUPPORTED`).
+
+### Constructor
+
+```
+rmt_tx create name ?-option value? ...
+rmt_tx new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | Output GPIO. Must be output-capable. |
+| `-resolution` | integer | 1000000 | Tick frequency in Hz; one tick is the unit of a pulse duration. Must be positive. |
+| `-invert` | boolean | false | Invert the output signal. |
+| `-idle` | boolean | false | Level of the output after the last pulse (false: low, true: high). |
+
+The channel uses one RMT memory block (64 symbols) and is enabled only while it sends.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when `-pin` is not an output-capable GPIO or `-resolution` is not positive.
+- `ESP_ERR_NO_MEM`.
+- Driver errors are passed through (for example when no RMT TX channel is free, or the resolution cannot be made from the clock).
+
+### send
+
+```
+obj send pulses ?-timeout ms?
+```
+
+Sends `pulses`, a flat list `duration level duration level ...`. Each duration is 1 to 32767 ticks, each level is 0 or 1. The list must have an even number of elements. An empty list returns 0 at once.
+
+**Returns:** the number of pulses sent (half the list length), an integer.
+**Waits:** yes, until the transmission ends, in the shared peripheral task. `-timeout` defaults to 1000 ms; -1 waits without a limit; 0 is not allowed.
+**Errors:** `ESP_ERR_INVALID_ARG` when the list length is odd, a duration or level is out of range, or `-timeout` is 0 or less than -1; a Tcl error when a list element is not an integer; `ESP_ERR_INVALID_STATE` when a `send` of this object is in progress, or the object is destroyed during the transmission; `ESP_ERR_TIMEOUT` when the transmission does not end in time; `ESP_ERR_NO_MEM`; driver errors. In a light context the method fails with the message `RMT transmission requires a script that can wait`.
+
+### busy
+
+```
+obj busy
+```
+
+**Returns:** a boolean, true while a `send` is queued or in progress. **Waits:** no.
+
+## rmt_rx
+
+An RMT receive channel that captures one frame of pulses as durations and levels.
+
+Option: `CONFIG_DGX_TCL_EXTRA_RMT_RX`. Chips with RMT (`SOC_RMT_SUPPORTED`).
+
+### Constructor
+
+```
+rmt_rx create name ?-option value? ...
+rmt_rx new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | Input GPIO. |
+| `-resolution` | integer | 1000000 | Tick frequency in Hz. Must be positive. |
+| `-invert` | boolean | false | Invert the input signal. |
+| `-symbols` | integer | 256 | Size of the receive buffer in RMT symbols, at least 1. A symbol holds two pulses, and the end of a frame takes one pulse place, so a frame of up to 2 × `-symbols` - 1 pulses fits. |
+
+On chips without RX ping-pong (ESP32, ESP32-S2) the whole frame must fit in RMT memory: the channel reserves one 64-symbol block for every 64 symbols of `-symbols`, and `-symbols` cannot exceed 64 × the number of channels (512 on the ESP32, 256 on the ESP32-S2). Other chips receive through one block in ping-pong mode for any `-symbols`.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when `-pin` is not a valid GPIO, `-resolution` or `-symbols` is not positive, or `-symbols` exceeds the limit above.
+- `ESP_ERR_NO_MEM` when the buffer (4 bytes per symbol, internal memory) cannot be allocated.
+- Driver errors are passed through (for example when no RMT RX channel or memory block is free).
+
+### receive
+
+```
+obj receive ?-min_ns ns? ?-max_ns ns? ?-timeout ms?
+```
+
+Starts reception and waits for one complete frame.
+
+- `-min_ns` (default 1000): pulses shorter than this are ignored as glitches. Must not be negative.
+- `-max_ns` (default 20000000): a pause longer than this ends the frame. Must be greater than `-min_ns`. The receiver's idle counter holds 65535 ticks on the ESP32 and ESP32-S2 and 32767 ticks on other chips, so `-max_ns` times `-resolution` must stay within that; the driver rejects larger values.
+
+**Returns:** a flat list `duration level duration level ...` in ticks; pulses of zero duration are left out. An empty list when no frame arrived before the timeout.
+**Waits:** yes. `-timeout` defaults to 1000 ms; -1 waits without a limit; 0 starts reception, checks once and returns an empty list unless a frame is already complete.
+**Errors:** `ESP_ERR_INVALID_ARG` when `-min_ns` is negative, `-max_ns` is not greater than `-min_ns`, or `-timeout` is less than -1; `ESP_ERR_INVALID_STATE` when a `receive` of this object is in progress, or the object is destroyed during reception; `ESP_ERR_INVALID_SIZE` when the frame did not fit in the buffer or the channel memory (it has no end marker); `ESP_ERR_NO_MEM`; driver errors. In a light context the method fails with the message `RMT reception requires a script that can wait`.
+
+### busy
+
+```
+obj busy
+```
+
+**Returns:** a boolean, true while a `receive` is in progress. **Waits:** no.
+
+## mcpwm
+
+One MCPWM timer with one operator and one or two PWM outputs. The outputs share the period and have separate duty cycles.
+
+Option: `CONFIG_DGX_TCL_EXTRA_MCPWM`. Chips with MCPWM (`SOC_MCPWM_SUPPORTED`).
+
+### Constructor
+
+```
+mcpwm create name ?-option value? ...
+mcpwm new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | GPIO of output A. Must be output-capable. |
+| `-pin_b` | integer | -1 | GPIO of output B, different from `-pin`. -1: no output B. |
+| `-group` | integer | 0 | MCPWM group. Must not be negative; the driver rejects a group the chip does not have. |
+| `-frequency` | integer | 1000 | PWM frequency in Hz. Must be positive. |
+| `-resolution` | integer | 1000000 | Counter clock in Hz. Must be positive. |
+| `-center` | boolean | false | Symmetric up-down counting instead of counting up. |
+| `-duty` | number | 0.0 | Duty cycle of output A in percent, 0 to 100. |
+| `-duty_b` | number | 0.0 | Duty cycle of output B in percent, 0 to 100. |
+
+The period is `-resolution` / `-frequency` rounded to whole ticks (to an even number with `-center`). It must give at least 2 ticks between zero and peak: 2 ticks of period when counting up, 4 with `-center`. After creation the timer is enabled but stopped, and the outputs are held low until `start`.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when a pin is not output-capable, `-pin_b` equals `-pin`, `-group` is negative, `-frequency` or `-resolution` is not positive, a duty is outside 0 to 100, or the period is too short.
+- `ESP_ERR_NO_MEM`.
+- Driver errors are passed through (for example when the group has no free timer, operator, comparator or generator).
+
+### start
+
+```
+obj start
+```
+
+Starts the timer and releases the outputs. A duty of 0 or 100 is held as a constant low or high level. Does nothing when the timer already runs.
+
+**Returns:** empty. **Waits:** no. **Errors:** driver errors.
+
+### stop
+
+```
+obj stop
+```
+
+Drives both outputs low and stops the timer when its counter reaches zero.
+
+**Returns:** empty. **Waits:** no. **Errors:** driver errors.
+
+### duty
+
+```
+obj duty percent ?-output a|b?
+```
+
+Sets the duty cycle of output `a` (default) or `b`, 0 to 100 percent, rounded to whole ticks. A new value takes effect when the counter next passes zero; 0 and 100 take effect at once.
+
+**Returns:** empty. **Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when `percent` is outside 0 to 100 or not finite, or `-output b` is given without `-pin_b`; driver errors.
+
+### frequency
+
+```
+obj frequency
+```
+
+**Returns:** the actual frequency in Hz, an integer: `-resolution` divided by the period in ticks, truncated. It may differ from the requested `-frequency`. **Waits:** no.
+
+### running
+
+```
+obj running
+```
+
+**Returns:** a boolean, true while the timer runs. **Waits:** no.
+
+## twai
+
+A CAN 2.0 controller on the classic ESP-IDF TWAI driver. A CAN transceiver connects it to the bus. All frames are accepted (no acceptance filter).
+
+Option: `CONFIG_DGX_TCL_EXTRA_TWAI`. Chips with TWAI (`SOC_TWAI_SUPPORTED`) whose controllers do not support CAN FD; chips with a CAN FD controller, such as the ESP32-C5, do not have the option.
+
+### Constructor
+
+```
+twai create name ?-option value? ...
+twai new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-tx` | integer | required | TX GPIO, output-capable. |
+| `-rx` | integer | required | RX GPIO, different from `-tx`. |
+| `-port` | integer | 0 | TWAI controller number. Must not be negative; the driver rejects a controller the chip does not have. |
+| `-baud` | integer | 500000 | Bit rate: 50000, 100000, 125000, 250000, 500000 or 1000000. |
+| `-mode` | one of `normal`, `noack`, `listen` | `normal` | `noack`: frames need no acknowledgement (self-test); `listen`: listen only, never transmits. |
+| `-tx_queue` | integer | 8 | Length of the driver's transmit queue in frames, at least 1. |
+| `-rx_queue` | integer | 8 | Length of the driver's receive queue in frames, at least 1. |
+
+The driver is installed in the stopped state; call `start` to join the bus.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when a pin is invalid, `-tx` equals `-rx`, `-port` is negative, a queue length is less than 1, or `-baud` is not one of the listed rates.
+- `ESP_ERR_NO_MEM`.
+- Errors of `twai_driver_install_v2()` are passed through (for example `ESP_ERR_INVALID_STATE` when the controller is already in use).
+
+On `destroy` a running controller is stopped. If a bus-off recovery is in progress, `destroy` waits for it up to 100 ms; if the driver still refuses to uninstall, the controller stays in use until reset.
+
+### start
+
+```
+obj start
+```
+
+Starts the controller. **Returns:** empty. **Waits:** no. **Errors:** driver errors, for example `ESP_ERR_INVALID_STATE` when it is not stopped.
+
+### stop
+
+```
+obj stop
+```
+
+Stops the controller. **Returns:** empty. **Waits:** no. **Errors:** driver errors, for example `ESP_ERR_INVALID_STATE` when it is not running.
+
+### recover
+
+```
+obj recover
+```
+
+Starts bus-off recovery. When recovery ends the controller is stopped and needs `start`. **Returns:** empty. **Waits:** no. **Errors:** driver errors, for example `ESP_ERR_INVALID_STATE` when the controller is not in the bus-off state.
+
+### send
+
+```
+obj send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?
+```
+
+Puts a frame in the transmit queue.
+
+- `id`: 0 to 0x7FF, or 0 to 0x1FFFFFFF with `-extended true`.
+- `data`: bytes, at most 8.
+- `-extended` (default false): 29-bit identifier.
+- `-remote` (default false): remote frame; `data` must then be empty.
+- `-dlc` (default -1): data length code, 0 to 8. -1 takes the length of `data`. For a data frame it must equal the length of `data`; for a remote frame it gives the requested length.
+
+**Returns:** empty.
+**Waits:** for room in the transmit queue, not for the frame to go out. `-timeout` defaults to 1000 ms; 0 tries once; -1 waits without a limit.
+**Errors:** `ESP_ERR_INVALID_ARG` when `id`, the data length or `-dlc` is out of range, they do not agree, or `-timeout` is less than -1; `ESP_ERR_TIMEOUT` when the queue stays full; `ESP_ERR_INVALID_STATE` when the controller is not running, or the object is destroyed while waiting; `ESP_ERR_NO_MEM`; other driver errors. In a light context a non-zero timeout fails with the message `TWAI wait requires a script that can wait`.
+
+### receive
+
+```
+obj receive ?-timeout ms?
+```
+
+Takes the next frame from the receive queue.
+
+**Returns:** a dictionary with `id` (integer), `extended` (0 or 1), `remote` (0 or 1), `dlc` (integer) and `data` (bytes; empty for a remote frame, at most 8 bytes). An empty value when no frame arrived before the timeout.
+**Waits:** `-timeout` defaults to 0, which checks the queue once and returns at once; -1 waits without a limit.
+**Errors:** `ESP_ERR_INVALID_ARG` when `-timeout` is less than -1; `ESP_ERR_INVALID_STATE` when the controller is not running, or the object is destroyed while waiting; `ESP_ERR_NO_MEM`; other driver errors. In a light context a non-zero timeout fails with the message `TWAI wait requires a script that can wait`.
+
+### status
+
+```
+obj status
+```
+
+**Returns:** a dictionary: `state` (`stopped`, `running`, `bus_off` or `recovering`), `tx_pending` and `rx_pending` (frames in the queues), `tx_errors` and `rx_errors` (the controller's error counters). **Waits:** no. **Errors:** driver errors.
+
+## PCM resources
+
+A PCM resource is a sound in the program's memory, usually embedded in flash, that the program lends to the scripts under a reference name. `i2s_tx play` and `pwm_audio play` take such a reference, so the sound is played from where it lies and is not copied into the interpreter.
+
+Available when `CONFIG_DGX_TCL_EXTRA_I2S_TX` or `CONFIG_DGX_TCL_EXTRA_PWM_AUDIO` is enabled. Declared in `dgx_tcl_extra.h`.
+
+### dgx_tcl_pcm_t
+
+```c
+typedef struct {
+    const uint8_t *data;
+    size_t size;
+    uint32_t rate;
+    uint8_t bits;
+    uint8_t channels;
+} dgx_tcl_pcm_t;
+```
+
+| Field | Meaning |
+| --- | --- |
+| `data` | The samples. May be NULL only when `size` is 0. |
+| `size` | Size of `data` in bytes, a multiple of `channels` × `bits` / 8. |
+| `rate` | Sample rate in Hz, not 0. |
+| `bits` | 8: unsigned 8-bit samples; 16: signed 16-bit little-endian samples. |
+| `channels` | 1 (mono) or 2 (stereo, samples interleaved left, right). |
+
+The resource is immutable: nothing writes to the descriptor or the data.
+
+### dgx_tcl_extra_pcm_add()
+
+```c
+dgx_tcl_status_t dgx_tcl_extra_pcm_add(dgx_tcl_t *tcl, const char *name, const dgx_tcl_pcm_t *pcm);
+```
+
+Checks the descriptor and adds it to the interpreter as a named reference of type `pcm`, with `dgx_tcl_ref_add()`. `name` follows the rules of reference names: `&` and parts of letters, digits and `_` joined by dots, for example `&voice`. The interpreter keeps the pointer, not a copy: the descriptor and the data must stay valid for the lifetime of the interpreter and of any playback still in progress.
+
+```c
+static const dgx_tcl_pcm_t voice = {voice_start, voice_size, 16000, 16, 1};
+dgx_tcl_extra_pcm_add(&tcl, "&voice", &voice);
+```
+
+**Returns:** `DGX_TCL_OK`, or `DGX_TCL_ERROR` when `pcm` is NULL or its fields break the rules above, or when `dgx_tcl_ref_add()` fails (for example a name that is invalid or already taken, or a call from inside the interpreter's own callbacks).
+
+## i2s_tx
+
+An I2S output in the standard (Philips) format, 16-bit stereo, master role. It plays PCM from Tcl bytes (`write`) or from a PCM resource (`play`). Mono input goes to both channels; 8-bit input is widened to 16 bits.
+
+Option: `CONFIG_DGX_TCL_EXTRA_I2S_TX`. Chips with I2S (`SOC_I2S_SUPPORTED`).
+
+Playback runs in the sound task, which `i2s_tx` and `pwm_audio` objects share: a playback on another object waits in its queue until the current one ends.
+
+### Constructor
+
+```
+i2s_tx create name ?-option value? ...
+i2s_tx new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-bclk` | integer | required | Bit clock GPIO, output-capable. |
+| `-ws` | integer | required | Word select GPIO, output-capable. |
+| `-dout` | integer | required | Data output GPIO, output-capable. |
+| `-mclk` | integer | -1 | Master clock GPIO, output-capable. -1: no MCLK output. |
+| `-port` | integer | -1 | I2S controller number. -1: the first free controller. |
+| `-rate` | integer | 16000 | Sample rate in Hz, 8000 to 192000. |
+
+All pins must be different.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when a pin is not output-capable, two pins are equal, `-port` is less than -1 or not a controller of the chip, or `-rate` is out of range.
+- `ESP_ERR_NO_MEM`.
+- Driver errors are passed through (for example `ESP_ERR_NOT_FOUND` when no controller is free).
+
+### write
+
+```
+obj write data ?-bits 8|16? ?-channels 1|2?
+```
+
+Plays `data` at the object's `-rate`. `-bits` (default 16) and `-channels` (default 1) give the format of `data`: 8-bit unsigned or 16-bit signed little-endian samples, stereo interleaved. The length of `data` must be a whole number of frames. The bytes are copied, so the script may change the variable while the sound plays. Empty `data` returns 0 at once.
+
+**Returns:** the number of input frames played, an integer.
+**Waits:** yes, until the last sample has left DMA; there is no timeout.
+**Errors:** `ESP_ERR_INVALID_ARG` when `-bits` or `-channels` is not allowed or the length is not a whole number of frames; `ESP_ERR_INVALID_STATE` when this object is already playing, or the playback is cut off by `stop` or `destroy`; `ESP_ERR_NO_MEM`; driver errors. In a light context the method fails with the message `I2S playback requires a script that can wait`.
+
+### play
+
+```
+obj play sample
+```
+
+Plays a PCM resource. `sample` is its reference name, for example `&voice`. The resource's rate must equal the object's `-rate`. A resource of size 0 returns 0 at once.
+
+**Returns:** the number of frames played, an integer.
+**Waits:** as `write`.
+**Errors:** a Tcl error when `sample` is not a PCM resource; `ESP_ERR_INVALID_ARG` when its rate differs from `-rate`; otherwise as `write`.
+
+### busy
+
+```
+obj busy
+```
+
+**Returns:** a boolean, true while a `write` or `play` of this object is queued or playing. **Waits:** no.
+
+### stop
+
+```
+obj stop
+```
+
+Cuts off the current playback. The `write` or `play` that was waiting fails with `ESP_ERR_INVALID_STATE`. When nothing plays, it has no effect on the next playback.
+
+**Returns:** empty. **Waits:** no.
+
+## pwm_audio
+
+Sound output without a codec: an LEDC channel makes an 8-bit PWM carrier on a GPIO, and a GPTimer changes its duty at the output sample rate. The GPIO carries PWM, so a speaker needs a low-pass filter and an amplifier. Stereo is mixed to mono. Between samples of the input the output can be interpolated.
+
+Option: `CONFIG_DGX_TCL_EXTRA_PWM_AUDIO`. Chips with GPTimer and LEDC (`SOC_GPTIMER_SUPPORTED`, `SOC_LEDC_SUPPORTED`).
+
+The LEDC channel and timer come from the same pool as those of the `pwm` class. Playback runs in the sound task shared with `i2s_tx`.
+
+### Constructor
+
+```
+pwm_audio create name ?-option value? ...
+pwm_audio new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | Output GPIO, output-capable. |
+| `-carrier` | integer | 250000 | PWM carrier frequency in Hz. Must be positive. |
+| `-channel` | integer | -1 | LEDC channel. -1: the first free one. |
+| `-timer` | integer | -1 | LEDC timer. -1: a timer already set to the same carrier and 8 bits, else the first free one. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when `-pin` is not output-capable, `-carrier` is not positive, or `-channel` or `-timer` is outside -1 to the last of the chip.
+- `ESP_ERR_INVALID_STATE` when the pin is already used by a `pwm` or `pwm_audio` object, the given channel is taken, the given timer runs at another frequency, or no channel or timer is free.
+- `ESP_ERR_NO_MEM`.
+- Driver errors of LEDC and GPTimer are passed through (for example a carrier the LEDC clock cannot make with 8 bits).
+
+### write
+
+```
+obj write data ?-rate hz? ?-bits 8|16? ?-channels 1|2? ?-factor n? ?-linear bool?
+```
+
+Plays `data`. `-rate` (default 8000), `-bits` (default 8) and `-channels` (default 1) give its format: 8-bit unsigned or 16-bit signed little-endian samples, stereo interleaved. The length must be a whole number of frames. The bytes are copied. Empty `data` returns 0 at once.
+
+- `-factor` (default 8): output samples per input sample, 1 to 8. The output rate, `-rate` × `-factor`, must be at most 64000 Hz and at most half of `-carrier`.
+- `-linear` (default true): interpolate linearly between input samples; false repeats each sample.
+
+**Returns:** the number of input frames played, an integer.
+**Waits:** yes, until the last sample is out; there is no timeout. After playback the output is held low.
+**Errors:** `ESP_ERR_INVALID_ARG` when `-rate` is not positive, `-bits`, `-channels` or `-factor` is not allowed, the output rate is too high, or the length is not a whole number of frames; `ESP_ERR_INVALID_STATE` when this object is already playing, or the playback is cut off by `stop` or `destroy`; `ESP_ERR_TIMEOUT` when the sample ring (2048 samples in internal memory) runs empty during playback; `ESP_ERR_NO_MEM`; driver errors. In a light context the method fails with the message `PWM audio requires a script that can wait`.
+
+### play
+
+```
+obj play sample ?-factor n? ?-linear bool?
+```
+
+Plays a PCM resource, `sample` being its reference name. The format and rate come from the resource; `-factor` and `-linear` work as in `write`, with the same limits on the output rate. A resource of size 0 returns 0 at once.
+
+**Returns:** the number of frames played, an integer.
+**Waits:** as `write`.
+**Errors:** a Tcl error when `sample` is not a PCM resource; otherwise as `write`.
+
+### busy
+
+```
+obj busy
+```
+
+**Returns:** a boolean, true while a `write` or `play` of this object is queued or playing. **Waits:** no.
+
+### stop
+
+```
+obj stop
+```
+
+Cuts off the current playback; the waiting `write` or `play` fails with `ESP_ERR_INVALID_STATE`. When nothing plays, it has no effect on the next playback.
+
+**Returns:** empty. **Waits:** no.
+
+## i2s_rx
+
+An I2S input in the standard (Philips) format, for example from a digital microphone. The controller receives stereo frames; the object returns both slots or one of them.
+
+Option: `CONFIG_DGX_TCL_EXTRA_I2S_RX`. Chips with I2S (`SOC_I2S_SUPPORTED`).
+
+Each `i2s_rx` object reads in a task of its own, so receivers do not wait for each other or for playback.
+
+### Constructor
+
+```
+i2s_rx create name ?-option value? ...
+i2s_rx new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-bclk` | integer | required | Bit clock GPIO. Output-capable in the master role. |
+| `-ws` | integer | required | Word select GPIO. Output-capable in the master role. |
+| `-din` | integer | required | Data input GPIO. |
+| `-mclk` | integer | -1 | Master clock GPIO, output-capable. -1: no MCLK. |
+| `-port` | integer | -1 | I2S controller number. -1: the first free controller. |
+| `-rate` | integer | 16000 | Sample rate in Hz, 8000 to 192000. |
+| `-bits` | integer | 16 | Slot width, 16 or 32. A 24-bit microphone in a 32-bit slot needs 32. |
+| `-slot` | one of `stereo`, `left`, `right` | `stereo` | Which slots `read` returns. |
+| `-role` | one of `master`, `slave` | `master` | `master` drives BCLK and WS; `slave` takes them from the other device. |
+
+All pins must be different.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when a pin is invalid for its use, two pins are equal, `-port` is less than -1 or not a controller of the chip, `-rate` is out of range, or `-bits` is not 16 or 32.
+- `ESP_ERR_NO_MEM`, also when the reading task cannot be created.
+- Driver errors are passed through (for example `ESP_ERR_NOT_FOUND` when no controller is free).
+
+### read
+
+```
+obj read frames ?-timeout ms?
+```
+
+Receives `frames` frames. The controller is enabled only during the read.
+
+**Returns:** bytes: signed little-endian samples of 2 bytes (`-bits 16`) or 4 bytes (`-bits 32`). With `-slot stereo` each frame holds left then right; with `left` or `right`, one sample per frame. On timeout, the whole frames received so far.
+**Waits:** yes, in the object's own task. `-timeout` defaults to 1000 ms; -1 waits until all frames have arrived; 0 returns empty bytes without starting reception. `frames` 0 also returns empty bytes at once.
+**Errors:** `ESP_ERR_INVALID_ARG` when `frames` is negative or the result would exceed 2^31 - 1 bytes, or `-timeout` is less than -1; `ESP_ERR_INVALID_STATE` when a `read` of this object is in progress, or the read is cut off by `stop` or `destroy` (the data received is discarded); `ESP_ERR_NO_MEM`; driver errors. In a light context the method fails with the message `I2S capture requires a script that can wait`.
+
+### busy
+
+```
+obj busy
+```
+
+**Returns:** a boolean, true while a `read` is in progress. **Waits:** no.
+
+### stop
+
+```
+obj stop
+```
+
+Cuts off the current `read`, which fails with `ESP_ERR_INVALID_STATE`. When nothing is read, it has no effect on the next `read`.
+
+**Returns:** empty. **Waits:** no.
+
+## usb_hid_keyboard
+
+The chip as a USB keyboard (boot protocol) through TinyUSB. Only one object can exist, and only when the program has not started TinyUSB itself.
+
+Option: `CONFIG_DGX_TCL_EXTRA_USB_HID`. Chips with USB OTG (`SOC_USB_OTG_SUPPORTED`). Needs `CONFIG_TINYUSB_HID_COUNT=1`; any other value stops the build. The `espressif/esp_tinyusb` component is added by the component manager when the option is enabled.
+
+Key codes and the modifier mask are those of the USB HID specification (usage page 7). The modifier bits are: 0x01 left Ctrl, 0x02 left Shift, 0x04 left Alt, 0x08 left GUI, 0x10 right Ctrl, 0x20 right Shift, 0x40 right Alt, 0x80 right GUI.
+
+### Constructor
+
+```
+usb_hid_keyboard create name
+usb_hid_keyboard new
+```
+
+The constructor has no options. It installs the TinyUSB driver; `destroy` sends a report with all keys released, if the host is ready for it, and uninstalls the driver.
+
+Errors:
+- `ESP_ERR_INVALID_STATE` when a keyboard object exists or TinyUSB is already initialized.
+- `ESP_ERR_NO_MEM`.
+- Errors of `tinyusb_driver_install()` are passed through.
+
+### ready
+
+```
+obj ready
+```
+
+**Returns:** a boolean, true when the host has configured the device, no send of this object is in progress, and a report can be sent now. **Waits:** no.
+
+### report
+
+```
+obj report keys ?-modifiers mask? ?-timeout ms?
+```
+
+Sends one keyboard report: the keys in `keys` (a list of up to 6 key codes, each 0 to 255) held down together with the modifiers in `-modifiers` (0 to 255, default 0). The keys stay pressed until the next report. An empty list with no modifiers releases all keys.
+
+**Returns:** empty.
+**Waits:** until the host has taken the report. `-timeout` defaults to 1000 ms and must be positive: 0 and -1 are not allowed.
+**Errors:** `ESP_ERR_INVALID_ARG` when there are more than 6 keys, a key code or the mask is out of range, or `-timeout` is not positive; a Tcl error when a list element is not an integer; `ESP_ERR_INVALID_STATE` when a send of this object is in progress, or the object is destroyed while waiting; `ESP_ERR_TIMEOUT` when the host does not take the report in time (a release of all keys is then sent as soon as the host is ready); `ESP_ERR_NO_MEM`. In a light context the method fails with the message `USB keyboard reports require a script that can wait`.
+
+### tap
+
+```
+obj tap key ?-modifiers mask? ?-timeout ms?
+```
+
+Presses `key` (1 to 255) with `-modifiers` (0 to 255, default 0) and releases it: two reports.
+
+**Returns:** empty. **Waits:** until both reports are taken; `-timeout` (default 1000 ms, must be positive) covers both. **Errors:** as `report`.
+
+### text
+
+```
+obj text text ?-timeout ms?
+```
+
+Types `text` as on a US layout keyboard: for each character, a press (with left Shift where needed) and a release. Allowed are printable ASCII (0x20 to 0x7E) and the control characters backspace (`\b`), tab (`\t`), line feed (`\n`) and carriage return (`\r`), both typed as Enter, and escape (0x1B); DEL (0x7F) types Delete. An empty string returns at once.
+
+**Returns:** empty.
+**Waits:** until all reports are taken. `-timeout` defaults to 10000 ms for the whole string and must be positive. Each character takes two reports at the 10 ms polling interval, so a string of more than a few hundred characters needs a larger timeout.
+**Errors:** `ESP_ERR_INVALID_ARG` when a character is outside the allowed set or `-timeout` is not positive; `ESP_ERR_INVALID_SIZE` for a string too long to hold its reports in memory; otherwise as `report`.
+
+### release
+
+```
+obj release ?-timeout ms?
+```
+
+Sends a report with all keys and modifiers released.
+
+**Returns:** empty. **Waits:** until the host takes it; `-timeout` (default 1000 ms) must be positive. **Errors:** as `report`.
+
+## wifi_station
+
+The Wi-Fi station of the chip: scanning, connecting to a network and reading the IPv4 address. There can be one object at a time.
+
+Option: `CONFIG_DGX_TCL_EXTRA_WIFI`. Only on chips with a Wi-Fi radio (`SOC_WIFI_SUPPORTED`).
+
+### Constructor
+
+```
+wifi_station create name ?-attach boolean?
+wifi_station new ?-attach boolean?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-attach` | boolean | 0 | false: the object initializes NVS, the network interface, the default event loop and the Wi-Fi driver, creates the station interface, sets station mode with storage in RAM and starts the driver; Wi-Fi must not be initialized yet. true: the object uses the station interface `WIFI_STA_DEF` that the program has already created; the driver must be in station or station plus access point mode. |
+
+Errors:
+- `ESP_ERR_INVALID_STATE` when another `wifi_station` object exists; with `-attach false`, when Wi-Fi is already initialized; with `-attach true`, when the driver is in another mode.
+- `ESP_ERR_WIFI_NOT_INIT` with `-attach true` when the program has not initialized Wi-Fi.
+- `ESP_ERR_NOT_FOUND` with `-attach true` when there is no `WIFI_STA_DEF` interface.
+- `ESP_ERR_TIMEOUT` when the driver does not report the station start within 1 s.
+- `ESP_ERR_NO_MEM`.
+- Errors of `nvs_flash_init`, `esp_netif_init`, the event loop and the Wi-Fi driver, passed through.
+
+`destroy` of an object that owns the driver stops and deinitializes it and destroys the interface. An attached object leaves the driver and the interface to the program.
+
+### scan
+
+```
+obj scan ?-hidden boolean? ?-limit count?
+```
+
+Runs a blocking scan of all channels. `-hidden` (0) includes networks with a hidden SSID. `-limit` (64), 1 to 65535, is the most networks returned.
+
+**Returns:** a flat list of four items per network: SSID (text), RSSI in dBm (integer), primary channel (integer), security (one of `open`, `wep`, `wpa`, `wpa2`, `wpa_wpa2`, `enterprise`, `wpa3`, `wpa2_wpa3`, `owe`, `other`). An empty list when nothing is found.
+**Waits:** yes, for the scan to finish, in a network task. There is no timeout option. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-limit` out of range; `ESP_ERR_INVALID_STATE` while `connect` or another `scan` of this object runs; `ESP_ERR_NO_MEM`; driver errors passed through (`ESP_ERR_WIFI_TIMEOUT` among them). Works on an attached object too.
+
+### connect
+
+```
+obj connect -ssid name ?-password text? ?-timeout ms?
+```
+
+Connects to the network `-ssid` (1 to 32 bytes, required) with `-password` (up to 64 bytes, empty for an open network). The driver scans all channels, tries access points by signal strength and retries each once. `-timeout` (15000) is how long to wait for an IPv4 address; it must be above 0.
+
+**Returns:** empty, once the station has an IPv4 address.
+**Waits:** yes, up to `-timeout`, in a network task. On timeout the station disconnects. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for an empty or too long SSID, a too long password, a NUL byte in either, or `-timeout` 0 or below; `ESP_ERR_INVALID_STATE` on an attached object, while `scan` or `connect` runs, or when the station is already associated (call `disconnect` first); `ESP_ERR_TIMEOUT`; `ESP_ERR_NO_MEM`; driver errors passed through.
+
+### disconnect
+
+```
+obj disconnect
+```
+
+Disconnects from the access point.
+
+**Returns:** empty.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_STATE` on an attached object or while `scan` or `connect` runs; driver errors passed through.
+
+### connected
+
+```
+obj connected
+```
+
+**Returns:** boolean: true when the station is associated, its interface is up and it has a non-zero IPv4 address (on an owned object, also after the "got IP" event).
+**Waits:** no.
+
+### ip
+
+```
+obj ip
+```
+
+**Returns:** the IPv4 address of the station as dotted text.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_STATE` when the station has no address; errors of `esp_wifi_sta_get_ap_info` (for example `ESP_ERR_WIFI_NOT_CONNECT`) passed through.
+
+### reason
+
+```
+obj reason
+```
+
+**Returns:** integer: the reason code (`wifi_err_reason_t`) of the last disconnection from the access point; 0 when there was none since the object was created or since the last `connect` started. On an attached object, the disconnection events are not tracked and the result stays 0.
+**Waits:** no.
+
+
+## http_server
+
+An HTTP server on `esp_http_server` that passes every request to the script, which does its own routing. One request is handled at a time: the server task holds a request until the script answers it or `-request_timeout` expires. With WebSocket support the same server also accepts WebSocket connections on one path.
+
+Option: `CONFIG_DGX_TCL_EXTRA_HTTP_SERVER`. The WebSocket methods and the `-ws_path` and `-ws_queue` options need `CONFIG_DGX_TCL_EXTRA_HTTP_WS` as well, which turns on `CONFIG_HTTPD_WS_SUPPORT` and `CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT`.
+
+### Constructor
+
+```
+http_server create name ?-port port? ?-control_port port? ?-max_body bytes? ?-request_timeout ms? ?-ws_path path? ?-ws_queue count?
+http_server new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-port` | integer | 80 | TCP port, 1 to 65535. |
+| `-control_port` | integer | 32768 | UDP control port of `esp_http_server`, 1 to 65535. Two servers need different control ports. |
+| `-max_body` | integer | 4096 | Largest request body in bytes, 0 or more. Also the largest WebSocket message, received or sent. |
+| `-request_timeout` | integer | 10000 | Milliseconds the script has to answer a request, above 0. An unanswered request gets 408. |
+| `-ws_path` | text | empty | Path of the WebSocket endpoint, for example `/ws`. Must start with `/` and contain no `*`, `?` or NUL. Empty: no WebSocket endpoint. |
+| `-ws_queue` | integer | 8 | Length of the WebSocket event queue, above 0. Checked even without `-ws_path`. |
+
+Every path and method other than the WebSocket endpoint goes to the script. A request whose body exceeds `-max_body` gets 413 and does not reach the script. A body that stops arriving gets 408.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` for a value out of range, an invalid `-ws_path`, or a `-request_timeout` too large for the tick counter.
+- `ESP_ERR_NOT_SUPPORTED` for a non-empty `-ws_path` in a build without WebSocket support.
+- `ESP_ERR_NO_MEM`.
+- Errors of `esp_netif_init`, `httpd_start` and `httpd_register_uri_handler` passed through (a port in use among them).
+
+### wait
+
+```
+obj wait ?-timeout ms?
+```
+
+Takes the request that the server holds and that has not been returned yet.
+
+**Returns:** a dict with keys `id` (integer, the number to pass to `respond`), `method` (text, upper case, for example `GET`), `path` (text, without the query, not URL-decoded), `query` (text after `?`, not URL-decoded, empty when absent), `body` (bytes). Empty when no request comes before the timeout.
+**Waits:** `-timeout` (-1): -1 waits without a limit, 0 checks and returns at once, a positive value waits up to that many milliseconds. A non-zero timeout is not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_INVALID_STATE` when the object is destroyed during the wait; `ESP_ERR_NO_MEM`.
+
+### respond
+
+```
+obj respond id ?-status code? ?-type mime? ?-body bytes?
+```
+
+Answers the request `id`. `-status` (200), 200 to 599; the reason phrase is filled in for 200, 201, 204, 400, 401, 403, 404, 405, 408, 500 and 503 and left empty for other codes. `-type` (`text/plain`) is the Content-Type, non-empty, without CR, LF or NUL. `-body` (empty) is the response body.
+
+**Returns:** empty, once the server task has sent the response.
+**Waits:** yes, until the response is sent. No timeout option. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for a status or type out of range; `ESP_ERR_INVALID_STATE` when `id` is not the request the server holds, has not been returned by `wait`, was already answered, or has expired; `ESP_ERR_NO_MEM`; send errors of `esp_http_server` passed through.
+
+### ws_wait
+
+```
+obj ws_wait ?-timeout ms?
+```
+
+Takes the next WebSocket event from the queue.
+
+**Returns:** a dict with keys `event` (one of `open`, `message`, `close`) and `client` (integer id of the connection). A `message` also has `type` (`text` or `binary`) and `data` (text for `text`, bytes for `binary`). Empty when no event comes before the timeout.
+Events: `open` when a handshake completes; `message` for each complete message (fragments are reassembled); `close` when the connection closes for any reason. A plain GET of the path without an upgrade gets 400 and makes no event. The server answers PING itself and closes the connection on a CLOSE frame, on a message over `-max_body`, on text that is not valid UTF-8, or on a protocol error.
+**Waits:** `-timeout` (0): 0 checks and returns at once, -1 waits without a limit, a positive value waits up to that many milliseconds. A non-zero timeout is not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_STATE` without `-ws_path` or when the object is destroyed during the wait; `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_NO_MEM`; `ESP_ERR_NOT_SUPPORTED` in a build without WebSocket support.
+
+### ws_send
+
+```
+obj ws_send client data ?-type text|binary?
+```
+
+Sends one unfragmented message to the connection `client`. `-type` (`text`) takes `data` as text, `binary` as bytes. The size must not exceed `-max_body`.
+
+**Returns:** empty, once the frame is sent.
+**Waits:** yes, until the server task has sent the frame. No timeout option. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_STATE` without `-ws_path`, for an unknown or closed `client`, while the server holds an HTTP request (returned by `wait` or not), or while the server stops; `ESP_ERR_INVALID_SIZE` over `-max_body`; `ESP_ERR_NO_MEM`; errors of `httpd_queue_work` and `httpd_ws_send_frame_async` passed through; `ESP_ERR_NOT_SUPPORTED` in a build without WebSocket support.
+
+### ws_clients
+
+```
+obj ws_clients
+```
+
+**Returns:** a list of the integer ids of the open WebSocket connections, empty when there are none or without `-ws_path`.
+**Waits:** no.
+**Errors:** `ESP_ERR_NOT_SUPPORTED` in a build without WebSocket support.
+
+### ws_lost
+
+```
+obj ws_lost
+```
+
+**Returns:** integer: the number of WebSocket events lost because the queue was full or memory ran out, since the object was created. 0 without `-ws_path`.
+**Waits:** no.
+**Errors:** `ESP_ERR_NOT_SUPPORTED` in a build without WebSocket support.
+
+
+## mdns
+
+The mDNS responder of the Espressif mDNS component: announces the host name and services on the local network. There can be one object, and the program must not have started mDNS itself.
+
+Option: `CONFIG_DGX_TCL_EXTRA_MDNS`. The component manager adds `espressif/mdns` when the option is on, and always on ESP-IDF 5.4.
+
+### Constructor
+
+```
+mdns create name -hostname host
+mdns new -hostname host
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-hostname` | text | required | Host name without `.local`: 1 to 63 ASCII letters, digits and `-`, starting and ending with a letter or digit. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` for an invalid host name.
+- `ESP_ERR_INVALID_STATE` when another `mdns` object exists or mDNS already has a host name.
+- `ESP_ERR_NO_MEM`.
+- Errors of `esp_netif_init`, the default event loop, `mdns_init` and `mdns_hostname_set` passed through.
+
+`destroy` stops the responder and withdraws its services (`mdns_free`).
+
+### add_service
+
+```
+obj add_service service port ?-protocol tcp|udp?
+```
+
+Announces a service. `service` is `_` followed by 1 to 62 characters with the same rules as the host name, for example `_http`. `port` is 1 to 65535. `-protocol` (`tcp`) gives `_tcp` or `_udp`.
+
+**Returns:** empty.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for an invalid service name or port; errors of `mdns_service_add` passed through.
+
+### remove_service
+
+```
+obj remove_service service ?-protocol tcp|udp?
+```
+
+Withdraws a service added before.
+
+**Returns:** empty.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for an invalid service name; errors of `mdns_service_remove` passed through.
+
+
+## clock
+
+A command for the system time: reading it, formatting it and setting the time zone. It does not set the time; `sntp` or the program does.
+
+Option: `CONFIG_DGX_TCL_EXTRA_CLOCK` (also adds `sntp`).
+
+### clock seconds
+
+```
+clock seconds
+```
+
+**Returns:** integer: seconds since 1970-01-01 00:00:00 UTC from the system clock.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_SIZE` when the time does not fit in a 32-bit signed integer.
+
+### clock format
+
+```
+clock format seconds ?-format pattern? ?-gmt boolean?
+```
+
+Formats `seconds` (an integer, seconds since 1970) with `strftime` of ESP-IDF. `-format` (`%a %b %d %H:%M:%S %Z %Y`) takes the conversions of `strftime`; an empty pattern gives an empty result. `-gmt` (0) formats in UTC instead of the local time zone.
+
+**Returns:** text.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for a NUL byte in the pattern or a time that cannot be converted; `ESP_ERR_INVALID_SIZE` when the result is longer than 128 bytes per pattern byte (plus one); `ESP_ERR_NO_MEM`.
+
+### clock timezone
+
+```
+clock timezone zone
+```
+
+Sets the `TZ` environment variable to `zone`, a POSIX TZ string such as `CET-1CEST,M3.5.0,M10.5.0/3`, and applies it. The string is not checked.
+
+**Returns:** empty.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for a NUL byte; `ESP_ERR_NO_MEM` when `setenv` fails.
+
+
+## sntp
+
+The SNTP client of ESP-IDF (`esp_netif_sntp`): sets the system clock from a time server. There can be one object, and the program must not have started SNTP itself.
+
+Option: `CONFIG_DGX_TCL_EXTRA_CLOCK`.
+
+### Constructor
+
+```
+sntp create name ?-server host?
+sntp new ?-server host?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-server` | text | `pool.ntp.org` | Name or address of the time server, non-empty, without NUL. |
+
+The client starts at once and does not wait for synchronization.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` for an empty server or a NUL byte.
+- `ESP_ERR_INVALID_STATE` when another `sntp` object exists or SNTP is already running.
+- `ESP_ERR_NO_MEM`.
+- Errors of `esp_netif_init` and `esp_netif_sntp_init` passed through.
+
+`destroy` stops the client; the system clock keeps running.
+
+### wait
+
+```
+obj wait ?-timeout ms?
+```
+
+Waits for the first synchronization after the object was created.
+
+**Returns:** empty, once the clock is synchronized.
+**Waits:** `-timeout` (15000): -1 waits without a limit; 0 returns at once, with success if the clock is synchronized and `ESP_ERR_TIMEOUT` otherwise; a positive value waits up to that many milliseconds. Returns at once when already synchronized. Not allowed in a light context, unless already synchronized or with timeout 0.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_TIMEOUT`; `ESP_ERR_INVALID_STATE` when the object is destroyed during the wait; `ESP_ERR_NO_MEM`.
+
+### synced
+
+```
+obj synced
+```
+
+**Returns:** boolean: true once the clock has been synchronized since the object was created. It stays true.
+**Waits:** no.
+
+
+## http_client
+
+An HTTP and HTTPS client on `esp_http_client`. Each object makes one request at a time; redirects are not followed.
+
+Option: `CONFIG_DGX_TCL_EXTRA_HTTP_CLIENT`.
+
+### Constructor
+
+```
+http_client create name ?-timeout ms? ?-max_body bytes? ?-max_headers bytes? ?-ca pem?
+http_client new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-timeout` | integer | 10000 | Timeout of each network operation in milliseconds, above 0. |
+| `-max_body` | integer | 16384 | Largest response body in bytes, 0 or more. |
+| `-max_headers` | integer | 4096 | Largest size of the response headers, and of the request headers, in bytes, above 0. |
+| `-ca` | text | empty | CA certificate in PEM for HTTPS. Empty: the ESP certificate bundle, when `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE` is on. Ignored for `http://`. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` for a value out of range or a NUL byte in `-ca`.
+- `ESP_ERR_NO_MEM`.
+- Errors of `esp_netif_init` and the default event loop passed through.
+
+### request
+
+```
+obj request get|post|put|delete|head|patch|options url ?-body bytes? ?-headers list?
+```
+
+Sends a request and reads the whole response. `url` starts with `http://` or `https://` and has no CR, LF or NUL. `-body` (empty) is sent with a Content-Length equal to its size; `head` takes no body. `-headers` (empty) is a list of name-value pairs; names are HTTP tokens, values have no CR, LF or NUL, and `Content-Length` and `Transfer-Encoding` are refused. Each pair takes the length of name and value plus 2 bytes out of `-max_headers`. The response body may come with a length, chunked, or until the connection closes. HTTPS checks the server certificate against `-ca` or the bundle, so the clock must be set first.
+
+**Returns:** a dict with keys `status` (integer, 100 to 599; error codes and redirects are returned, not raised), `headers` (bytes: each response header as `Name: value` followed by CRLF, in the order received, repeated names kept), `body` (bytes; empty for `head`, 1xx, 204 and 304).
+**Waits:** yes, until the response is read, in a network task. No Tcl-level timeout: `-timeout` of the constructor limits each network operation. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for an invalid URL, header or body, an odd-length header list; `ESP_ERR_INVALID_SIZE` when the request headers exceed `-max_headers`, or the response headers exceed `-max_headers` or the body `-max_body`; `ESP_ERR_NOT_SUPPORTED` for `https://` without `-ca` in a build without the certificate bundle; `ESP_ERR_INVALID_STATE` while another request of the object runs, or when the object is destroyed; `ESP_ERR_TIMEOUT`; `ESP_ERR_HTTP_FETCH_HEADER` when the response headers cannot be read; `ESP_ERR_INVALID_RESPONSE` for a status out of range or a body cut short; `ESP_FAIL` for a failed write or read; `ESP_ERR_NO_MEM`; errors of `esp_http_client_open` (connection and TLS errors) passed through.
+
+
+## mqtt_client
+
+An MQTT 3.1.1 client on ESP-MQTT. Events from the broker go into a queue that the script reads with `wait`; with `-notify true` a subclass is also told of each event.
+
+Option: `CONFIG_DGX_TCL_EXTRA_MQTT`. On ESP-IDF 5 ESP-MQTT is part of the SDK; on ESP-IDF 6 the component manager adds `espressif/mqtt`.
+
+### Constructor
+
+```
+mqtt_client create name -uri uri ?-client_id id? ?-username user? ?-password text? ?-ca pem? ?-keepalive s? ?-reconnect boolean? ?-max_message bytes? ?-queue count? ?-notify boolean?
+mqtt_client new -uri uri ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-uri` | text | required | Broker URI, `mqtt://` or `mqtts://`. |
+| `-client_id` | text | empty | Client identifier. Empty: ESP-MQTT makes one. |
+| `-username` | text | empty | User name; empty for none. |
+| `-password` | text | empty | Password; empty for none. |
+| `-ca` | text | empty | CA certificate in PEM. Only with `mqtts://`. Empty: the ESP certificate bundle, when `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE` is on. |
+| `-keepalive` | integer | 60 | Keep-alive interval in seconds, 1 to 65535. |
+| `-reconnect` | boolean | 1 | Reconnect automatically after the connection is lost. Each connection starts a clean session. |
+| `-max_message` | integer | 16384 | Largest received message, topic and payload together, in bytes, above 0. Also limits what `subscribe`, `unsubscribe` and `publish` accept. The outbox holds up to `-max_message` × `-queue` + 1024 bytes. |
+| `-queue` | integer | 8 | Length of the event queue, above 0. |
+| `-notify` | boolean | 0 | Call `on_event` of the object for each queued event. Needs the message ring of the interpreter. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` for a URI with another scheme, a NUL byte in any text option, a value out of range, or `-ca` with `mqtt://`.
+- `ESP_ERR_NOT_SUPPORTED` for `mqtts://` without `-ca` in a build without the certificate bundle.
+- A Tcl error without an ESP code (`MQTT notifications need a Tcl message ring`) for `-notify true` when the interpreter has no message ring.
+- `ESP_ERR_NO_MEM`; `ESP_FAIL` when ESP-MQTT cannot create the client; errors of `esp_netif_init` passed through.
+
+### connect
+
+```
+obj connect ?-timeout ms?
+```
+
+Starts the MQTT task and waits for the connection. `-timeout` (15000) must be above 0.
+
+**Returns:** empty, once connected.
+**Waits:** up to `-timeout`, in a network task. Returns early with an error if ESP-MQTT reports one. On failure the MQTT task is stopped. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` 0 or below; `ESP_ERR_INVALID_STATE` when the client is already started (connected, reconnecting, or lost without `-reconnect`: call `disconnect` first) or another operation of the object runs; `ESP_ERR_TIMEOUT`; the last TLS error of the failed attempt, or `ESP_FAIL` when there is none; errors of `esp_mqtt_client_start` passed through; `ESP_ERR_NO_MEM`.
+
+### disconnect
+
+```
+obj disconnect
+```
+
+Stops the MQTT task. If the client was connected, a `disconnected` event with id 0 is queued. A message being reassembled is dropped and counted in `lost`.
+
+**Returns:** empty.
+**Waits:** yes, in a network task, until the task stops. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_STATE` when the client is not started or another operation of the object runs; errors of `esp_mqtt_client_stop` passed through.
+
+### connected
+
+```
+obj connected
+```
+
+**Returns:** boolean: true between a `connected` event and a `disconnected` event or `disconnect`.
+**Waits:** no.
+
+### subscribe
+
+```
+obj subscribe topic ?-qos 0|1|2?
+```
+
+Sends SUBSCRIBE for `topic` (a filter; wildcards allowed) with `-qos` (0). The broker's answer comes as a `subscribed` event.
+
+**Returns:** integer: the packet id.
+**Waits:** yes, until ESP-MQTT has taken the packet, in a network task. Not for the broker's answer. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for an empty topic, a topic over 65535 bytes or over `-max_message`, a NUL byte, or `-qos` out of range; `ESP_ERR_INVALID_STATE` when not connected or another operation of the object runs; `ESP_ERR_NO_MEM` when the outbox is full or memory runs out; `ESP_FAIL` for other ESP-MQTT failures.
+
+### unsubscribe
+
+```
+obj unsubscribe topic
+```
+
+Sends UNSUBSCRIBE for `topic`. The broker's answer comes as an `unsubscribed` event.
+
+**Returns:** integer: the packet id.
+**Waits:** as `subscribe`.
+**Errors:** as `subscribe`.
+
+### publish
+
+```
+obj publish topic payload ?-qos 0|1|2? ?-retain boolean?
+```
+
+Publishes `payload` (bytes) to `topic` with `-qos` (0) and `-retain` (0). The topic must not contain `+` or `#`, and topic and payload together must not exceed `-max_message`. For QoS 1 and 2 the acknowledgement comes as a `published` event.
+
+**Returns:** integer: the packet id; 0 for QoS 0.
+**Waits:** as `subscribe`.
+**Errors:** as `subscribe`, and `ESP_ERR_INVALID_ARG` for `+` or `#` in the topic or a payload over the limit.
+
+### wait
+
+```
+obj wait ?-timeout ms?
+```
+
+Takes the next event from the queue.
+
+**Returns:** a dict, or empty when no event comes before the timeout. Every event has `type` (text) and `id` (integer: the packet id the event refers to; for events without a packet its value has no meaning). By type:
+
+| `type` | When | Other keys |
+| --- | --- | --- |
+| `connected` | the connection to the broker is up, after `connect` or an automatic reconnection | `session_present` (0 or 1) |
+| `disconnected` | the connection is lost, or `disconnect` stopped a connected client (id 0) | none |
+| `subscribed` | the broker answered SUBSCRIBE | `qos` (integer: the granted QoS, 128 when refused, -1 when the answer carried no code) |
+| `unsubscribed` | the broker answered UNSUBSCRIBE | none |
+| `published` | a QoS 1 or 2 publish was acknowledged | none |
+| `deleted` | a QoS 1 or 2 message expired in the outbox without acknowledgement | none |
+| `message` | a message arrived; fragments are reassembled first | `topic` (text), `payload` (bytes), `retain` (0 or 1), `dup` (0 or 1), `qos` (integer) |
+| `error` | ESP-MQTT reported an error | `error_type` (integer, `esp_mqtt_error_type_t`), `reason` (integer, the CONNACK return code), `tls_error` (integer, the last `esp_err_t` of ESP-TLS), `socket_error` (integer, errno of the transport) |
+
+**Waits:** `-timeout` (0): 0 checks and returns at once, -1 waits without a limit, a positive value waits up to that many milliseconds. A non-zero timeout is not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_INVALID_STATE` when the object is destroyed during the wait; `ESP_ERR_NO_MEM`.
+
+### lost
+
+```
+obj lost
+```
+
+**Returns:** integer: the number of events lost since the object was created: messages over `-max_message`, messages cut short by a disconnection or with inconsistent fragments, events that did not fit in the queue, and events lost to a lack of memory.
+**Waits:** no.
+
+### on_event (callback)
+
+```
+method on_event type
+```
+
+Called in the task of the interpreter for each event put in the queue, when the object was created with `-notify true`. The argument is the event type (`connected`, `message` and so on). The callback reads the event itself with `my wait`. A subclass defines the method. The notification goes through the message ring of the interpreter; if the ring is full, the notification is lost and the event stays in the queue.
+
+
+## tcp_socket
+
+A TCP socket: a client connection, a listening server socket, or a connection accepted by one. After `close` the same object can connect or listen again.
+
+Option: `CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`.
+
+### Constructor
+
+```
+tcp_socket create name ?-family ipv4|ipv6?
+tcp_socket new ?-family ipv4|ipv6?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-family` | one of `ipv4`, `ipv6` | `ipv4` | Address family for `connect` and `listen`. |
+
+The constructor opens no descriptor; `connect` or `listen` does.
+
+Errors:
+- `ESP_ERR_NOT_SUPPORTED` for `ipv6` when lwIP is built without IPv6.
+- `ESP_ERR_NO_MEM`.
+- Errors of `esp_netif_init` passed through.
+
+Errors of socket calls are raised with `-errorcode {POSIX message errno}`, where `message` is the `strerror` text.
+
+### connect
+
+```
+obj connect host port ?-timeout ms?
+```
+
+Resolves `host` (a name or an address of the family) and connects to the first address that accepts. `port` is 1 to 65535. `-timeout` (15000) covers resolution and connection and must be above 0.
+
+**Returns:** empty.
+**Waits:** up to `-timeout`, in a network task. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for an empty host, a NUL byte, a port out of range, or `-timeout` 0 or below; `ESP_ERR_INVALID_STATE` when the socket is already open or connecting, or `close` or `destroy` came during the wait; `ESP_ERR_NOT_FOUND` when the name does not resolve; `ESP_ERR_TIMEOUT`; `ESP_FAIL` when every address refused; `ESP_ERR_NO_MEM`.
+
+### listen
+
+```
+obj listen ?-address address? ?-port port? ?-backlog count?
+```
+
+Binds and listens. `-address` (empty: any address) is a numeric address of the family. `-port` (0: a free port chosen by the stack) is 0 to 65535. `-backlog` (4) is above 0. `SO_REUSEADDR` is set.
+
+**Returns:** empty.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for a port or backlog out of range or an address that is not numeric or not of the family; `ESP_ERR_INVALID_STATE` when the socket is already open or connecting; POSIX errors of `socket`, `bind` and `listen`.
+
+### accept
+
+```
+obj accept client ?-timeout ms?
+```
+
+Accepts a connection on a listening socket and creates the `tcp_socket` object `client` for it, of the same family.
+
+**Returns:** the name of the new object.
+**Waits:** `-timeout` (0): 0 checks once, -1 waits without a limit, a positive value waits up to that many milliseconds. A non-zero timeout is not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_STATE` when the socket is not listening, or it is closed during the wait; `ESP_ERR_TIMEOUT` when no connection comes in time (with timeout 0, when none is waiting); `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_NO_MEM`; POSIX errors of `accept`.
+
+### local
+
+```
+obj local
+```
+
+**Returns:** a dict with keys `address` (text) and `port` (integer) of the local end.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_STATE` when the socket is not open; POSIX errors of `getsockname`.
+
+### peer
+
+```
+obj peer
+```
+
+**Returns:** a dict with keys `address` (text) and `port` (integer) of the remote end.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_STATE` when the socket is not open; POSIX errors of `getpeername` (`ENOTCONN` on a listening socket among them).
+
+### read
+
+```
+obj read count ?-timeout ms?
+```
+
+Reads up to `count` bytes (0 or more). Returns as soon as `count` bytes have come, the peer has closed its side, or the timeout expires.
+
+**Returns:** bytes, possibly fewer than `count` and possibly empty. `count` 0 returns empty bytes at once.
+**Waits:** `-timeout` (0): 0 takes what is already received, -1 waits without a limit, a positive value waits up to that many milliseconds. A timeout is not an error. A non-zero timeout is not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for a negative `count` or `-timeout` below -1; `ESP_ERR_INVALID_STATE` on a listening or unopened socket, or when it is closed during the wait; `ESP_ERR_NO_MEM`; POSIX errors of `recv`.
+
+### write
+
+```
+obj write data ?-timeout ms?
+```
+
+Writes the bytes `data`.
+
+**Returns:** integer: the number of bytes written, fewer than the size of `data` if the timeout expired. Empty `data` returns 0 at once.
+**Waits:** `-timeout` (1000): 0 writes what fits at once, -1 waits without a limit, a positive value waits up to that many milliseconds. A timeout is not an error. A non-zero timeout is not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_INVALID_STATE` on a listening or unopened socket, or when it is closed during the wait; `ESP_ERR_NO_MEM`; POSIX errors of `send`.
+
+### eof
+
+```
+obj eof
+```
+
+**Returns:** boolean: true once `read` has seen the peer close its side. `close` resets it.
+**Waits:** no.
+
+### close
+
+```
+obj close
+```
+
+Closes the descriptor and cancels a `connect` in progress. Waits of other calls on the socket end with `ESP_ERR_INVALID_STATE`. Closing a closed socket does nothing.
+
+**Returns:** empty.
+**Waits:** no.
+
+
+## udp_socket
+
+A UDP socket, bound when it is created. It sends datagrams to any host and receives them from any sender, broadcast included.
+
+Option: `CONFIG_DGX_TCL_EXTRA_UDP_SOCKET`.
+
+### Constructor
+
+```
+udp_socket create name ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast boolean?
+udp_socket new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-family` | one of `ipv4`, `ipv6` | `ipv4` | Address family. |
+| `-address` | text | empty | Numeric local address to bind; empty: any address. |
+| `-port` | integer | 0 | Local port, 0 to 65535; 0: a free port chosen by the stack. |
+| `-broadcast` | boolean | 0 | Allow sending to broadcast addresses. Only with `ipv4`. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` for a port out of range, `-broadcast true` with `ipv6`, an address that is not numeric or not of the family, or `ipv6` when lwIP is built without IPv6.
+- POSIX errors of `socket`, `setsockopt` and `bind` (`-errorcode {POSIX message errno}`).
+- `ESP_ERR_NO_MEM`; errors of `esp_netif_init` passed through.
+
+### local
+
+```
+obj local
+```
+
+**Returns:** a dict with keys `address` (text) and `port` (integer) of the bound socket.
+**Waits:** no.
+**Errors:** POSIX errors of `getsockname`.
+
+### send
+
+```
+obj send host port data ?-timeout ms?
+```
+
+Resolves `host` (a name or an address of the family) and sends `data` (bytes, 0 to 65507) as one datagram to the first address that takes it. `port` is 1 to 65535. `-timeout` (1000) limits how long a full send buffer is retried: -1 without a limit, 0 a single attempt.
+
+**Returns:** integer: the size of the datagram.
+**Waits:** yes, in a network task, for resolution and sending. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for an empty host, a NUL byte, a port or size out of range, or `-timeout` below -1; `ESP_ERR_INVALID_STATE` while another `send` of the object runs, or when the object is destroyed; `ESP_ERR_NOT_FOUND` when the name does not resolve; `ESP_ERR_TIMEOUT`; `ESP_ERR_INVALID_SIZE` when only part of the datagram was sent; `ESP_FAIL` when every address failed; `ESP_ERR_NO_MEM`.
+
+### receive
+
+```
+obj receive ?-max_size bytes? ?-timeout ms?
+```
+
+Receives one datagram of up to `-max_size` (2048) bytes, 1 to 65507.
+
+**Returns:** a dict with keys `address` (text), `port` (integer) of the sender and `data` (bytes; empty for an empty datagram). Empty when no datagram comes before the timeout.
+**Waits:** `-timeout` (0): 0 checks once, -1 waits without a limit, a positive value waits up to that many milliseconds. A non-zero timeout is not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-max_size` out of range or `-timeout` below -1; `ESP_ERR_INVALID_SIZE` for a datagram larger than `-max_size` (the datagram is discarded); `ESP_ERR_INVALID_STATE` when the object is destroyed during the wait; `ESP_ERR_NO_MEM`; POSIX errors of `recvmsg`.
+
+
+## websocket_client
+
+A WebSocket client for `ws://` and `wss://` servers. A task of the object receives frames, reassembles fragmented messages, answers PING and CLOSE, and puts events in a queue that the script reads with `wait`. After the connection closes, `connect` can be called again.
+
+Option: `CONFIG_DGX_TCL_EXTRA_WEBSOCKET_CLIENT`.
+
+### Constructor
+
+```
+websocket_client create name -uri uri ?-ca pem? ?-max_message bytes? ?-queue count? ?-timeout ms?
+websocket_client new -uri uri ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-uri` | text | required | `ws://host[:port]/path?query` or `wss://...`, up to 4096 bytes, without spaces or control characters, user info or fragment. The default port is 80 for `ws://` and 443 for `wss://`; port 0 is refused. The path and query are sent in the request line; `/` when absent. |
+| `-ca` | text | empty | CA certificate in PEM for `wss://`. Empty: the ESP certificate bundle, when `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE` is on. |
+| `-max_message` | integer | 4096 | Largest message in bytes, received or sent, above 0. |
+| `-queue` | integer | 8 | Length of the event queue, above 0. |
+| `-timeout` | integer | 10000 | Milliseconds, above 0, for each of: the TCP or TLS connection, the opening handshake, the rest of a frame once it has started arriving, and each sent frame. |
+
+The opening handshake sends no subprotocol or extension and refuses a response that names one.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` for an invalid URI, a value out of range, a NUL byte in `-ca`, or `wss://` without `-ca` in a build without the certificate bundle.
+- `ESP_ERR_NO_MEM` (the receiving task included).
+- Errors of `esp_netif_init` passed through.
+
+### connect
+
+```
+obj connect
+```
+
+Connects and performs the opening handshake. An `open` event is queued on success.
+
+**Returns:** empty.
+**Waits:** yes, in a network task, up to `-timeout` for the connection and again up to `-timeout` for the handshake. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_STATE` when already connected, while another operation of the object runs, or when the object is destroyed; `ESP_FAIL` when the TCP or TLS connection fails; `ESP_ERR_TIMEOUT`; `ESP_ERR_INVALID_RESPONSE` for a handshake response that is not a valid 101 upgrade; `ESP_ERR_NO_MEM`.
+
+### disconnect
+
+```
+obj disconnect
+```
+
+Sends a CLOSE frame without a status code and closes the connection at once, without waiting for the server's CLOSE. A `close` event is queued if the client was connected. Does nothing when not connected.
+
+**Returns:** empty.
+**Waits:** yes, in a network task, for the CLOSE frame to be sent. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_STATE` while another operation of the object runs.
+
+### connected
+
+```
+obj connected
+```
+
+**Returns:** boolean: true between `open` and `close`.
+**Waits:** no.
+
+### send
+
+```
+obj send data ?-type text|binary?
+```
+
+Sends `data` as one unfragmented, masked message. `-type` (`text`) takes `data` as text, which must be valid UTF-8; `binary` takes bytes. The size must not exceed `-max_message`. A failed send closes the connection.
+
+**Returns:** empty.
+**Waits:** yes, in a network task, up to `-timeout`. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_SIZE` over `-max_message`; `ESP_ERR_INVALID_ARG` for text that is not valid UTF-8; `ESP_ERR_INVALID_STATE` when not connected, while another operation of the object runs, or when the object is destroyed; `ESP_ERR_TIMEOUT`; `ESP_FAIL` for a write error; `ESP_ERR_NO_MEM`.
+
+### wait
+
+```
+obj wait ?-timeout ms?
+```
+
+Takes the next event from the queue.
+
+**Returns:** a dict, or empty when no event comes before the timeout. Key `event` is one of:
+- `open`: the connection is up.
+- `message`: a complete message, with `type` (`text` or `binary`) and `data` (text for `text`, bytes for `binary`).
+- `error`: the receiving task failed, with `code` (integer `esp_err_t`): `ESP_ERR_INVALID_RESPONSE` (264) for a protocol violation or invalid UTF-8 in text, `ESP_ERR_INVALID_SIZE` (260) for a message over `-max_message`, `ESP_ERR_TIMEOUT` (263) for a frame cut short, `ESP_ERR_NO_MEM` (257), `ESP_FAIL` (-1) for a read or socket error. For the first two the client sends CLOSE with status 1002 or 1009. A `close` event follows.
+- `close`: the connection closed: by the server's CLOSE, by `disconnect`, after an error, or after a failed `send`.
+
+**Waits:** `-timeout` (0): 0 checks and returns at once, -1 waits without a limit, a positive value waits up to that many milliseconds. A non-zero timeout is not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_INVALID_STATE` when the object is destroyed during the wait; `ESP_ERR_NO_MEM`.
+
+### lost
+
+```
+obj lost
+```
+
+**Returns:** integer: the number of events lost because the queue was full or memory ran out, since the object was created.
+**Waits:** no.
+
+## modbus_rtu_client
+
+A Modbus RTU client (master) on an RS-485 half-duplex UART. The object owns the UART port and switches the direction of an external transceiver by the RTS pin.
+
+Option: `CONFIG_DGX_TCL_EXTRA_MODBUS_RTU`. No chip requirements.
+
+### Constructor
+
+```
+modbus_rtu_client create name ?-option value? ...
+modbus_rtu_client new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-port` | integer | required | UART port, 0 to the last port of the chip. The port must not have a driver installed. |
+| `-tx` | integer | required | Transmit pin, a GPIO that can be an output. |
+| `-rx` | integer | required | Receive pin, a valid GPIO. |
+| `-rts` | integer | required | Direction pin of the transceiver, a GPIO that can be an output. |
+| `-baud` | integer | 19200 | Baud rate, greater than 0. |
+| `-bits` | integer | 8 | Data bits, 5 to 8. |
+| `-parity` | one of `none`, `even`, `odd` | `even` | Parity. |
+| `-stop` | one of `one`, `two` | `one` | Stop bits. |
+| `-invert_rts` | boolean | 0 | Inverts the RTS signal, for a transceiver that transmits on a low level. |
+| `-turnaround` | integer | 100 | Milliseconds of silence kept on the line after a broadcast and after a request that timed out, 0 or more. |
+
+`-tx`, `-rx` and `-rts` must be three different pins. The UART driver gets a 512-byte receive buffer and a 512-byte transmit buffer.
+
+Timing derived from the options:
+
+- A character is `1 + bits + parity bit + stop bits` long.
+- The gap between frames is 3.5 characters at 19200 baud and below, and a fixed 1750 µs above 19200 baud. A request is sent no earlier than one gap after the previous answer.
+- The silence that ends an answer is 12 characters plus 2 ms, and never shorter than the gap.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when `-turnaround` is negative, the port or a pin is out of range or not usable, two pins are the same, `-baud` is 0 or less, or `-bits` is outside 5 to 8.
+- `ESP_ERR_INVALID_STATE` when the port already has a UART driver (another object or the program holds it).
+- `ESP_ERR_NO_MEM`.
+- Errors of the ESP-IDF UART driver, passed through.
+
+### Common rules of requests
+
+The methods `read_coils`, `read_discrete_inputs`, `read_holding_registers`, `read_input_registers`, `write_coil`, `write_register`, `write_coils`, `write_registers` and `request` send one request and wait for its answer.
+
+- `unit` is the server address, 1 to 247, or 0 for a broadcast. A broadcast is accepted only by the write methods and `request`; a read method with unit 0 fails with `ESP_ERR_INVALID_ARG`.
+- `address` is 0 to 65535, and `address + count` must not exceed 65536.
+- `-timeout` is in milliseconds. The default is 1000, -1 waits without a limit, 0 and values below -1 fail with `ESP_ERR_INVALID_ARG`.
+- One request at a time per object. A request started while another is in progress fails with `ESP_ERR_INVALID_STATE`.
+- The command must run in a script that can wait. Called from a light context or a call from C, it raises a Tcl error with the message `Modbus requests require a script that can wait` (no `-errorcode` of `ESP_ERR`).
+
+**Waits:** the script pauses until the answer arrives; other scripts and the program keep running. The line is polled from the waiting script itself, with no extra task. Before sending, the request waits for the line to be free (the gap after the previous frame, or the turnaround after a broadcast or a timeout); this wait is not counted in the timeout. The timeout runs from the moment the frame is handed to the UART driver. Pending input is flushed before each frame is sent, so a late answer to an earlier request is dropped.
+
+**End of the answer:** for function codes 1 to 6, 15 and 16, and for exception answers, the length of the answer follows from its first bytes. The answer is accepted after the silence that ends it (see the constructor). If the whole answer was read before the timeout, the request completes after that silence even when the timeout passes during it. Bytes before the first byte equal to the unit address are discarded as line noise.
+
+**Broadcast (unit 0):** no server answers. The command returns as soon as the frame has left the UART, with an empty result. The next request waits `-turnaround` ms after it.
+
+**After a timeout:** the line stays silent for `-turnaround` ms (or one gap, if the frame was not yet sent), and input received in that time is flushed before the next request. An answer that comes later than that, with the same unit, function and length, is taken as the answer to the next request; set `-turnaround` to at least the longest answer delay of the slowest server.
+
+**Errors common to all requests:**
+
+- Device exception: a Tcl error with the message `Modbus exception N` and `-errorcode {MODBUS name N}`, where N is the exception code. Names: 1 `ILLEGAL_FUNCTION`, 2 `ILLEGAL_DATA_ADDRESS`, 3 `ILLEGAL_DATA_VALUE`, 4 `SERVER_DEVICE_FAILURE`, 5 `ACKNOWLEDGE`, 6 `SERVER_DEVICE_BUSY`, 8 `MEMORY_PARITY_ERROR`, 10 `GATEWAY_PATH_UNAVAILABLE`, 11 `GATEWAY_TARGET_DEVICE_FAILED_TO_RESPOND`; any other code, `EXCEPTION`. Example: `MODBUS ILLEGAL_DATA_ADDRESS 2`.
+- `ESP_ERR_INVALID_ARG`: an argument out of range (see each method), a bad unit or timeout.
+- `ESP_ERR_INVALID_STATE`: another request is in progress, or the object was destroyed while the request waited.
+- `ESP_ERR_NO_MEM`.
+- `ESP_ERR_TIMEOUT`: no complete answer within the timeout.
+- `ESP_ERR_INVALID_CRC`: the CRC of the answer frame is wrong.
+- `ESP_ERR_INVALID_RESPONSE`: the answer is for another function, an exception answer has a wrong length, the byte count or the echo does not match the request, or the byte count of a read answer makes the frame longer than 256 bytes.
+- `ESP_ERR_INVALID_SIZE`: more bytes follow a complete answer without the ending silence, or an answer of unknown length (`request` with another function code) exceeds 256 bytes.
+- `ESP_FAIL` and UART driver errors, passed through.
+
+A cancelled script stops the request; the line then keeps the turnaround silence as after a timeout.
+
+### read_coils
+
+```
+obj read_coils unit address count ?-timeout ms?
+```
+
+Reads coils, function 1. `count` is 1 to 2000.
+
+**Returns:** a list of `count` integers, each 0 or 1, the first for `address`.
+
+**Waits:** see the common rules. **Errors:** see the common rules.
+
+### read_discrete_inputs
+
+```
+obj read_discrete_inputs unit address count ?-timeout ms?
+```
+
+Reads discrete inputs, function 2. `count` is 1 to 2000.
+
+**Returns:** a list of `count` integers, each 0 or 1.
+
+**Waits:** see the common rules. **Errors:** see the common rules.
+
+### read_holding_registers
+
+```
+obj read_holding_registers unit address count ?-timeout ms?
+```
+
+Reads holding registers, function 3. `count` is 1 to 125.
+
+**Returns:** a list of `count` integers, each 0 to 65535 (unsigned).
+
+**Waits:** see the common rules. **Errors:** see the common rules.
+
+### read_input_registers
+
+```
+obj read_input_registers unit address count ?-timeout ms?
+```
+
+Reads input registers, function 4. `count` is 1 to 125.
+
+**Returns:** a list of `count` integers, each 0 to 65535.
+
+**Waits:** see the common rules. **Errors:** see the common rules.
+
+### write_coil
+
+```
+obj write_coil unit address value ?-timeout ms?
+```
+
+Writes one coil, function 5. `value` is a boolean; true is sent as `0xFF00`, false as `0x0000`.
+
+**Returns:** an empty result. The answer must echo the request, otherwise `ESP_ERR_INVALID_RESPONSE`.
+
+**Waits:** see the common rules. **Errors:** see the common rules.
+
+### write_register
+
+```
+obj write_register unit address value ?-timeout ms?
+```
+
+Writes one holding register, function 6. `value` is -32768 to 65535; the low 16 bits are sent, so -1 and 65535 write the same register value.
+
+**Returns:** an empty result. The answer must echo the request.
+
+**Waits:** see the common rules. **Errors:** `ESP_ERR_INVALID_ARG` for `value` out of range; otherwise see the common rules.
+
+### write_coils
+
+```
+obj write_coils unit address values ?-timeout ms?
+```
+
+Writes consecutive coils, function 15. `values` is a list of 1 to 1968 booleans, the first for `address`.
+
+**Returns:** an empty result. The answer must repeat the address and the quantity.
+
+**Waits:** see the common rules. **Errors:** `ESP_ERR_INVALID_ARG` for an empty or too long list; a Tcl error for an element that is not a boolean; otherwise see the common rules.
+
+### write_registers
+
+```
+obj write_registers unit address values ?-timeout ms?
+```
+
+Writes consecutive holding registers, function 16. `values` is a list of 1 to 123 integers, each -32768 to 65535; the low 16 bits are sent.
+
+**Returns:** an empty result. The answer must repeat the address and the quantity.
+
+**Waits:** see the common rules. **Errors:** `ESP_ERR_INVALID_ARG` for an empty or too long list or a value out of range; a Tcl error for an element that is not an integer; otherwise see the common rules.
+
+### request
+
+```
+obj request unit function data ?-timeout ms?
+```
+
+Sends any function. `function` is 1 to 127; `data` is the bytes of the request after the function code, up to 252 bytes. With unit 0 it is a broadcast.
+
+**Returns:** bytes, the answer after the function code. The content is not checked against the request; only the function code of the answer is. A broadcast returns an empty result.
+
+**End of the answer:** for function codes 1 to 6, 15 and 16 the length is known as for the methods above. For any other function the answer ends with the ending silence (12 characters plus 2 ms, not shorter than the gap) and must be at least 4 bytes long with its address and CRC.
+
+**Waits:** see the common rules. **Errors:** `ESP_ERR_INVALID_ARG` for `function` out of range or `data` longer than 252 bytes; `ESP_ERR_INVALID_SIZE` when an answer of unknown length exceeds 256 bytes; otherwise see the common rules.
+
+### busy
+
+```
+obj busy
+```
+
+**Returns:** boolean, true while a request of this object is in progress. Does not wait.
+
+## modbus_tcp_client
+
+A Modbus TCP client (master). It keeps one TCP connection and sends the same requests as `modbus_rtu_client`.
+
+Option: `CONFIG_DGX_TCL_EXTRA_MODBUS_TCP`. No chip requirements; the network must be up before `connect`.
+
+### Constructor
+
+```
+modbus_tcp_client create name ?-option value? ...
+modbus_tcp_client new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-family` | one of `ipv4`, `ipv6` | `ipv4` | Address family used by `connect`. |
+
+The constructor does not connect.
+
+Errors:
+
+- `ESP_ERR_NOT_SUPPORTED` for `-family ipv6` when lwIP is built without IPv6.
+- `ESP_ERR_NO_MEM`.
+- Errors of `esp_netif_init()`, passed through.
+
+### connect
+
+```
+obj connect host ?-port port? ?-timeout ms?
+```
+
+Resolves `host` (a name or an address of the chosen family) and connects to it, trying each resolved address in turn. `-port` is 1 to 65535, default 502. The connection uses `TCP_NODELAY`.
+
+**Returns:** an empty result.
+
+**Waits:** the script pauses while a network worker task connects. `-timeout` is in milliseconds, default 5000, and must be greater than 0 (0 and -1 are rejected). It limits the connection attempts; name resolution is not bounded by it. The command must run in a script that can wait; from a light context or a call from C it raises the Tcl error `Modbus TCP connection requires a script that can wait`.
+
+**Errors:**
+
+- `ESP_ERR_INVALID_ARG` when `host` is empty or contains a NUL byte, `-port` is out of range, or `-timeout` is 0 or less.
+- `ESP_ERR_INVALID_STATE` when the object is already connected, a connect is in progress, or a request is in progress; also when `close` or the destruction of the object cancels the connect.
+- `ESP_ERR_NOT_FOUND` when the name cannot be resolved.
+- `ESP_ERR_TIMEOUT` when no address accepted the connection within the timeout.
+- `ESP_ERR_NO_MEM`; `ESP_FAIL` when every address refused or failed.
+
+### close
+
+```
+obj close
+```
+
+Closes the connection, or cancels a connect in progress. Closing an object that is not connected does nothing.
+
+**Returns:** an empty result. Does not wait.
+
+**Errors:** `ESP_ERR_INVALID_STATE` while a request is in progress.
+
+### connected
+
+```
+obj connected
+```
+
+**Returns:** boolean, true while the connection is open. It turns false after `close` and after the client closed the connection because of an error (see below). Does not wait.
+
+### Requests
+
+```
+obj read_coils unit address count ?-timeout ms?
+obj read_discrete_inputs unit address count ?-timeout ms?
+obj read_holding_registers unit address count ?-timeout ms?
+obj read_input_registers unit address count ?-timeout ms?
+obj write_coil unit address value ?-timeout ms?
+obj write_register unit address value ?-timeout ms?
+obj write_coils unit address values ?-timeout ms?
+obj write_registers unit address values ?-timeout ms?
+obj request unit function data ?-timeout ms?
+```
+
+The arguments, results, Modbus exceptions and the default timeout are those of `modbus_rtu_client`. The differences:
+
+- The object must be connected; otherwise every request fails with `ESP_ERR_INVALID_STATE` before its arguments are checked.
+- `unit` is 0 to 255. There is no broadcast: unit 0 is an ordinary address, read methods accept it, and every request waits for an answer.
+- There is no turnaround and no silence timing. The timeout runs from the start of sending.
+- Each request gets the next 16-bit transaction number. Answers with other transaction numbers, such as a late answer to a request that timed out, are read and dropped. The stream is kept across requests.
+- No CRC: `ESP_ERR_INVALID_CRC` does not occur.
+
+Connection loss and stream errors. In each case below the connection is closed and `connected` returns false; call `connect` again to continue.
+
+- The server closed the connection: `ESP_ERR_INVALID_STATE`.
+- A send or receive error, such as a reset: `ESP_FAIL`.
+- The MBAP header has a protocol identifier other than 0 or a length outside 2 to 254, or the answer with our transaction number has another unit id: `ESP_ERR_INVALID_RESPONSE`.
+- The timeout expired, or the script was cancelled, after part of the request was sent: the request fails with `ESP_ERR_TIMEOUT` (or ends, for a cancel), and the connection is closed because the stream is no longer in step.
+
+**Waits:** the socket is polled from the waiting script, with no extra task, one read per resume.
+
+### busy
+
+```
+obj busy
+```
+
+**Returns:** boolean, true while a request of this object is in progress. A `connect` in progress does not count. Does not wait.
+
+## ble_server
+
+A BLE GATT server on the NimBLE stack. It owns the stack: it initializes NimBLE on `start` and deinitializes it on `stop`. The stack is one per chip: a `ble_server` and a `ble_client` cannot exist at the same time, nor two of either.
+
+Option: `CONFIG_DGX_TCL_EXTRA_BLE_GATT`. Requires a chip with BLE (`SOC_BLE_SUPPORTED`) and NimBLE enabled (`CONFIG_BT_ENABLED`, `CONFIG_BT_NIMBLE_ENABLED`).
+
+### Constructor
+
+```
+ble_server create name ?-option value? ...
+ble_server new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-device_name` | text | `DGX` | Name in the GAP service and in the advertising data, 1 to 26 bytes, no NUL byte. |
+
+One owner of the stack: the constructor fails while another server or a `ble_client` exists. The earlier server is released when it, and all of its services and characteristics, are destroyed, and the stop that its destruction starts in the background has finished.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` for a name that is empty, longer than 26 bytes, or contains a NUL byte.
+- `ESP_ERR_INVALID_STATE` when another server or a `ble_client` exists, or when an earlier stop could not deinitialize NimBLE.
+- `ESP_ERR_NO_MEM`.
+
+Destroying a started server stops it in a network worker task; `destroy` does not wait for it.
+
+### start
+
+```
+obj start ?-timeout ms?
+```
+
+Starts the server. In a network worker task it builds the GATT table from the services and characteristics that exist now, initializes NVS (`nvs_flash_init()`) and NimBLE, registers the GAP and GATT services, sets the device name, registers the table and starts the NimBLE host task. Services and characteristics are registered only here: they must be created before `start`, and new ones can be added only after `stop`. Each service is a primary service.
+
+Advertising is general discoverable and connectable, carries the complete device name, and has no time limit. It starts again after a client disconnects and after a failed connection.
+
+**Returns:** an empty result.
+
+**Waits:** until advertising has begun or a client has connected. `-timeout` is in milliseconds, default 5000, and must be greater than 0. If the timeout passes, or the host reports an error during its start, the server is stopped again before the error is returned. The command must run in a script that can wait; from a light context or a call from C it raises the Tcl error `BLE operation requires a script that can wait`.
+
+**Errors:**
+
+- `ESP_ERR_INVALID_ARG` when `-timeout` is 0 or less.
+- `ESP_ERR_INVALID_STATE` when the server is already started, another `start` or `stop` is in progress, the object is being destroyed, or an earlier `stop` could not deinitialize NimBLE (the server cannot start again until the chip restarts).
+- `ESP_ERR_TIMEOUT` when advertising did not begin within the timeout.
+- `ESP_FAIL` when registering the services or the name failed, or the host reported an error while starting advertising.
+- `ESP_ERR_NO_MEM`, and errors of `nvs_flash_init()` and `nimble_port_init()`, passed through.
+
+`start` needs spare internal memory. When it is short, the initialization of the Bluetooth controller and NimBLE in some ESP-IDF versions can stop the chip instead of returning an error.
+
+### stop
+
+```
+obj stop
+```
+
+Stops advertising and the NimBLE host, and deinitializes NimBLE. Afterwards the destroyed services and characteristics are freed, and new ones can be created.
+
+**Returns:** an empty result.
+
+**Waits:** the script pauses while a network worker task stops the stack. There is no timeout option. If a start is still synchronizing with the controller, the stop first waits up to 3 s for it; it retries the host stop for up to 2 s, then waits for the host task to end.
+
+**Errors:**
+
+- `ESP_ERR_INVALID_STATE` when the server is not started, or another `start` or `stop` is in progress.
+- `ESP_FAIL` when the host did not stop, or an earlier deinitialization failed.
+- Errors of `nimble_port_deinit()`, passed through. After such an error the server cannot start again, and no services or characteristics can be created for it, until the chip restarts.
+
+### connected
+
+```
+obj connected
+```
+
+**Returns:** boolean, true while a client is connected. Does not wait.
+
+### advertising
+
+```
+obj advertising
+```
+
+**Returns:** boolean, true while the server advertises. Does not wait.
+
+## ble_service
+
+A primary GATT service of a `ble_server`.
+
+Option: `CONFIG_DGX_TCL_EXTRA_BLE_GATT`, with the requirements of `ble_server`.
+
+### Constructor
+
+```
+ble_service create name ?-option value? ...
+ble_service new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-server` | object of class `ble_server` | required | The server the service belongs to. |
+| `-uuid` | text | required | UUID of the service: 4 or 6 characters for a 16-bit UUID (`180D` or `0x180D`), up to 10 for a 32-bit UUID, or the 36-character form for a 128-bit UUID (`12345678-1234-5678-1234-56789abcdef0`). It must differ from the UUIDs of the other services of the server. |
+
+The service is registered at the next `start` of the server. A service destroyed while the server runs stays in its GATT table until `stop`, but its characteristics no longer answer.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when `-server` is not given, the UUID cannot be parsed, or another service of the server has the same UUID.
+- `ESP_ERR_INVALID_STATE` when the server is started, a `start` or `stop` is in progress, the server is being destroyed, or a deinitialization of NimBLE failed earlier.
+- `ESP_ERR_NO_MEM`.
+
+The class has no methods besides those of every object.
+
+## ble_characteristic
+
+A characteristic of a `ble_service`. It holds a value of up to `-max_size` bytes, which clients read and write and the script reads and replaces.
+
+Option: `CONFIG_DGX_TCL_EXTRA_BLE_GATT`, with the requirements of `ble_server`.
+
+### Constructor
+
+```
+ble_characteristic create name ?-option value? ...
+ble_characteristic new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-service` | object of class `ble_service` | required | The service the characteristic belongs to. |
+| `-uuid` | text | required | UUID of the characteristic, in the forms of `ble_service`. It must differ from the UUIDs of the other characteristics of the service. |
+| `-read` | boolean | 1 | Clients can read the value. |
+| `-write` | boolean | 1 | Clients can write the value, with and without response. |
+| `-notify` | boolean | 0 | Clients can subscribe to notifications. Requires `-read`. |
+| `-events` | boolean | 0 | Calls `on_write` after each client write. Requires `-write`. |
+| `-max_size` | integer | 512 | Capacity of the value in bytes, 1 to 512. |
+| `-value` | bytes | empty | Initial value, at most `-max_size` bytes. |
+
+At least one of `-read` and `-write` must be true. Reads and writes use plain GATT permissions, without encryption or authentication. The characteristic is registered at the next `start` of the server.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` when `-service` is not given; both `-read` and `-write` are false; `-notify` is true without `-read`; `-events` is true without `-write`; `-max_size` is outside 1 to 512; `-value` is longer than `-max_size`; the UUID cannot be parsed; or another characteristic of the service has the same UUID.
+- `ESP_ERR_INVALID_STATE` when the service has been destroyed, the server is started, a `start` or `stop` is in progress, the server is being destroyed, or a deinitialization of NimBLE failed earlier.
+- A Tcl error `BLE write events need a Tcl message ring` when `-events` is true and the interpreter has no message ring.
+- `ESP_ERR_NO_MEM`.
+
+Client access: a read returns the current value. A write longer than `-max_size` is refused with the ATT error "invalid attribute value length"; otherwise it replaces the value. Access to a characteristic that was destroyed while the server runs, or whose service was destroyed, is refused with an ATT error.
+
+### get
+
+```
+obj get
+```
+
+**Returns:** bytes, the current value. Does not wait.
+
+**Errors:** `ESP_ERR_INVALID_STATE` when the service has been destroyed or the server is being destroyed.
+
+### set
+
+```
+obj set value
+```
+
+Replaces the value with `value`. Subscribed clients are not notified; call `notify` for that.
+
+**Returns:** an empty result. Does not wait.
+
+**Errors:** `ESP_ERR_INVALID_SIZE` when `value` is longer than `-max_size`; `ESP_ERR_INVALID_STATE` when the service has been destroyed or the server is being destroyed.
+
+### notify
+
+```
+obj notify
+```
+
+Sends the current value to the clients subscribed to notifications.
+
+**Returns:** an empty result. Does not wait.
+
+**Errors:** `ESP_ERR_INVALID_STATE` when the characteristic was created without `-notify true`, the server is not started or a `start` or `stop` is in progress, the characteristic was not registered by the current start, or the characteristic or its service has been destroyed.
+
+### on_write (callback)
+
+```
+on_write count
+```
+
+Called on the object after a client wrote the value, when the characteristic was created with `-events true`. `count` is the number of bytes written, which is now the size of the value; read the value with `my get`. Define the method in a subclass. The call is posted through the interpreter's message ring (required by `-events true`) and runs in the interpreter's task, after the write has been accepted.
+
+## ble_client
+
+A BLE GATT client on the NimBLE stack: it scans for advertising devices, connects to one, discovers its services and characteristics, reads and writes them and receives notifications and indications as events. One connection at a time.
+
+Option: `CONFIG_DGX_TCL_EXTRA_BLE_CLIENT`. Requires a chip with BLE (`SOC_BLE_SUPPORTED`) and NimBLE with the central and observer roles (`CONFIG_BT_ENABLED`, `CONFIG_BT_NIMBLE_ENABLED`, `CONFIG_BT_NIMBLE_ROLE_CENTRAL`, `CONFIG_BT_NIMBLE_ROLE_OBSERVER`). The client owns the stack, as a `ble_server` does: the two cannot exist at the same time.
+
+Every method that talks to the radio runs in a network worker task, pauses only its script and takes one operation at a time: a second one while the first runs fails with `ESP_ERR_INVALID_STATE`. Each fails with the plain error `BLE operation requires a script that can wait` in a light context.
+
+A characteristic is named by two UUIDs as text: its service's and its own. A 16-bit UUID is written `0xfff0` or `fff0`, a 128-bit one `6e400001-b5a3-f393-e0a9-e50e24dcca9e`. A UUID in the results is written the same way, the 16-bit ones with `0x`.
+
+### Constructor
+
+```
+ble_client create name ?-queue n? ?-max_value bytes? ?-notify bool?
+ble_client new ?-queue n? ?-max_value bytes? ?-notify bool?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-queue` | integer | 16 | Events the queue holds, 1 to 256. |
+| `-max_value` | integer | 512 | The largest value `read` returns and a notification carries, 1 to 512 bytes. |
+| `-notify` | boolean | 0 | Call `on_event` in a subclass for each event queued. Needs a message ring. |
+
+The constructor claims the stack but does not start it: the first `scan` or `connect` initializes NVS and NimBLE and starts the host, and `destroy` stops it.
+
+Errors:
+
+- `ESP_ERR_INVALID_ARG` for `-queue` or `-max_value` out of range.
+- `ESP_ERR_INVALID_STATE` when a `ble_server` or another `ble_client` exists, or an earlier stop could not deinitialize NimBLE.
+- `ESP_ERR_NO_MEM`.
+- With `-notify true` and no message ring: the plain error `BLE client notifications need a message ring`.
+
+Destroying the object ends the connection, stops the host in a network worker task and frees the queued events; `destroy` does not wait for it.
+
+### scan
+
+```
+obj scan ?-duration ms? ?-name text? ?-service uuid? ?-limit n? ?-active bool?
+```
+
+Listens to advertising and returns the devices heard.
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-duration` | integer | 3000 | How long to listen, 100 to 60000 ms. |
+| `-name` | text | empty | Keep only devices with exactly this name, up to 31 bytes. |
+| `-service` | text | empty | Keep only devices that advertise this service UUID. |
+| `-limit` | integer | 32 | Stop once this many devices match, 1 to 64. |
+| `-active` | boolean | 1 | Ask devices for their scan response, where many put the name. |
+
+**Returns:** a flat list of five items per matching device, in the order first heard: the address as `aa:bb:cc:dd:ee:ff`, its type `public` or `random`, the last RSSI in dBm, the name (empty when none was heard) and the list of service UUIDs from the advertising data (at most 4). Up to 64 devices are kept during a scan.
+
+**Waits:** for `-duration` ms, or less when `-limit` devices match.
+
+**Errors:** `ESP_ERR_INVALID_ARG` for an option out of range, a name with a NUL byte or a UUID that cannot be read; `ESP_ERR_INVALID_STATE` while connected or while another operation runs; `ESP_ERR_TIMEOUT` when the host does not start within 5 s; `ESP_ERR_NO_MEM`; `ESP_FAIL` and errors of NimBLE initialization.
+
+### connect
+
+```
+obj connect address ?-type public|random? ?-timeout ms? ?-mtu n?
+```
+
+Connects to the device at `address` (`aa:bb:cc:dd:ee:ff`, as `scan` returns it) of address type `-type` (`public`), exchanges the MTU and discovers all services, characteristics and their client configuration descriptors.
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-type` | one of `public`, `random` | public | The address type of the device. |
+| `-timeout` | integer | 10000 | The limit for the whole of it, in ms; `-1` waits without a limit, `0` is not allowed. |
+| `-mtu` | integer | 247 | The MTU to ask for, 23 to 517. A server that refuses the exchange keeps 23. |
+
+**Returns:** an empty result once connected and discovered.
+
+**Waits:** up to `-timeout` ms. A connection made but not discovered in time is ended, and so is one that the controller makes after the call has given up; one that cannot be ended stays, `connected` returns true and `disconnect` ends it. An attempt now and then does not connect within its timeout although the device advertises; the next one usually does.
+
+**Errors:** `ESP_ERR_INVALID_ARG` for an address that cannot be read or an option out of range; `ESP_ERR_INVALID_STATE` when already connected or another operation runs; `ESP_ERR_TIMEOUT`; `ESP_ERR_NO_MEM`; `ESP_FAIL` when the connection or the discovery fails.
+
+### disconnect
+
+```
+obj disconnect ?-timeout ms?
+```
+
+Ends the connection and queues a `disconnected` event. Without a connection it does nothing.
+
+**Waits:** for the end of the connection, up to `-timeout` ms (2000; `-1` without a limit, `0` is not allowed).
+
+**Errors:** `ESP_ERR_INVALID_ARG` for the timeout; `ESP_ERR_INVALID_STATE` while another operation runs; `ESP_ERR_TIMEOUT` when the connection did not end in time.
+
+### connected
+
+```
+obj connected
+```
+
+**Returns:** a boolean, whether there is a connection.
+
+### mtu
+
+```
+obj mtu
+```
+
+**Returns:** the MTU of the connection.
+
+**Errors:** `ESP_ERR_INVALID_STATE` without a connection or while an operation runs.
+
+### characteristics
+
+```
+obj characteristics
+```
+
+**Returns:** a flat list of three items per characteristic found by `connect`, in the server's order: the service UUID, the characteristic UUID and the list of its properties, of `broadcast`, `read`, `write_no_response`, `write`, `notify`, `indicate` and `signed_write`.
+
+**Errors:** `ESP_ERR_INVALID_STATE` without a connection or while an operation runs.
+
+### read
+
+```
+obj read service characteristic ?-timeout ms?
+```
+
+Reads the value, in several requests when it is longer than one packet.
+
+**Returns:** the value as bytes.
+
+**Waits:** up to `-timeout` ms (5000; `-1` without a limit, `0` is not allowed).
+
+**Errors:** `ESP_ERR_INVALID_ARG` for a UUID that cannot be read or the timeout; `ESP_ERR_INVALID_STATE` without a connection, while another operation runs, or when the connection ends; `ESP_ERR_NOT_FOUND` when the server has no such characteristic; `ESP_ERR_NOT_SUPPORTED` when it cannot be read; `ESP_ERR_INVALID_SIZE` when the value is longer than `-max_value`; `ESP_ERR_TIMEOUT`; `ESP_FAIL` when the server refuses.
+
+### write
+
+```
+obj write service characteristic data ?-response bool? ?-timeout ms?
+```
+
+Writes `data`, up to 512 bytes. With `-response true` (the default) it waits for the server's response, and a value longer than the MTU minus 3 is written in parts. With `-response false` it sends a write command, which must fit in one packet, and returns at once. A write given up by its timeout is not taken back: the server may still receive it after the next call has begun.
+
+**Waits:** with a response, up to `-timeout` ms (5000; `-1` without a limit, `0` is not allowed).
+
+**Errors:** `ESP_ERR_INVALID_ARG` for a UUID, the size or the timeout; `ESP_ERR_INVALID_STATE` without a connection, while another operation runs, or when the connection ends; `ESP_ERR_NOT_FOUND`; `ESP_ERR_NOT_SUPPORTED` when the characteristic has no `write` (or, for `-response false`, no `write_no_response`) property; `ESP_ERR_INVALID_SIZE` for a write without response longer than the MTU minus 3; `ESP_ERR_TIMEOUT`; `ESP_FAIL` when the server refuses.
+
+### subscribe
+
+```
+obj subscribe service characteristic ?-indicate bool? ?-timeout ms?
+```
+
+Turns on notifications, or with `-indicate true` indications, by writing the characteristic's client configuration descriptor. Each one that comes is queued as a `notification` event.
+
+**Waits:** for the server's response, up to `-timeout` ms (5000; `-1` without a limit, `0` is not allowed).
+
+**Errors:** as `write`, and `ESP_ERR_NOT_SUPPORTED` when the characteristic has no client configuration descriptor or lacks the `notify` (or `indicate`) property.
+
+### unsubscribe
+
+```
+obj unsubscribe service characteristic ?-timeout ms?
+```
+
+Turns notifications and indications of the characteristic off. One already on its way may still be queued.
+
+**Waits** and **Errors:** as `subscribe`.
+
+### wait
+
+```
+obj wait ?-timeout ms?
+```
+
+**Returns:** the next event as a dictionary, or an empty value when none comes by the deadline:
+
+- `type notification`: `service` and `characteristic` (UUIDs), `data` (bytes) and `indication` (1 for an indication, 0 for a notification).
+- `type disconnected`: `reason`, the HCI reason code of NimBLE (for example 531 when the server ended the connection, 520 when it timed out).
+
+**Waits:** up to `-timeout` ms (0: check and return at once; `-1` without a limit).
+
+**Errors:** `ESP_ERR_INVALID_ARG` for a timeout below -1; `ESP_ERR_NO_MEM`. With a non-zero timeout in a light context: the plain error `BLE wait requires a script that can wait`.
+
+### lost
+
+```
+obj lost
+```
+
+**Returns:** the number of events lost: to a full queue, to a lack of memory, or as a notification longer than `-max_value`.
+
+### on_event (callback)
+
+Called in a subclass, with the event type (`notification` or `disconnected`) as `type`, each time an event is queued, when the object was created with `-notify true`. The method fetches the event with `my wait`. A notification lost to a full message ring leaves the event in the queue.
