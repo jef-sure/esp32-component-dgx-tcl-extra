@@ -214,7 +214,15 @@ static esp_err_t stop_server(dgx_tcl_ble_server_t *server)
 {
     atomic_store(&server->running, false);
     if (atomic_load(&server->started)) {
+        /* The host task turns the host on only when it runs its start
+         * events; until then a stop request reports that the host is off.
+         * Retry for a bounded time so a start that was cancelled at once
+         * still stops the host that is about to come up. */
         int rc = nimble_port_stop();
+        for (int64_t deadline = esp_timer_get_time() + 2000000; rc == BLE_HS_EALREADY && esp_timer_get_time() < deadline;) {
+            vTaskDelay(pdMS_TO_TICKS(10) ? pdMS_TO_TICKS(10) : 1);
+            rc = nimble_port_stop();
+        }
         if (rc) return ESP_FAIL;
         xSemaphoreTake(server->stopped, portMAX_DELAY);
         atomic_store(&server->started, false);
