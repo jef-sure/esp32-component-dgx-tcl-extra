@@ -24,6 +24,11 @@ dependencies:
     rules:
       - if: "idf_version >=6.0"
       - if: "$CONFIG{DGX_TCL_EXTRA_MQTT} == True"
+  espressif/esp_tinyusb:
+    version: "^2.0.0"
+    require: private
+    matches:
+      - if: "$CONFIG{DGX_TCL_EXTRA_USB_HID} == True"
 license: MIT
 files:
   exclude:

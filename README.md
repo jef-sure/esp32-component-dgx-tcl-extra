@@ -268,6 +268,19 @@ audio destroy
 
 The constructor takes `-pin`, `-carrier` (250000 Hz), `-channel` and `-timer` (automatic by default). `write data ?-rate hz? ?-bits 8|16? ?-channels 1|2? ?-factor n? ?-linear bool?` defaults to 8000 Hz, unsigned eight-bit mono and eightfold linear interpolation. `play` uses the resource format and accepts the interpolation options. The interpolation factor is 1–8 and the output sample rate is limited to 64000 Hz. Stereo input is mixed to mono. Playback uses a bounded internal sample ring; an underrun raises `ESP_ERR_TIMEOUT`. `busy` and `stop` have the same behavior as in I²S. The GPIO carries PWM and requires suitable filtering and amplification for a speaker.
 
+## USB HID keyboard
+
+On USB OTG targets enable `CONFIG_DGX_TCL_EXTRA_USB_HID` and set `CONFIG_TINYUSB_HID_COUNT=1`. `usb_keyboard` owns the TinyUSB device stack and presents one boot keyboard interface.
+
+```tcl
+usb_keyboard create keyboard
+keyboard tap 4
+keyboard text "Hello\n"
+keyboard destroy
+```
+
+`ready` checks whether a report can be sent. `report keys ?-modifiers mask? ?-timeout ms?` sends up to six HID usage codes, with the modifier bitmask from the USB HID keyboard specification. `tap key` sends a press and release; `release` sends an empty report. `text` converts ASCII characters using the US keyboard layout. Reports wait cooperatively for the host, with a default timeout of 1000 ms (10000 ms for text). Only one keyboard object can own the device.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.

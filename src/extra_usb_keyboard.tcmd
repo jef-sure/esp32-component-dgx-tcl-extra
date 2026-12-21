@@ -1,0 +1,10 @@
+prefix dgx_tcl_usb_keyboard_
+include extra_priv.h
+type usb_keyboard {dgx_tcl_usb_keyboard_t *} dgx_tcl_usb_keyboard_free
+class usb_keyboard usb_keyboard
+constructor usb_keyboard
+instance usb_keyboard ready
+instance usb_keyboard report {keys list} {-modifiers int 0} {-timeout int 1000}
+instance usb_keyboard tap {key int} {-modifiers int 0} {-timeout int 1000}
+instance usb_keyboard text {text any} {-timeout int 10000}
+instance usb_keyboard release {-timeout int 1000}

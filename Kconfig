@@ -70,4 +70,11 @@ config DGX_TCL_EXTRA_PWM_AUDIO
     help
         Add the pwm_audio TclOO class with timer-paced PCM playback.
 
+config DGX_TCL_EXTRA_USB_HID
+    bool "USB HID keyboard"
+    depends on SOC_USB_OTG_SUPPORTED
+    default n
+    help
+        Add the usb_keyboard class. Enable one TinyUSB HID interface.
+
 endmenu
