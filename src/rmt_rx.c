@@ -6,7 +6,21 @@
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "soc/soc_caps.h"
+#include "sdkconfig.h"
 #include "extra_rmt_rx_tcl.h"
+
+#if !SOC_RMT_SUPPORT_RX_PINGPONG
+/* ESP-IDF 6 no longer lists the channel count among the SoC capabilities. */
+#if defined(SOC_RMT_CHANNELS_PER_GROUP)
+#define RX_CHANNELS SOC_RMT_CHANNELS_PER_GROUP
+#elif CONFIG_IDF_TARGET_ESP32
+#define RX_CHANNELS 8
+#elif CONFIG_IDF_TARGET_ESP32S2
+#define RX_CHANNELS 4
+#else
+#error "RMT channel count of this chip is unknown"
+#endif
+#endif
 
 struct dgx_tcl_rmt_rx {
     rmt_channel_handle_t channel;
@@ -53,7 +67,7 @@ dgx_tcl_status_t dgx_tcl_rmt_rx_rmt_rx_new(dgx_tcl_call_t *call, int32_t pin, in
 {
     if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_GPIO(pin) || resolution <= 0 || symbols <= 0 ||
 #if !SOC_RMT_SUPPORT_RX_PINGPONG
-        symbols > SOC_RMT_MEM_WORDS_PER_CHANNEL * SOC_RMT_CHANNELS_PER_GROUP ||
+        symbols > SOC_RMT_MEM_WORDS_PER_CHANNEL * RX_CHANNELS ||
 #endif
         (size_t)symbols > SIZE_MAX / sizeof(rmt_symbol_word_t)) return extra_error(call, ESP_ERR_INVALID_ARG);
     dgx_tcl_rmt_rx_t *input = heap_caps_calloc(1, sizeof *input, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
