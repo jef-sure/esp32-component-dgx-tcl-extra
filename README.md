@@ -6,7 +6,7 @@ Peripheral and network command sets for the [DGX Tcl interpreter](https://github
 
 ## Build
 
-Add `jef-sure/dgx-tcl-extra` to the ESP-IDF project and enable `CONFIG_DGX_ENABLE_TCL`. The component uses DGX 0.12.21 or later in the 0.12 series. `dgx_tcl_need()` compiles scripts at build time and `dgx_tcl_init()` adds the sets whose commands the scripts use. The normal DGX `KEEP` rules apply to modules loaded at run time and object names computed by a script.
+Add `jef-sure/dgx-tcl-extra` to the ESP-IDF project and enable `CONFIG_DGX_ENABLE_TCL`. The component needs ESP-IDF 5.4 or later and DGX 0.12.21 or later in the 0.12 series. `dgx_tcl_need()` compiles scripts at build time and `dgx_tcl_init()` adds the sets whose commands the scripts use. The normal DGX `KEEP` rules apply to modules loaded at run time and object names computed by a script.
 
 For a firmware without build-time scripts, `dgx_tcl_extra.h` declares the individual `dgx_tcl_extra_*_init()` functions with which the program adds the sets after `dgx_tcl_init()`.
 

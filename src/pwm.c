@@ -14,7 +14,7 @@ static struct {
     unsigned users;
     int32_t frequency;
     int32_t resolution;
-} timers[SOC_LEDC_TIMER_NUM];
+} timers[LEDC_TIMER_MAX];
 static struct {
     bool used;
     int32_t pin;
@@ -43,9 +43,9 @@ static bool matches(int timer, int32_t frequency, int32_t resolution)
 static int choose_timer(int32_t timer, int32_t frequency, int32_t resolution)
 {
     if (timer >= 0) return !timers[timer].users || matches(timer, frequency, resolution) ? timer : -1;
-    for (int i = 0; i < SOC_LEDC_TIMER_NUM; ++i)
+    for (int i = 0; i < LEDC_TIMER_MAX; ++i)
         if (matches(i, frequency, resolution)) return i;
-    for (int i = 0; i < SOC_LEDC_TIMER_NUM; ++i)
+    for (int i = 0; i < LEDC_TIMER_MAX; ++i)
         if (!timers[i].users) return i;
     return -1;
 }
@@ -111,7 +111,7 @@ void dgx_tcl_pwm_free(dgx_tcl_pwm_t *pwm)
 esp_err_t extra_pwm_open(dgx_tcl_pwm_t **result, int32_t pin, int32_t channel, int32_t timer, int32_t frequency, int32_t resolution, float duty)
 {
     if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_OUTPUT_GPIO(pin) || channel < -1 || channel >= SOC_LEDC_CHANNEL_NUM ||
-        timer < -1 || timer >= SOC_LEDC_TIMER_NUM || frequency <= 0 || resolution < 1 || resolution > SOC_LEDC_TIMER_BIT_WIDTH ||
+        timer < -1 || timer >= LEDC_TIMER_MAX || frequency <= 0 || resolution < 1 || resolution > SOC_LEDC_TIMER_BIT_WIDTH ||
         !(duty >= 0.0f && duty <= 100.0f)) return ESP_ERR_INVALID_ARG;
     dgx_tcl_pwm_t *pwm = calloc(1, sizeof *pwm);
     if (!pwm) return ESP_ERR_NO_MEM;

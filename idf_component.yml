@@ -4,19 +4,24 @@ url: https://github.com/jef-sure/esp32-component-dgx-tcl-extra
 repository: https://github.com/jef-sure/esp32-component-dgx-tcl-extra.git
 dependencies:
   idf:
-    version: ">=5.2.0"
+    version: ">=5.4.0"
   jef-sure/dgx:
     version: "^0.12.21"
     require: public
   espressif/led_strip:
     version: "^3.0.3"
     require: private
+    # Kconfig in conditions needs the component manager of ESP-IDF 5.5: before
+    # it the dependency always comes. The version comes first, since an older
+    # manager drops the whole dependency at a Kconfig condition it reaches.
     matches:
+      - if: "idf_version < 5.5"
       - if: "$CONFIG{DGX_TCL_EXTRA_LED_STRIP} == True"
   espressif/mdns:
     version: "^1.14.0"
     require: private
     matches:
+      - if: "idf_version < 5.5"
       - if: "$CONFIG{DGX_TCL_EXTRA_MDNS} == True"
   espressif/mqtt:
     version: "^1.0.0"
@@ -29,6 +34,8 @@ dependencies:
     require: private
     rules:
       - if: "target in [esp32s2, esp32s3, esp32p4, esp32h4, esp32s31]"
+    matches:
+      - if: "idf_version < 5.5"
       - if: "$CONFIG{DGX_TCL_EXTRA_USB_HID} == True"
 license: MIT
 files:
