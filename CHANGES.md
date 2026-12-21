@@ -24,10 +24,11 @@ suspends its script only: other scripts and the program go on, and work that blo
   PSRAM, NVS, PWM, a potentiometer, a servo, sound through I2S and through PWM, a Wi-Fi scan, a web page, an NTP
   clock, a USB keyboard and RGB over BLE), and `examples/s3_tutorial_screen`, an animation and an analog clock on a
   round display set up by jef-sure/boards, with Wi-Fi from a phone and the time by jef-sure/board-setup.
-- Built with ESP-IDF 5.4, 5.5.4 and 6.1. Tried on an ESP32 with GPIO16-17 and GPIO18-19 connected (UART at 9600 to
-  921600 baud, SPI modes 0-3, I2C between its two controllers, PWM and servo pulses, WS2812 data read back by RMT,
-  PCNT counting RMT pulses across its limits, a Modbus RTU server written in Tcl over the two wires, an I2S receiver
-  independent of another, touch, NVS after a reset), on the local network (HTTP, mDNS, SNTP, MQTT, TCP, UDP,
-  WebSocket, Modbus TCP, HTTPS and wss:// to public servers), over BLE from a computer, as a USB keyboard, and with
-  the sound of the amplifier of a Guition JC3248W535. Not tried on hardware yet: TWAI, RS-485 with transceivers,
-  Modbus RTU with a real device, the measurement of ADC, the sound of `pwm_audio` and `mcpwm` waveforms.
+- Built with ESP-IDF 5.4, 5.5 and 6.1 for every chip they know, every command set the chip has turned on, by the CI of
+  the repository. Tried on an ESP32 with GPIO16-17 and GPIO18-19 connected (UART at 9600 to 921600 baud, SPI modes 0-3,
+  I2C between its two controllers, PWM and servo pulses, WS2812 data read back by RMT, PCNT counting RMT pulses across
+  its limits, a Modbus RTU server written in Tcl over the two wires, an I2S receiver independent of another, touch, NVS
+  after a reset), on the local network (HTTP, mDNS, SNTP, MQTT, TCP, UDP, WebSocket, Modbus TCP, HTTPS and wss:// to
+  public servers), over BLE from a computer, as a USB keyboard, and with the sound of the amplifier of a Guition
+  JC3248W535. Not tried on hardware yet: TWAI, RS-485 with transceivers, Modbus RTU with a real device, the measurement
+  of ADC, the sound of `pwm_audio` and `mcpwm` waveforms.

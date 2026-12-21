@@ -1,0 +1,61 @@
+# DGX Tcl Extra checked: the test firmware built with every command set for every chip under the oldest ESP-IDF the
+# manifest promises, the newest of 5.x and the newest, on main, on a pull request and by hand. The firmware is built in
+# three parts, the peripherals, the network and BLE, by test/firmware/build_all.sh, which runs the same way on a
+# computer.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# a newer push of the same branch makes the run of the older one useless
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chips:
+    name: ${{ matrix.target }} on ESP-IDF ${{ matrix.idf }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: [release-v5.4, release-v5.5, v6.1]
+        # the chips every version knows
+        target: [esp32, esp32s2, esp32s3, esp32c2, esp32c3, esp32c6, esp32h2, esp32p4]
+        include:
+          # the C5 and C61 from ESP-IDF 5.5
+          - {idf: release-v5.5, target: esp32c5}
+          - {idf: release-v5.5, target: esp32c61}
+          - {idf: v6.1, target: esp32c5}
+          - {idf: v6.1, target: esp32c61}
+          # the chips the newest builds as a preview
+          - {idf: v6.1, target: esp32h21, preview: --preview}
+          - {idf: v6.1, target: esp32h4, preview: --preview}
+          - {idf: v6.1, target: esp32s31, preview: --preview}
+    steps:
+      # the test firmware takes DGX from a checkout beside this one, as on a computer
+      - uses: actions/checkout@v4
+        with:
+          path: esp32-component-dgx-tcl-extra
+      - uses: actions/checkout@v4
+        with:
+          repository: jef-sure/esp32-component-dgx
+          path: esp32-component-dgx
+      # the component manager keeps what it downloads, led_strip, mdns, mqtt and esp_tinyusb, in .component-cache
+      - name: keep the components downloaded
+        uses: actions/cache@v4
+        with:
+          path: .component-cache
+          key: components-${{ matrix.idf }}-${{ hashFiles('esp32-component-dgx-tcl-extra/idf_component.yml') }}
+          restore-keys: components-${{ matrix.idf }}-
+      - name: build test/firmware; a warning in a file of the component fails it
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          extra_docker_args: -e IDF_COMPONENT_CACHE_PATH=/app/${{ github.repository }}/.component-cache
+          esp_idf_version: ${{ matrix.idf }}
+          target: ${{ matrix.target }}
+          path: esp32-component-dgx-tcl-extra/test/firmware
+          command: IDF_TARGET=${{ matrix.target }} ./build_all.sh ${{ matrix.preview }}
