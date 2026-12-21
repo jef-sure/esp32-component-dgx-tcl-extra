@@ -31,7 +31,10 @@ struct modbus_link {
 
 struct modbus_request {
     modbus_link_t *link;
+    /* The timeout runs from the start of transmission, which the transport
+     * marks with modbus_request_sending(); until then deadline is unset. */
     int64_t deadline;
+    int32_t timeout;
     uint8_t unit;
     uint8_t function;
     uint16_t address;
@@ -49,6 +52,11 @@ struct modbus_request {
     uint8_t response[MODBUS_PDU_MAX];
     uint8_t frame[MODBUS_PDU_MAX + 7];
 };
+
+static inline void modbus_request_sending(modbus_request_t *request, int64_t now)
+{
+    request->deadline = request->timeout < 0 ? INT64_MAX : now + (int64_t)request->timeout * 1000;
+}
 
 void modbus_link_init(modbus_link_t *link, const modbus_ops_t *ops, bool serial);
 void modbus_link_release(modbus_link_t *link);

@@ -180,7 +180,8 @@ static modbus_request_t *new_request(dgx_tcl_call_t *call, modbus_link_t *link, 
     request->unit = (uint8_t)unit;
     request->function = function;
     request->broadcast = broadcast;
-    request->deadline = timeout < 0 ? INT64_MAX : esp_timer_get_time() + (int64_t)timeout * 1000;
+    request->deadline = INT64_MAX;
+    request->timeout = timeout;
     request->pdu[0] = function;
     return request;
 }

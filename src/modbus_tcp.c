@@ -70,6 +70,7 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
         memcpy(frame + 7, request->pdu, request->request_size);
         request->mark = transaction;
         request->sent = 0;
+        modbus_request_sending(request, esp_timer_get_time());
         request->phase = PHASE_SENDING;
     }
     if (request->phase == PHASE_SENDING) {

@@ -13,13 +13,16 @@ struct dgx_tcl_modbus_rtu_client {
     uart_port_t port;
     int64_t idle_until;
     int32_t gap;
+    int32_t silence;
     int32_t turnaround;
 };
 
 enum {PHASE_IDLE, PHASE_SENDING, PHASE_RECEIVING};
 
-/* Frames end after 3.5 characters of silence. */
-#define RAW_SILENCE_MIN 3000
+/* The driver moves received bytes out of the FIFO when this many are
+ * waiting or after this many characters of silence. */
+#define RX_FULL_THRESHOLD 8
+#define RX_TIMEOUT_CHARACTERS 2
 
 static uint16_t crc16(const uint8_t *data, size_t size)
 {
@@ -72,6 +75,7 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
         uart_flush_input(client->port);
         /* The frame fits the driver's transmit buffer, so this only copies. */
         if (uart_write_bytes(client->port, request->frame, request->request_size + 3) < 0) return ESP_FAIL;
+        modbus_request_sending(request, now);
         request->phase = PHASE_SENDING;
         /* The interrupt moves the frame into the FIFO; until then the
          * transmitter still looks idle. Check for the end on a later entry. */
@@ -97,10 +101,14 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
         request->received += n;
         request->mark = now;
     }
-    /* A server that is not addressed stays silent; anything else is noise. */
+    /* A server that is not addressed stays silent, so bytes before the
+     * unit address are noise, such as a glitch when a transmitter turns on. */
     if (request->received && request->frame[0] != request->unit) {
-        request->received = 0;
-        return ESP_ERR_NOT_FINISHED;
+        const uint8_t *start = memchr(request->frame + 1, request->unit, request->received - 1);
+        size_t skip = start ? (size_t)(start - request->frame) : request->received;
+        request->received -= skip;
+        memmove(request->frame, request->frame + skip, request->received);
+        if (!request->received) return ESP_ERR_NOT_FINISHED;
     }
     int size = request->received ? modbus_response_size(request, request->frame + 1, request->received - 1) : 0;
     if (size > 0) {
@@ -108,8 +116,9 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
         if (total > sizeof request->frame) return ESP_ERR_INVALID_RESPONSE;
         if (request->received >= total) return finish_frame(client, request, total, now);
     } else if (size < 0) {
-        int64_t silence = client->gap > RAW_SILENCE_MIN ? client->gap : RAW_SILENCE_MIN;
-        if (request->received >= 4 && now - request->mark >= silence) return finish_frame(client, request, request->received, now);
+        /* The length of an arbitrary function is unknown: the frame ends with
+         * a silence longer than the driver takes to deliver waiting bytes. */
+        if (request->received >= 4 && now - request->mark >= client->silence) return finish_frame(client, request, request->received, now);
         if (request->received == sizeof request->frame) return ESP_ERR_INVALID_SIZE;
     }
     return ESP_ERR_NOT_FINISHED;
@@ -118,7 +127,10 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
 static void abort_request(modbus_link_t *link, modbus_request_t *request)
 {
     dgx_tcl_modbus_rtu_client_t *client = (dgx_tcl_modbus_rtu_client_t *)link;
-    int64_t idle = esp_timer_get_time() + client->gap;
+    /* A slow server may still answer; keep the line quiet for the turnaround
+     * so that answer is flushed before the next request instead of taken for
+     * its answer, and does not collide with it. */
+    int64_t idle = esp_timer_get_time() + (request->phase != PHASE_IDLE ? (int64_t)client->turnaround * 1000 : client->gap);
     if (idle > client->idle_until) client->idle_until = idle;
 }
 
@@ -145,6 +157,15 @@ dgx_tcl_status_t dgx_tcl_modbus_rtu_client_modbus_rtu_client_new(dgx_tcl_call_t 
     /* 3.5 characters, and the fixed 1750 us the specification sets above 19200 baud. */
     int64_t character = 1 + bits + (parity != DGX_TCL_MODBUS_RTU_CLIENT_PARITY_NONE) + (stop == DGX_TCL_MODBUS_RTU_CLIENT_STOP_TWO ? 2 : 1);
     client->gap = baud > 19200 ? 1750 : (int32_t)((character * 3500000 + baud - 1) / baud);
+    int64_t delivery = (character * (RX_FULL_THRESHOLD + RX_TIMEOUT_CHARACTERS + 2) * 1000000 + baud - 1) / baud;
+    client->silence = (int32_t)(delivery + 2000 > client->gap ? delivery + 2000 : client->gap);
+    err = uart_set_rx_full_threshold(port, RX_FULL_THRESHOLD);
+    if (err == ESP_OK) err = uart_set_rx_timeout(port, RX_TIMEOUT_CHARACTERS);
+    if (err != ESP_OK) {
+        uart_driver_delete(port);
+        free(client);
+        return extra_error(call, err);
+    }
     return dgx_tcl_return_instance(call, client);
 }
 

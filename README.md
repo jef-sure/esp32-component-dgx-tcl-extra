@@ -312,7 +312,7 @@ Enable `CONFIG_DGX_TCL_EXTRA_RS485` for `uart_rs485 create bus -port 1 -tx 17 -r
 
 ## Modbus RTU client
 
-Enable `CONFIG_DGX_TCL_EXTRA_MODBUS_RTU` for `modbus_rtu_client`, a Modbus RTU client (master) on an RS-485 line. The constructor takes the same line settings as `uart_rs485`: `-port`, `-tx`, `-rx` and `-rts` are required, and `-baud` (19200), `-bits` (8), `-parity` (`even`), `-stop` (`one`) and `-invert_rts` are optional. The class owns the UART; another class cannot open the same port.
+Enable `CONFIG_DGX_TCL_EXTRA_MODBUS_RTU` for `modbus_rtu_client`, a Modbus RTU client (master) on an RS-485 line. The constructor takes the line settings of `uart_rs485` with fixed 512-byte driver buffers: `-port`, `-tx`, `-rx` and `-rts` are required, and `-baud` (19200), `-bits` (8), `-parity` (`even`), `-stop` (`one`) and `-invert_rts` are optional. The class owns the UART; another class cannot open the same port.
 
 ```tcl
 modbus_rtu_client create meter -port 1 -tx 17 -rx 16 -rts 18 -baud 9600
@@ -330,7 +330,7 @@ Every request names the server's unit address (1-247) and waits cooperatively fo
 - `request unit function data` sends any other function with its binary request data and returns the data of the response without the function code.
 - `busy` reports a request in progress. One request runs at a time.
 
-Unit 0 broadcasts a write to all servers: nothing answers, and the next request waits `-turnaround` ms (100) after the broadcast. Requests keep the 3.5-character silence between frames. A server's exception raises an error with `-errorcode {MODBUS name code}`, for example `MODBUS ILLEGAL_DATA_ADDRESS 2`. A missing answer raises `ESP_ERR_TIMEOUT`, a corrupted frame `ESP_ERR_INVALID_CRC` and a response that does not match the request `ESP_ERR_INVALID_RESPONSE`. A late answer to a request that timed out is discarded before the next request. The answer is read by polling the receive buffer from the waiting script, so other scripts and peripheral classes keep running.
+Unit 0 broadcasts a write, or a `request`, to all servers: nothing answers, the command returns once the frame is sent, and the next request waits `-turnaround` ms (100) after the broadcast. The timeout of a request runs from the start of its transmission, so that wait does not count against it. Requests keep the 3.5-character silence between frames. A server's exception raises an error with `-errorcode {MODBUS name code}`, for example `MODBUS ILLEGAL_DATA_ADDRESS 2`. A missing answer raises `ESP_ERR_TIMEOUT`, a corrupted frame `ESP_ERR_INVALID_CRC` a response that does not match the request `ESP_ERR_INVALID_RESPONSE`, and an answer to `request` longer than a Modbus frame `ESP_ERR_INVALID_SIZE`. After a timeout the line stays quiet for `-turnaround` ms, and an answer that arrives late is discarded before the next request. The length of an answer to `request` with a function other than the eight above is found from the silence after it, about 12 character times plus 2 ms. The answer is read by polling the receive buffer from the waiting script, so other scripts and peripheral classes keep running.
 
 ## TWAI (classic CAN)
 
@@ -354,7 +354,7 @@ plc write_coil 1 8 true
 plc destroy
 ```
 
-The requests are those of `modbus_rtu_client`: `read_coils`, `read_discrete_inputs`, `read_holding_registers`, `read_input_registers`, `write_coil`, `write_register`, `write_coils`, `write_registers`, `request` and `busy`, with the same limits, results and errors. The unit identifier takes 0 to 255; gateways use it to reach a serial device, and a server addressed directly usually accepts 1 or 255. Every request is answered on TCP, unit 0 included. An answer that arrives after its request timed out is recognized by its transaction number and dropped. When the server closes the connection, the request raises `ESP_ERR_INVALID_STATE` and `connected` becomes false; call `connect` again to continue. A request cut off in the middle of sending by its timeout also closes the connection.
+The requests are those of `modbus_rtu_client`: `read_coils`, `read_discrete_inputs`, `read_holding_registers`, `read_input_registers`, `write_coil`, `write_register`, `write_coils`, `write_registers`, `request` and `busy`, with the same limits, results and errors. The unit identifier takes 0 to 255; gateways use it to reach a serial device, and a server addressed directly usually accepts 1 or 255. Every request is answered on TCP, unit 0 included. An answer that arrives after its request timed out is recognized by its transaction number and dropped. When the server closes the connection, the request raises `ESP_ERR_INVALID_STATE` (`ESP_FAIL` for a reset or another socket error) and `connected` becomes false; call `connect` again to continue. A request cut off in the middle of sending by its timeout also closes the connection.
 
 ## Errors
 
