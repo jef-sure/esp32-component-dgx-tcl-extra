@@ -58,14 +58,14 @@ static void io_task(void *arg)
     }
 }
 
-static extra_io_worker_t *acquire_worker(extra_io_worker_t **slot, const char *name)
+static extra_io_worker_t *acquire_worker(extra_io_worker_t **slot, const char *name, uint32_t stack)
 {
     pthread_mutex_lock(&worker_lock);
     if (!*slot) {
         extra_io_worker_t *worker = calloc(1, sizeof *worker);
         if (worker) {
             worker->slot = slot;
-            if (xTaskCreate(io_task, name, 4096, worker, tskIDLE_PRIORITY + 1, &worker->task) == pdPASS)
+            if (xTaskCreate(io_task, name, stack, worker, tskIDLE_PRIORITY + 1, &worker->task) == pdPASS)
                 *slot = worker;
             else free(worker);
         }
@@ -78,22 +78,24 @@ static extra_io_worker_t *acquire_worker(extra_io_worker_t **slot, const char *n
 
 extra_io_worker_t *extra_io_acquire(void)
 {
-    return acquire_worker(&current_worker, "tcl_extra_io");
+    return acquire_worker(&current_worker, "tcl_extra_io", 4096);
 }
 
 extra_io_worker_t *extra_io_acquire_network(void)
 {
-    return acquire_worker(&network_worker, "tcl_extra_net");
+    /* HTTPS and wss:// run the TLS handshake here; with 4096 bytes it
+     * overflowed the stack on ESP32-S3 and left under 100 bytes on ESP32. */
+    return acquire_worker(&network_worker, "tcl_extra_net", 8192);
 }
 
 extra_io_worker_t *extra_io_acquire_audio(void)
 {
-    return acquire_worker(&audio_worker, "tcl_extra_audio");
+    return acquire_worker(&audio_worker, "tcl_extra_audio", 4096);
 }
 
 extra_io_worker_t *extra_io_acquire_capture(void)
 {
-    return acquire_worker(&capture_worker, "tcl_extra_capture");
+    return acquire_worker(&capture_worker, "tcl_extra_capture", 4096);
 }
 
 void extra_io_release(extra_io_worker_t *worker)
