@@ -341,3 +341,7 @@ Enable `CONFIG_DGX_TCL_EXTRA_HTTP_WS` and create `http_server` with `-ws_path /w
 ## WebSocket client
 
 Enable `CONFIG_DGX_TCL_EXTRA_WEBSOCKET_CLIENT`. `websocket_client create ws -uri ws://host/path ?-ca pem? ?-max_message bytes? ?-queue n? ?-timeout ms?` creates a client with a bounded message queue (8 events, 4096 bytes per message by default). For `wss://`, provide a trusted CA or enable the ESP-IDF certificate bundle. `connect` establishes the connection, `connected` reports its state, `disconnect` closes it, and `send data ?-type text|binary?` sends a complete message. The receiving task assembles fragmented messages and answers ping frames. `wait ?-timeout ms?` returns an event dictionary (`open`, `close`, `message` with `type` and `data`, or `error` with `code`). `lost` counts dropped events. Reconnect explicitly with `connect` after closure.
+
+## MCPWM
+
+Enable `CONFIG_DGX_TCL_EXTRA_MCPWM`. `mcpwm create motor -pin 17 ?-pin_b 18? ?-group n? ?-frequency hz? ?-resolution hz? ?-center bool? ?-duty percent? ?-duty_b percent?` allocates a timer and one or two independently controlled outputs sharing its period. The default frequency is 1000 Hz and the counter resolution is 1 MHz. `-center` selects symmetric up/down counting. Outputs start low. `start` and `stop` enable the waveforms or hold both outputs low; `duty percent ?-output a|b?` sets a duty from 0 to 100. `frequency` returns the nominal frequency calculated from the configured counter resolution and period, and `running` reports whether the timer has been started.

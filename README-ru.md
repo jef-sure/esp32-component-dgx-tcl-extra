@@ -341,3 +341,7 @@ try {
 ## Клиент WebSocket
 
 Включите `CONFIG_DGX_TCL_EXTRA_WEBSOCKET_CLIENT`. `websocket_client create ws -uri ws://host/path ?-ca pem? ?-max_message bytes? ?-queue n? ?-timeout ms?` создаёт клиент с ограниченной очередью (по умолчанию 8 событий и 4096 байтов на сообщение). Для `wss://` передайте доверенный CA или включите пакет сертификатов ESP-IDF. `connect` устанавливает соединение, `connected` сообщает о его состоянии, `disconnect` закрывает его, `send data ?-type text|binary?` отправляет целое сообщение. Задача приёма собирает фрагменты сообщений и отвечает на ping. `wait ?-timeout ms?` возвращает словарь события (`open`, `close`, `message` с полями `type` и `data` или `error` с полем `code`). `lost` считает потерянные события. После закрытия повторно вызовите `connect`.
+
+## MCPWM
+
+Включите `CONFIG_DGX_TCL_EXTRA_MCPWM`. `mcpwm create motor -pin 17 ?-pin_b 18? ?-group n? ?-frequency hz? ?-resolution hz? ?-center bool? ?-duty percent? ?-duty_b percent?` выделяет таймер и один или два независимо управляемых выхода с общим периодом. Частота по умолчанию 1000 Гц, частота счётчика 1 МГц. `-center` выбирает симметричный счёт вверх-вниз. Изначально выходы удерживаются в нуле. `start` и `stop` запускают генерацию или переводят оба выхода в низкий уровень; `duty percent ?-output a|b?` задаёт заполнение от 0 до 100. `frequency` возвращает номинальную частоту, вычисленную из заданной частоты счётчика и периода, `running` сообщает о запуске таймера.

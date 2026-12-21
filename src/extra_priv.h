@@ -72,3 +72,6 @@ void dgx_tcl_udp_socket_free(dgx_tcl_udp_socket_t *socket);
 
 typedef struct dgx_tcl_websocket_client dgx_tcl_websocket_client_t;
 void dgx_tcl_websocket_client_free(dgx_tcl_websocket_client_t *client);
+
+typedef struct dgx_tcl_mcpwm dgx_tcl_mcpwm_t;
+void dgx_tcl_mcpwm_free(dgx_tcl_mcpwm_t *pwm);

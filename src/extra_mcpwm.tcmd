@@ -1,0 +1,10 @@
+prefix dgx_tcl_mcpwm_
+include extra_priv.h
+type mcpwm {dgx_tcl_mcpwm_t *} dgx_tcl_mcpwm_free
+class mcpwm mcpwm
+constructor mcpwm {-pin int} {-pin_b int -1} {-group int 0} {-frequency int 1000} {-resolution int 1000000} {-center bool 0} {-duty float 0.0} {-duty_b float 0.0}
+instance mcpwm start
+instance mcpwm stop
+instance mcpwm duty {percent float} {-output {enum a b} a}
+instance mcpwm frequency
+instance mcpwm running
