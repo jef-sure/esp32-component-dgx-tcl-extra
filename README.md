@@ -310,6 +310,28 @@ Enable `CONFIG_DGX_TCL_EXTRA_RMT_RX` for `rmt_rx create rx -pin 16 ?-resolution 
 
 Enable `CONFIG_DGX_TCL_EXTRA_RS485` for `uart_rs485 create bus -port 1 -tx 17 -rx 16 -rts 18 -baud 115200`. The class uses the UART half-duplex mode and automatically drives the transceiver direction through RTS. Optional serial settings include `-bits`, `-parity`, `-stop`, `-rx_buffer`, `-tx_buffer` and `-invert_rts`. `write data ?-timeout ms?` sends a binary frame and waits for physical transmission to finish, including direction release. A timeout is reported after the frame drains. `read count ?-timeout ms?` returns up to the requested bytes, `available` returns the receive count and `flush` clears the receive buffer. Access the wire through an RS-485 transceiver.
 
+## Modbus RTU client
+
+Enable `CONFIG_DGX_TCL_EXTRA_MODBUS_RTU` for `modbus_rtu_client`, a Modbus RTU client (master) on an RS-485 line. The constructor takes the same line settings as `uart_rs485`: `-port`, `-tx`, `-rx` and `-rts` are required, and `-baud` (19200), `-bits` (8), `-parity` (`even`), `-stop` (`one`) and `-invert_rts` are optional. The class owns the UART; another class cannot open the same port.
+
+```tcl
+modbus_rtu_client create meter -port 1 -tx 17 -rx 16 -rts 18 -baud 9600
+set power [meter read_input_registers 1 12 2]
+meter write_register 3 100 1500
+meter destroy
+```
+
+Every request names the server's unit address (1-247) and waits cooperatively for the answer, 1000 ms by default (`-timeout ms`, -1 waits indefinitely).
+
+- `read_coils unit address count` and `read_discrete_inputs` return a list of 0 and 1, up to 2000 values.
+- `read_holding_registers unit address count` and `read_input_registers` return a list of registers from 0 to 65535, up to 125 values.
+- `write_coil unit address bool` and `write_register unit address value` write one value; a register takes -32768 to 65535 and keeps its low 16 bits.
+- `write_coils unit address list` and `write_registers unit address list` write up to 1968 coils or 123 registers.
+- `request unit function data` sends any other function with its binary request data and returns the data of the response without the function code.
+- `busy` reports a request in progress. One request runs at a time.
+
+Unit 0 broadcasts a write to all servers: nothing answers, and the next request waits `-turnaround` ms (100) after the broadcast. Requests keep the 3.5-character silence between frames. A server's exception raises an error with `-errorcode {MODBUS name code}`, for example `MODBUS ILLEGAL_DATA_ADDRESS 2`. A missing answer raises `ESP_ERR_TIMEOUT`, a corrupted frame `ESP_ERR_INVALID_CRC` and a response that does not match the request `ESP_ERR_INVALID_RESPONSE`. A late answer to a request that timed out is discarded before the next request. The answer is read by polling the receive buffer from the waiting script, so other scripts and peripheral classes keep running.
+
 ## TWAI (classic CAN)
 
 Enable `CONFIG_DGX_TCL_EXTRA_TWAI`. `twai create can -tx 21 -rx 22 ?-port n? ?-baud rate? ?-mode normal|noack|listen?` creates a CAN 2.0 controller. The class uses the classic TWAI driver and is not available on chips with a CAN FD controller, such as ESP32-C5. Supported bit rates are 50000, 100000, 125000, 250000, 500000 (default) and 1000000. `-tx_queue` and `-rx_queue` set the driver queue lengths (8 frames each). `start`, `stop` and `recover` control the controller and `status` returns a dictionary with `state`, the queued frame counts `tx_pending` and `rx_pending`, and the error counters `tx_errors` and `rx_errors`. `send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?` queues a frame (up to 8 bytes); `receive` returns a dictionary with `id`, `extended`, `remote`, `dlc`, `data` or an empty result on timeout. `destroy` waits up to 100 ms for a recovery in progress to finish; if the bus keeps the controller from recovering, the controller stays reserved until restart. A suitable CAN transceiver is required.

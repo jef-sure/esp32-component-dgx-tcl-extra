@@ -1,0 +1,15 @@
+prefix dgx_tcl_modbus_rtu_client_
+include extra_priv.h
+type modbus_rtu_client {dgx_tcl_modbus_rtu_client_t *} dgx_tcl_modbus_rtu_client_free
+class modbus_rtu_client modbus_rtu_client
+constructor modbus_rtu_client {-port int -1} {-tx int -1} {-rx int -1} {-rts int -1} {-baud int 19200} {-bits int 8} {-parity {enum none even odd} even} {-stop {enum one two} one} {-invert_rts bool 0} {-turnaround int 100}
+instance modbus_rtu_client read_coils {unit int} {address int} {count int} {-timeout int 1000}
+instance modbus_rtu_client read_discrete_inputs {unit int} {address int} {count int} {-timeout int 1000}
+instance modbus_rtu_client read_holding_registers {unit int} {address int} {count int} {-timeout int 1000}
+instance modbus_rtu_client read_input_registers {unit int} {address int} {count int} {-timeout int 1000}
+instance modbus_rtu_client write_coil {unit int} {address int} {value bool} {-timeout int 1000}
+instance modbus_rtu_client write_register {unit int} {address int} {value int} {-timeout int 1000}
+instance modbus_rtu_client write_coils {unit int} {address int} {values list} {-timeout int 1000}
+instance modbus_rtu_client write_registers {unit int} {address int} {values list} {-timeout int 1000}
+instance modbus_rtu_client request {unit int} {function int} {data bytes} {-timeout int 1000}
+instance modbus_rtu_client busy
