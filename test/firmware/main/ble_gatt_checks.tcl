@@ -3,6 +3,8 @@ ble_server create radio_ble -device_name DGX-Test
 try {
     if {![catch {ble_server create duplicate_ble}]} {error "BLE singleton"}
     check_invalid [catch {ble_service create invalid_service -server radio_ble -uuid invalid} message options] $options
+    check_invalid [catch {ble_service create invalid_service -uuid 12345678-1234-5678-1234-56789abcdef0} message options] $options
+    check_invalid [catch {ble_characteristic create invalid_chr -uuid 12345678-1234-5678-1234-56789abcdef1} message options] $options
     ble_service create rgb_service -server radio_ble -uuid 12345678-1234-5678-1234-56789abcdef0
     try {
         check_invalid [catch {ble_characteristic create invalid_chr -service rgb_service -uuid 12345678-1234-5678-1234-56789abcdef1 -max_size 0} message options] $options

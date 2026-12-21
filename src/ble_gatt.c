@@ -341,6 +341,8 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_new(dgx_tcl_call_t *call, dgx_tcl_s
 
 dgx_tcl_status_t dgx_tcl_ble_gatt_ble_service_new(dgx_tcl_call_t *call, dgx_tcl_ble_server_t *server, dgx_tcl_str_t uuid)
 {
+    /* -server is an option; left out, it gives no server. */
+    if (!server) return extra_error(call, ESP_ERR_INVALID_ARG);
     if (atomic_load(&server->closing) || atomic_load(&server->busy) || atomic_load(&server->started)) return extra_error(call, ESP_ERR_INVALID_STATE);
     ble_uuid_any_t parsed;
     esp_err_t err = parse_uuid(uuid, &parsed);
@@ -361,6 +363,8 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_service_new(dgx_tcl_call_t *call, dgx_tcl_
 dgx_tcl_status_t dgx_tcl_ble_gatt_ble_characteristic_new(dgx_tcl_call_t *call, dgx_tcl_ble_service_t *service,
     dgx_tcl_str_t uuid, bool read, bool write, bool notify, bool events, int32_t max_size, dgx_tcl_bytes_t value)
 {
+    /* -service is an option; left out, it gives no service. */
+    if (!service) return extra_error(call, ESP_ERR_INVALID_ARG);
     dgx_tcl_ble_server_t *server = service->server;
     if (!service_active(service) || atomic_load(&server->busy) || atomic_load(&server->started)) return extra_error(call, ESP_ERR_INVALID_STATE);
     if ((!read && !write) || (notify && !read) || (events && !write) || max_size <= 0 || max_size > 512 ||
