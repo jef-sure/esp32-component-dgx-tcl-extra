@@ -1,0 +1,7 @@
+prefix dgx_tcl_rmt_tx_
+include extra_priv.h
+type rmt_tx {dgx_tcl_rmt_tx_t *} dgx_tcl_rmt_tx_free
+class rmt_tx rmt_tx
+constructor rmt_tx {-pin int} {-resolution int 1000000} {-invert bool 0} {-idle bool 0}
+instance rmt_tx send {pulses list} {-timeout int 1000}
+instance rmt_tx busy

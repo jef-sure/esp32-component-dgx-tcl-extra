@@ -91,4 +91,9 @@ config DGX_TCL_EXTRA_PCNT
     help
         Add the pcnt TclOO class for pulse and quadrature counting.
 
+config DGX_TCL_EXTRA_RMT_TX
+    bool "RMT pulse transmitter"
+    depends on SOC_RMT_SUPPORTED
+    default n
+
 endmenu

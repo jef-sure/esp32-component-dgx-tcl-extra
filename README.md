@@ -300,6 +300,10 @@ radio start
 
 Enable `CONFIG_DGX_TCL_EXTRA_PCNT` on chips with PCNT. `pcnt create counter ?-low n? ?-high n? ?-accumulate bool? ?-filter ns?` creates a counter with limits -30000 and 30000 and accumulation across those limits enabled by default. `channel -edge pin ?-level pin? ?-positive hold|increase|decrease? ?-negative ...? ?-level_high keep|inverse|hold? ?-level_low ...?` configures one hardware channel. Add channels before `start`; `stop` disables counting, `count` reads the value and `clear` resets it. Two channels with opposite edge and level actions can decode a quadrature encoder.
 
+## RMT pulse transmitter
+
+Enable `CONFIG_DGX_TCL_EXTRA_RMT_TX`. `rmt_tx create tx -pin 17 ?-resolution hz? ?-invert bool? ?-idle bool?` creates a transmitter with a default resolution of 1 MHz. `send pulses ?-timeout ms?` takes a flat list of duration-in-ticks and level (0 or 1) pairs; durations are 1–32767. It waits cooperatively for transmission and returns the pulse count. `busy` reports an outstanding transmission.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.

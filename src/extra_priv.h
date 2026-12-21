@@ -32,6 +32,7 @@ typedef struct dgx_tcl_ble_server dgx_tcl_ble_server_t;
 typedef struct dgx_tcl_ble_service dgx_tcl_ble_service_t;
 typedef struct dgx_tcl_ble_characteristic dgx_tcl_ble_characteristic_t;
 typedef struct dgx_tcl_pcnt dgx_tcl_pcnt_t;
+typedef struct dgx_tcl_rmt_tx dgx_tcl_rmt_tx_t;
 
 void dgx_tcl_adc_free(dgx_tcl_adc_t *adc);
 void dgx_tcl_pwm_free(dgx_tcl_pwm_t *pwm);
@@ -57,3 +58,4 @@ void dgx_tcl_ble_server_free(dgx_tcl_ble_server_t *server);
 void dgx_tcl_ble_service_free(dgx_tcl_ble_service_t *service);
 void dgx_tcl_ble_characteristic_free(dgx_tcl_ble_characteristic_t *characteristic);
 void dgx_tcl_pcnt_free(dgx_tcl_pcnt_t *counter);
+void dgx_tcl_rmt_tx_free(dgx_tcl_rmt_tx_t *output);
