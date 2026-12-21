@@ -84,3 +84,6 @@ void dgx_tcl_modbus_rtu_client_free(dgx_tcl_modbus_rtu_client_t *client);
 
 typedef struct dgx_tcl_modbus_tcp_client dgx_tcl_modbus_tcp_client_t;
 void dgx_tcl_modbus_tcp_client_free(dgx_tcl_modbus_tcp_client_t *client);
+
+typedef struct dgx_tcl_ble_client dgx_tcl_ble_client_t;
+void dgx_tcl_ble_client_free(dgx_tcl_ble_client_t *client);

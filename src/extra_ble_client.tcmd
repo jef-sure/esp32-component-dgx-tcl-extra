@@ -1,0 +1,18 @@
+prefix dgx_tcl_ble_client_
+include extra_priv.h
+type ble_client {dgx_tcl_ble_client_t *} dgx_tcl_ble_client_free
+class ble_client ble_client
+constructor ble_client {-queue int 16} {-max_value int 512} {-notify bool 0}
+instance ble_client scan {-duration int 3000} {-name any {}} {-service any {}} {-limit int 32} {-active bool 1}
+instance ble_client connect {address any} {-type {enum public random} public} {-timeout int 10000} {-mtu int 247}
+instance ble_client disconnect {-timeout int 2000}
+instance ble_client connected
+instance ble_client mtu
+instance ble_client characteristics
+instance ble_client read {service any} {characteristic any} {-timeout int 5000}
+instance ble_client write {service any} {characteristic any} {data bytes} {-response bool 1} {-timeout int 5000}
+instance ble_client subscribe {service any} {characteristic any} {-indicate bool 0} {-timeout int 5000}
+instance ble_client unsubscribe {service any} {characteristic any} {-timeout int 5000}
+instance ble_client wait {-timeout int 0}
+instance ble_client lost
+callback ble_client on_event type

@@ -16,6 +16,7 @@
 #include "services/gatt/ble_svc_gatt.h"
 #include "os/os_mbuf.h"
 #include "io.h"
+#include "ble_host.h"
 #include "extra_ble_gatt_tcl.h"
 
 struct dgx_tcl_ble_characteristic {
@@ -47,29 +48,21 @@ struct dgx_tcl_ble_server {
     /* Start, stop and destruction run in the network worker, whose tasks
      * may take them at the same time; this keeps them one at a time. */
     pthread_mutex_t operation;
-    SemaphoreHandle_t stopped;
+    ble_host_owner_t owner;
     dgx_tcl_ble_service_t *services;
     struct ble_gatt_svc_def *definitions;
     char name[27];
     atomic_uint refs;
     atomic_bool closing;
     atomic_bool busy;
-    atomic_bool started;
     atomic_bool running;
     atomic_bool advertising;
     atomic_bool connected;
-    /* Set when the host has finished its start, successfully or not. */
-    atomic_bool synced;
     atomic_int startup_error;
+    /* This server initialized the host and has not deinitialized it. */
     bool initialized;
-    /* nimble_port_deinit() failed part way: the host may be half freed, and
-     * a second deinit could touch what the first released. */
-    atomic_bool broken;
     uint8_t address_type;
 };
-
-static pthread_mutex_t global_lock = PTHREAD_MUTEX_INITIALIZER;
-static dgx_tcl_ble_server_t *current_server;
 
 static esp_err_t parse_uuid(dgx_tcl_str_t text, ble_uuid_any_t *uuid)
 {
@@ -121,7 +114,7 @@ static int access_characteristic(uint16_t conn, uint16_t attr, struct ble_gatt_a
  * server lock held. */
 static void prune_destroyed(dgx_tcl_ble_server_t *server)
 {
-    if (server->definitions || atomic_load(&server->started)) return;
+    if (server->definitions || ble_host_started()) return;
     for (dgx_tcl_ble_service_t **link = &server->services; *link;) {
         dgx_tcl_ble_service_t *service = *link;
         for (dgx_tcl_ble_characteristic_t **chr_link = &service->characteristics; *chr_link;) {
@@ -221,65 +214,31 @@ static int gap_event(struct ble_gap_event *event, void *arg)
     return 0;
 }
 
-static void host_sync(void)
+static void host_sync(void *context)
 {
-    dgx_tcl_ble_server_t *server = current_server;
+    dgx_tcl_ble_server_t *server = context;
     int rc = ble_hs_id_infer_auto(0, &server->address_type);
     if (!rc) rc = advertise(server);
     atomic_store(&server->startup_error, rc);
-    atomic_store(&server->synced, true);
 }
 
-static void host_reset(int reason)
+static void host_reset(void *context, int reason)
 {
-    dgx_tcl_ble_server_t *server = current_server;
+    dgx_tcl_ble_server_t *server = context;
     atomic_store(&server->connected, false);
     atomic_store(&server->advertising, false);
-    /* The host syncs with the controller again; a stop must wait for it. */
-    atomic_store(&server->synced, false);
-}
-
-static void host_task(void *arg)
-{
-    dgx_tcl_ble_server_t *server = current_server;
-    nimble_port_run();
-    xSemaphoreGive(server->stopped);
-    /* Not nimble_port_freertos_deinit(): it deletes the task named by a handle
-     * the next start may already have replaced with its own host task. */
-    vTaskDelete(NULL);
 }
 
 static esp_err_t stop_server(dgx_tcl_ble_server_t *server)
 {
     atomic_store(&server->running, false);
-    if (atomic_load(&server->started)) {
-        /* ble_hs_start() turns the host on, then talks to the controller in
-         * ble_hs_sync(), which uses the host timer. A stop in that window
-         * tears the timer down under it, and the host task crashes. Let the
-         * start finish first; the sync callback ends it. */
-        for (int64_t deadline = esp_timer_get_time() + 3000000;
-             !atomic_load(&server->synced) && esp_timer_get_time() < deadline;)
-            vTaskDelay(pdMS_TO_TICKS(10) ? pdMS_TO_TICKS(10) : 1);
-        /* The host task turns the host on only when it runs its start
-         * events; until then a stop request reports that the host is off.
-         * Retry for a bounded time so a start that was cancelled at once
-         * still stops the host that is about to come up. */
-        int rc = nimble_port_stop();
-        for (int64_t deadline = esp_timer_get_time() + 2000000; rc == BLE_HS_EALREADY && esp_timer_get_time() < deadline;) {
-            vTaskDelay(pdMS_TO_TICKS(10) ? pdMS_TO_TICKS(10) : 1);
-            rc = nimble_port_stop();
-        }
-        if (rc) return ESP_FAIL;
-        xSemaphoreTake(server->stopped, portMAX_DELAY);
-        atomic_store(&server->started, false);
-    }
-    if (atomic_load(&server->broken)) return ESP_FAIL;
     if (server->initialized) {
-        esp_err_t err = nimble_port_deinit();
+        esp_err_t err = ble_host_stop();
         if (err != ESP_OK) {
-            atomic_store(&server->advertising, false);
-            atomic_store(&server->connected, false);
-            atomic_store(&server->broken, true);
+            if (ble_host_broken()) {
+                atomic_store(&server->advertising, false);
+                atomic_store(&server->connected, false);
+            }
             return err;
         }
         server->initialized = false;
@@ -313,13 +272,10 @@ static void release_server(dgx_tcl_ble_server_t *server)
         service = next;
     }
     clear_definitions(server);
-    if (server->stopped) vSemaphoreDelete(server->stopped);
     pthread_mutex_destroy(&server->lock);
     pthread_mutex_destroy(&server->operation);
     if (server->worker) extra_io_release(server->worker);
-    pthread_mutex_lock(&global_lock);
-    if (current_server == server) current_server = NULL;
-    pthread_mutex_unlock(&global_lock);
+    ble_host_unclaim(&server->owner);
     free(server);
 }
 
@@ -327,7 +283,15 @@ static void cleanup_server(extra_io_work_t *work)
 {
     dgx_tcl_ble_server_t *server = (dgx_tcl_ble_server_t *)work;
     pthread_mutex_lock(&server->operation);
-    if (stop_server(server) != ESP_OK) ESP_LOGE("tcl_ble", "stop failed");
+    /* A host that does not sync cannot be stopped safely; it may sync
+     * later, so the stop is tried again before the server gives up. */
+    for (int attempt = 0; stop_server(server) != ESP_OK; ++attempt) {
+        if (attempt == 10 || ble_host_broken()) {
+            ESP_LOGE("tcl_ble", "stop failed");
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
     pthread_mutex_unlock(&server->operation);
     release_server(server);
 }
@@ -363,21 +327,23 @@ void dgx_tcl_ble_characteristic_free(dgx_tcl_ble_characteristic_t *characteristi
 dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_new(dgx_tcl_call_t *call, dgx_tcl_str_t name)
 {
     if (!name.len || name.len > 26 || memchr(name.text, '\0', name.len)) return extra_error(call, ESP_ERR_INVALID_ARG);
-    pthread_mutex_lock(&global_lock);
-    if (current_server) {
-        pthread_mutex_unlock(&global_lock);
-        return extra_error(call, ESP_ERR_INVALID_STATE);
-    }
     dgx_tcl_ble_server_t *server = calloc(1, sizeof *server);
-    if (!server || pthread_mutex_init(&server->lock, NULL) != 0) {
+    if (!server) return extra_error(call, ESP_ERR_NO_MEM);
+    server->owner = (ble_host_owner_t){.sync = host_sync, .reset = host_reset, .context = server};
+    esp_err_t claimed = ble_host_claim(&server->owner);
+    if (claimed != ESP_OK) {
         free(server);
-        pthread_mutex_unlock(&global_lock);
+        return extra_error(call, claimed);
+    }
+    if (pthread_mutex_init(&server->lock, NULL) != 0) {
+        ble_host_unclaim(&server->owner);
+        free(server);
         return extra_error(call, ESP_ERR_NO_MEM);
     }
     if (pthread_mutex_init(&server->operation, NULL) != 0) {
         pthread_mutex_destroy(&server->lock);
+        ble_host_unclaim(&server->owner);
         free(server);
-        pthread_mutex_unlock(&global_lock);
         return extra_error(call, ESP_ERR_NO_MEM);
     }
     server->cleanup.run = cleanup_server;
@@ -386,19 +352,12 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_new(dgx_tcl_call_t *call, dgx_tcl_s
     atomic_init(&server->refs, 1);
     atomic_init(&server->closing, false);
     atomic_init(&server->busy, false);
-    atomic_init(&server->started, false);
     atomic_init(&server->running, false);
     atomic_init(&server->connected, false);
     atomic_init(&server->advertising, false);
     atomic_init(&server->startup_error, 0);
-    atomic_init(&server->synced, false);
-    atomic_init(&server->broken, false);
-    server->stopped = xSemaphoreCreateBinary();
     server->worker = extra_io_acquire_network();
-    bool ready = server->stopped && server->worker;
-    if (ready) current_server = server;
-    pthread_mutex_unlock(&global_lock);
-    if (!ready) {
+    if (!server->worker) {
         release_server(server);
         return extra_error(call, ESP_ERR_NO_MEM);
     }
@@ -411,8 +370,8 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_service_new(dgx_tcl_call_t *call, dgx_tcl_
     if (!server) return extra_error(call, ESP_ERR_INVALID_ARG);
     /* A server whose host could not be deinitialized takes no new entries:
      * they could never be freed before a restart. */
-    if (atomic_load(&server->closing) || atomic_load(&server->busy) || atomic_load(&server->started) ||
-        atomic_load(&server->broken)) return extra_error(call, ESP_ERR_INVALID_STATE);
+    if (atomic_load(&server->closing) || atomic_load(&server->busy) || ble_host_started() ||
+        ble_host_broken()) return extra_error(call, ESP_ERR_INVALID_STATE);
     ble_uuid_any_t parsed;
     esp_err_t err = parse_uuid(uuid, &parsed);
     if (err != ESP_OK) return extra_error(call, err);
@@ -435,8 +394,8 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_characteristic_new(dgx_tcl_call_t *call, d
     /* -service is an option; left out, it gives no service. */
     if (!service) return extra_error(call, ESP_ERR_INVALID_ARG);
     dgx_tcl_ble_server_t *server = service->server;
-    if (!service_active(service) || atomic_load(&server->busy) || atomic_load(&server->started) ||
-        atomic_load(&server->broken)) return extra_error(call, ESP_ERR_INVALID_STATE);
+    if (!service_active(service) || atomic_load(&server->busy) || ble_host_started() ||
+        ble_host_broken()) return extra_error(call, ESP_ERR_INVALID_STATE);
     if ((!read && !write) || (notify && !read) || (events && !write) || max_size <= 0 || max_size > 512 ||
         value.len > (size_t)max_size) return extra_error(call, ESP_ERR_INVALID_ARG);
     if (events && !call->tcl->config.ring) return dgx_tcl_error(call, DGX_TCL_LIT("BLE write events need a Tcl message ring"));
@@ -494,8 +453,7 @@ static esp_err_t start_server(extra_io_job_t *job)
     esp_err_t err = make_definitions(server);
     pthread_mutex_unlock(&server->lock);
     if (err != ESP_OK) return err;
-    err = nvs_flash_init();
-    if (err == ESP_OK) err = nimble_port_init();
+    err = ble_host_init();
     if (err == ESP_OK) {
         server->initialized = true;
         ble_svc_gap_init();
@@ -510,20 +468,13 @@ static esp_err_t start_server(extra_io_job_t *job)
         return err;
     }
     atomic_store(&server->startup_error, 0);
-    atomic_store(&server->synced, false);
     atomic_store(&server->running, true);
-    ble_hs_cfg.sync_cb = host_sync;
-    ble_hs_cfg.reset_cb = host_reset;
-    /* The parameters of nimble_port_freertos_init(), which ignores whether the
-     * task was created: without its task the host never starts, a stop finds
-     * it off, and the server would stay initialized for good. */
-    if (xTaskCreatePinnedToCore(host_task, "nimble_host", NIMBLE_HS_STACK_SIZE, NULL, configMAX_PRIORITIES - 4, NULL,
-            NIMBLE_CORE) != pdPASS) {
+    err = ble_host_start();
+    if (err != ESP_OK) {
         atomic_store(&server->running, false);
         stop_server(server);
-        return ESP_ERR_NO_MEM;
+        return err;
     }
-    atomic_store(&server->started, true);
     int64_t deadline = esp_timer_get_time() + (int64_t)job->timeout * 1000;
     while (!atomic_load(&job->cancelled) && !atomic_load(&server->closing) && esp_timer_get_time() < deadline) {
         if (atomic_load(&server->advertising) || atomic_load(&server->connected)) return ESP_OK;
@@ -556,14 +507,14 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_start(dgx_tcl_call_t *call, dgx_tcl
 {
     if (call->entry) return extra_io_resume(call);
     if (timeout <= 0) return extra_error(call, ESP_ERR_INVALID_ARG);
-    if (atomic_load(&self->started)) return extra_error(call, ESP_ERR_INVALID_STATE);
+    if (ble_host_started()) return extra_error(call, ESP_ERR_INVALID_STATE);
     return submit(call, self, run_start, timeout);
 }
 
 dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_stop(dgx_tcl_call_t *call, dgx_tcl_ble_server_t *self)
 {
     if (call->entry) return extra_io_resume(call);
-    if (!atomic_load(&self->started)) return extra_error(call, ESP_ERR_INVALID_STATE);
+    if (!ble_host_started()) return extra_error(call, ESP_ERR_INVALID_STATE);
     return submit(call, self, run_stop, 0);
 }
 
@@ -603,7 +554,7 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_characteristic_set(dgx_tcl_call_t *call, d
 dgx_tcl_status_t dgx_tcl_ble_gatt_ble_characteristic_notify(dgx_tcl_call_t *call, dgx_tcl_ble_characteristic_t *self)
 {
     dgx_tcl_ble_server_t *server = self->service->server;
-    if (!characteristic_active(self) || atomic_load(&server->busy) || !atomic_load(&server->started) ||
+    if (!characteristic_active(self) || atomic_load(&server->busy) || !ble_host_started() ||
         !(self->flags & BLE_GATT_CHR_F_NOTIFY) || !self->handle) return extra_error(call, ESP_ERR_INVALID_STATE);
     ble_gatts_chr_updated(self->handle);
     return DGX_TCL_OK;

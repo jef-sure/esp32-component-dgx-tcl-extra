@@ -85,6 +85,15 @@ config DGX_TCL_EXTRA_BLE_GATT
     help
         Add BLE server, service and characteristic classes using NimBLE.
 
+config DGX_TCL_EXTRA_BLE_CLIENT
+    bool "BLE GATT client"
+    depends on SOC_BLE_SUPPORTED && BT_NIMBLE_ENABLED && BT_NIMBLE_ROLE_CENTRAL && BT_NIMBLE_ROLE_OBSERVER
+    default n
+    help
+        Add the ble_client class: scan, connect to a GATT server, read,
+        write and subscribe to notifications, using NimBLE. A BLE server
+        and a BLE client cannot exist at the same time.
+
 config DGX_TCL_EXTRA_PCNT
     bool "Pulse counter"
     depends on SOC_PCNT_SUPPORTED

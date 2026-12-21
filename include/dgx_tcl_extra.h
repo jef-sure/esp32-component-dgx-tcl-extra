@@ -42,6 +42,9 @@ dgx_tcl_status_t dgx_tcl_extra_pwm_audio_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_usb_hid_keyboard_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_BLE_GATT is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_ble_gatt_init(dgx_tcl_t *tcl);
+
+/* Available when CONFIG_DGX_TCL_EXTRA_BLE_CLIENT is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_ble_client_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_PCNT is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_pcnt_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_RMT_TX is enabled. */
@@ -82,6 +85,7 @@ typedef struct {
     uint8_t bits;
     uint8_t channels;
 } dgx_tcl_pcm_t;
+/* Available when CONFIG_DGX_TCL_EXTRA_I2S_TX or CONFIG_DGX_TCL_EXTRA_PWM_AUDIO is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_pcm_add(dgx_tcl_t *tcl, const char *name, const dgx_tcl_pcm_t *pcm);
 
 #ifdef __cplusplus

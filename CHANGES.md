@@ -12,14 +12,17 @@ a task of the component.
 - Peripherals: `adc`, `pwm` with the Tcl class `servo` derived from it, `i2c_bus` and `i2c_device`, `spi_bus` and
   `spi_device`, `uart`, `uart_rs485`, `led_strip`, `touch`, `pcnt`, `rmt_tx`, `rmt_rx`, `mcpwm`, `twai`; sound out of
   `i2s_tx` and `pwm_audio`, which play PCM given as bytes or kept in flash and lent by the program, and sound in by
-  `i2s_rx`; `usb_hid_keyboard` on chips with USB OTG; a BLE GATT server of `ble_server`, `ble_service` and
-  `ble_characteristic` with NimBLE.
+  `i2s_rx`; `usb_hid_keyboard` on chips with USB OTG; over BLE with NimBLE, a GATT server of `ble_server`, `ble_service`
+  and `ble_characteristic` and a GATT client, `ble_client`, which scans, connects, reads, writes and takes
+  notifications.
 - Memory and the chip: `nvs`, `buffer` in internal RAM or PSRAM, `esp info`.
 - Network: `wifi_station`, `http_server` with WebSocket endpoints, `http_client`, `websocket_client`, `mqtt_client`,
   `tcp_socket`, `udp_socket`, `mdns`, `sntp`, `clock`, and the Modbus clients `modbus_rtu_client` and
   `modbus_tcp_client`.
-- Binary data passes whole, NUL bytes and invalid UTF-8 included. Errors of ESP-IDF raise Tcl errors with
-  `-errorcode {ESP_ERR <name> <number>}`, Modbus exceptions `{MODBUS <name> <code>}`.
+- Binary data passes whole, NUL bytes and invalid UTF-8 included. Errors of ESP-IDF raise Tcl errors with `-errorcode
+  {ESP_ERR <name> <number>}`, Modbus exceptions `{MODBUS <name> <code>}`. Every option, default, result and error is
+  listed in `docs/reference-en.md` and `docs/reference-ru.md`, which a check of the CI keeps in step with the command
+  files.
 - Network work runs in three tasks of 8 KB taking one queue, so an operation waiting for a slow peer holds up the
   others only when three wait at once; each I2S receiver reads in a task of its own.
 - Examples: `examples/s3_tutorial`, lessons for the ESP32-S3 N16R8 (messages, the chip, the RGB LED, a button, touch,
@@ -31,6 +34,7 @@ a task of the component.
   modes 0-3, I2C between its two controllers, PWM and servo pulses, WS2812 data read back by RMT, PCNT counting RMT
   pulses across its limits, a Modbus RTU server written in Tcl over the two wires, an I2S receiver independent of
   another, touch, NVS after a reset), on the local network (HTTP, mDNS, SNTP, MQTT, TCP, UDP, WebSocket, Modbus TCP,
-  HTTPS and wss:// to public servers), over BLE from a computer, as a USB keyboard, and with the sound of the amplifier
-  of a Guition JC3248W535. Not tried on hardware yet: TWAI, RS-485 with transceivers, Modbus RTU with a real device, the
-  measurement of ADC, the sound of `pwm_audio` and `mcpwm` waveforms.
+  HTTPS and wss:// to public servers), over BLE from a computer and between two ESP32 boards, a server and a client, as
+  a USB keyboard, and with the sound of the amplifier of a Guition JC3248W535. Not tried on hardware yet: TWAI, RS-485
+  with transceivers, Modbus RTU with a real device, the measurement of ADC, the sound of `pwm_audio` and `mcpwm`
+  waveforms.

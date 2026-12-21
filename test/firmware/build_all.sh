@@ -22,7 +22,7 @@ fi
 net="sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.network.defaults;sdkconfig.http_client.defaults"
 net+=";sdkconfig.mqtt.defaults;sdkconfig.tcp_socket.defaults;sdkconfig.udp_socket.defaults;sdkconfig.http_ws.defaults"
 net+=";sdkconfig.websocket_client.defaults;sdkconfig.modbus_tcp.defaults"
-ble="sdkconfig.defaults;sdkconfig.ble_gatt.defaults"
+ble="sdkconfig.defaults;sdkconfig.ble_gatt.defaults;sdkconfig.ble_client.defaults"
 
 for group in periph net ble; do
     dir="build-ci-$IDF_TARGET-$group"

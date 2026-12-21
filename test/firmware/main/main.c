@@ -15,6 +15,12 @@ static const dgx_tcl_pcm_t pcm_sample = {
 #if defined(DGX_EXTRA_UART_LOOPBACK)
 #define TEST_ASSET dgx_asset_uart_loopback
 #define TEST_ASSET_SIZE dgx_asset_uart_loopback_size
+#elif defined(DGX_EXTRA_BLE_PAIR_SERVER)
+#define TEST_ASSET dgx_asset_ble_pair_server
+#define TEST_ASSET_SIZE dgx_asset_ble_pair_server_size
+#elif defined(DGX_EXTRA_BLE_PAIR_CLIENT)
+#define TEST_ASSET dgx_asset_ble_pair_client
+#define TEST_ASSET_SIZE dgx_asset_ble_pair_client_size
 #elif defined(DGX_EXTRA_WIFI_EXTERNAL)
 #define TEST_ASSET dgx_asset_wifi_external_config
 #define TEST_ASSET_SIZE dgx_asset_wifi_external_config_size
