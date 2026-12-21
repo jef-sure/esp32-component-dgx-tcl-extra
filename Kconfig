@@ -84,4 +84,11 @@ config DGX_TCL_EXTRA_BLE_GATT
     help
         Add BLE server, service and characteristic classes using NimBLE.
 
+config DGX_TCL_EXTRA_PCNT
+    bool "Pulse counter"
+    depends on SOC_PCNT_SUPPORTED
+    default n
+    help
+        Add the pcnt TclOO class for pulse and quadrature counting.
+
 endmenu

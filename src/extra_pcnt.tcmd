@@ -1,0 +1,10 @@
+prefix dgx_tcl_pcnt_
+include extra_priv.h
+type pcnt {dgx_tcl_pcnt_t *} dgx_tcl_pcnt_free
+class pcnt pcnt
+constructor pcnt {-low int -30000} {-high int 30000} {-accumulate bool 1} {-filter int 0}
+instance pcnt channel {-edge int} {-level int -1} {-positive {enum hold increase decrease} increase} {-negative {enum hold increase decrease} hold} {-level_high {enum keep inverse hold} keep} {-level_low {enum keep inverse hold} keep}
+instance pcnt start
+instance pcnt stop
+instance pcnt count
+instance pcnt clear

@@ -296,6 +296,10 @@ radio start
 
 `ble_server start ?-timeout ms?` (5000) waits for advertising, `stop` stops the host, `advertising` and `connected` report state. Advertising resumes after disconnection. One server owns the NimBLE host. A characteristic accepts `-read`, `-write`, `-notify`, `-events`, `-max_size` (512 bytes) and an initial binary `-value`. `get` and `set` read and replace its bytes, `notify` requests notification to subscribed clients. With `-events true` and a Tcl message ring, a derived class can implement `on_write count` and read the current value with `my get`. Services and characteristics are registered when the server starts; stop the server before adding new ones. The attributes use the ordinary unencrypted GATT read/write permissions.
 
+## Pulse counter
+
+Enable `CONFIG_DGX_TCL_EXTRA_PCNT` on chips with PCNT. `pcnt create counter ?-low n? ?-high n? ?-accumulate bool? ?-filter ns?` creates a counter with limits -30000 and 30000 and accumulation across those limits enabled by default. `channel -edge pin ?-level pin? ?-positive hold|increase|decrease? ?-negative ...? ?-level_high keep|inverse|hold? ?-level_low ...?` configures one hardware channel. Add channels before `start`; `stop` disables counting, `count` reads the value and `clear` resets it. Two channels with opposite edge and level actions can decode a quadrature encoder.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.
