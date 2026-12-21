@@ -7,6 +7,8 @@
 #pragma GCC diagnostic pop
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "extra_twai_tcl.h"
 
 struct dgx_tcl_twai {twai_handle_t handle;};
@@ -21,6 +23,12 @@ void dgx_tcl_twai_free(dgx_tcl_twai_t *bus)
     twai_status_info_t status;
     if (twai_get_status_info_v2(bus->handle, &status) == ESP_OK && status.state == TWAI_STATE_RUNNING)
         twai_stop_v2(bus->handle);
+    /* The driver refuses to uninstall during bus-off recovery. Recovery
+     * takes 128 sequences of 11 recessive bits, under 30 ms at 50 kbit/s
+     * on an idle bus; wait a bounded time for it to reach the stopped state. */
+    for (int64_t deadline = esp_timer_get_time() + 100000;
+         twai_get_status_info_v2(bus->handle, &status) == ESP_OK && status.state == TWAI_STATE_RECOVERING &&
+         esp_timer_get_time() < deadline;) vTaskDelay(1);
     esp_err_t err = twai_driver_uninstall_v2(bus->handle);
     if (err != ESP_OK) ESP_LOGE("tcl_twai", "uninstall: %s", esp_err_to_name(err));
     free(bus);
