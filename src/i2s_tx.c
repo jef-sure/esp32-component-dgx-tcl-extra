@@ -41,12 +41,22 @@ static bool output_pin(int32_t pin)
     return pin >= 0 && pin < GPIO_NUM_MAX && GPIO_IS_VALID_OUTPUT_GPIO(pin);
 }
 
+static bool valid_port(int32_t port)
+{
+#ifdef SOC_I2S_NUM
+    return port >= -1 && port < SOC_I2S_NUM;
+#else
+    /* IDF 6 uses -1 for auto and validates the controller number itself. */
+    return port >= -1 && port <= 2;
+#endif
+}
+
 dgx_tcl_status_t dgx_tcl_i2s_tx_i2s_tx_new(dgx_tcl_call_t *call, int32_t bclk, int32_t ws, int32_t dout,
     int32_t mclk, int32_t port, int32_t rate)
 {
     if (!output_pin(bclk) || !output_pin(ws) || !output_pin(dout) ||
         (mclk != -1 && !output_pin(mclk)) || bclk == ws || bclk == dout || ws == dout ||
-        mclk == bclk || mclk == ws || mclk == dout || port < -1 || port >= SOC_I2S_NUM ||
+        mclk == bclk || mclk == ws || mclk == dout || !valid_port(port) ||
         rate < 8000 || rate > 192000) return extra_error(call, ESP_ERR_INVALID_ARG);
     dgx_tcl_i2s_tx_t *output = calloc(1, sizeof *output);
     if (!output) return extra_error(call, ESP_ERR_NO_MEM);
