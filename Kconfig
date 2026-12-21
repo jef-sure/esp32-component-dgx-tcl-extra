@@ -124,4 +124,8 @@ config DGX_TCL_EXTRA_HTTP_WS
     select HTTPD_WS_SUPPORT
     default n
 
+config DGX_TCL_EXTRA_WEBSOCKET_CLIENT
+    bool "WebSocket client"
+    default n
+
 endmenu

@@ -337,3 +337,7 @@ try {
 ### Сервер WebSocket
 
 Включите `CONFIG_DGX_TCL_EXTRA_HTTP_WS` и создайте `http_server` с параметром `-ws_path /ws` для приёма соединений WebSocket по этому пути. `-ws_queue` ограничивает число ожидающих событий (по умолчанию 8), `-max_body` также ограничивает размер собранного сообщения. `ws_wait ?-timeout ms?` возвращает словарь с полями `event` (`open`, `message` или `close`) и `client`. Для сообщения добавляются поля `type` (`text` или `binary`) и `data`. `ws_send client data ?-type text|binary?` отправляет сообщение выбранному соединению. `ws_clients` перечисляет идентификаторы активных соединений, `ws_lost` считает события, потерянные при переполнении очереди или нехватке памяти. Перед отправкой WebSocket-сообщений ответьте на ожидающие HTTP-запросы.
+
+## Клиент WebSocket
+
+Включите `CONFIG_DGX_TCL_EXTRA_WEBSOCKET_CLIENT`. `websocket_client create ws -uri ws://host/path ?-ca pem? ?-max_message bytes? ?-queue n? ?-timeout ms?` создаёт клиент с ограниченной очередью (по умолчанию 8 событий и 4096 байтов на сообщение). Для `wss://` передайте доверенный CA или включите пакет сертификатов ESP-IDF. `connect` устанавливает соединение, `connected` сообщает о его состоянии, `disconnect` закрывает его, `send data ?-type text|binary?` отправляет целое сообщение. Задача приёма собирает фрагменты сообщений и отвечает на ping. `wait ?-timeout ms?` возвращает словарь события (`open`, `close`, `message` с полями `type` и `data` или `error` с полем `code`). `lost` считает потерянные события. После закрытия повторно вызовите `connect`.

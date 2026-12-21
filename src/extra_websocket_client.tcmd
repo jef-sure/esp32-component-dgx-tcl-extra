@@ -1,0 +1,11 @@
+prefix dgx_tcl_websocket_client_
+include extra_priv.h
+type websocket_client {dgx_tcl_websocket_client_t *} dgx_tcl_websocket_client_free
+class websocket_client websocket_client
+constructor websocket_client {-uri any} {-ca any {}} {-max_message int 4096} {-queue int 8} {-timeout int 10000}
+instance websocket_client connect
+instance websocket_client disconnect
+instance websocket_client connected
+instance websocket_client send {data value} {-type {enum text binary} text}
+instance websocket_client wait {-timeout int 0}
+instance websocket_client lost

@@ -69,3 +69,6 @@ void dgx_tcl_uart_rs485_free(dgx_tcl_uart_rs485_t *serial);
 void dgx_tcl_twai_free(dgx_tcl_twai_t *bus);
 void dgx_tcl_tcp_socket_free(dgx_tcl_tcp_socket_t *socket);
 void dgx_tcl_udp_socket_free(dgx_tcl_udp_socket_t *socket);
+
+typedef struct dgx_tcl_websocket_client dgx_tcl_websocket_client_t;
+void dgx_tcl_websocket_client_free(dgx_tcl_websocket_client_t *client);
