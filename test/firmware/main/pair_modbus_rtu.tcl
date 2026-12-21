@@ -53,6 +53,13 @@ proc test_modbus_rtu_wire {} {
         # 257 bytes with a correct CRC are longer than a serial frame.
         after 0 [list modbus_serve 4 [modbus_frame 1 [binary format c 0x41][modbus_pattern 253]]]
         expect_code {modbus_wire request 1 0x41 {}} ESP_ERR_INVALID_SIZE "Modbus RTU frame of 257 bytes"
+        # 125 registers fill a frame of 255 bytes; two more bytes without a pause make it too long.
+        set registers [modbus_pattern 250]
+        after 0 [list modbus_serve 8 [modbus_frame 1 [binary format cc 3 250]$registers]]
+        same [llength [modbus_wire read_holding_registers 1 0 125]] 125 "Modbus RTU frame of 255 bytes with 125 registers"
+        after 0 [list modbus_serve 8 "[modbus_frame 1 [binary format cc 3 250]$registers][binary format H* 0102]"]
+        expect_code {modbus_wire read_holding_registers 1 0 125} ESP_ERR_INVALID_SIZE "Modbus RTU frame followed by bytes without a pause"
+        after 100
         # A byte count the frame cannot hold.
         after 100
         after 0 [list modbus_serve 8 [modbus_frame 1 [binary format cc 3 255][modbus_pattern 255]]]

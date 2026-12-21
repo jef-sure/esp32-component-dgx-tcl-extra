@@ -120,7 +120,10 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
         size_t total = (size_t)size + 3;
         /* The byte count of a read answer comes from the server. */
         if (total > RTU_FRAME_MAX) return ESP_ERR_INVALID_RESPONSE;
-        if (request->received >= total) return finish_frame(client, request, total, now);
+        /* A frame ends with silence: bytes that follow without it make the
+         * frame longer than its own length says. */
+        if (request->received > total) return ESP_ERR_INVALID_SIZE;
+        if (request->received == total && now - request->mark >= client->silence) return finish_frame(client, request, total, now);
     } else if (size < 0) {
         /* The length of an arbitrary function is unknown: the frame ends with
          * a silence longer than the driver takes to deliver waiting bytes. */
