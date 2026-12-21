@@ -1,6 +1,13 @@
 http_server create ws_web -port 8083 -ws_path /ws
 tcp_socket create ws_peer
+tcp_socket create ws_plain
 try {
+    ws_plain connect 127.0.0.1 8083
+    ws_plain write "GET /ws HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    set reply [ws_plain read 12 -timeout 1000]
+    if {$reply ne "HTTP/1.1 400"} {error "WebSocket path without upgrade"}
+    ws_plain close
+    if {[ws_web ws_wait -timeout 100] ne {} || [ws_web ws_clients] ne {}} {error "WebSocket session without upgrade"}
     ws_peer connect 127.0.0.1 8083
     ws_peer write "GET /ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
     set headers {}
@@ -27,6 +34,7 @@ try {
     if {![catch {ws_web ws_send $client stale}]} {error "WebSocket stale client"}
     if {[ws_web ws_lost] != 0} {error "WebSocket events lost"}
 } finally {
+    ws_plain destroy
     ws_peer destroy
     ws_web destroy
 }

@@ -246,6 +246,10 @@ static esp_err_t handle_websocket(httpd_req_t *req)
 {
     dgx_tcl_http_server_t *server = req->user_ctx;
     if (req->method == HTTP_GET) {
+        /* The server calls this handler for a plain GET of the path too,
+         * without a handshake; answer it instead of opening a session. */
+        if (httpd_ws_get_fd_info(req->handle, httpd_req_to_sockfd(req)) != HTTPD_WS_CLIENT_WEBSOCKET)
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "WebSocket upgrade required");
         ws_session_t *session = calloc(1, sizeof *session);
         if (!session) return ESP_ERR_NO_MEM;
         session->server = server;
