@@ -314,6 +314,10 @@ radio start
 
 Включите `CONFIG_DGX_TCL_EXTRA_TWAI`. `twai create can -tx 21 -rx 22 ?-port n? ?-baud rate? ?-mode normal|noack|listen?` создаёт контроллер CAN 2.0. Скорости 50000, 100000, 125000, 250000, 500000 (по умолчанию) и 1000000 бит/с. `start`, `stop`, `recover` управляют контроллером, `status` возвращает состояние, заполнение очередей и счётчики ошибок. `send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?` ставит кадр (до 8 байт) в очередь; `receive` возвращает словарь с `id`, `extended`, `remote`, `dlc`, `data` или пустое значение по таймауту. Для подключения к линии нужен CAN-трансивер.
 
+## TCP-сокеты
+
+Включите `CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`. `tcp_socket create sock ?-family ipv4|ipv6?` создаёт сокет. `connect host port ?-timeout ms?` разрешает имя и подключается; `listen ?-address address? ?-port port? ?-backlog n?` привязывает адрес и открывает порт (0 выбирает свободный). `accept client ?-timeout ms?` создаёт подключённый сокет. `local` и `peer` возвращают словари с адресом и портом. `read count` и `write data` принимают `-timeout`, передают двоичные байты и возвращают частичный результат при таймауте. `eof` сообщает о закрытии стороны собеседника, `close` освобождает дескриптор и позволяет подключиться снова.
+
 ## Ошибки
 
 Известные при сборке неверные опции и типы значений проверяет компилятор `dgx_tclc`. Ошибки во время работы, в том числе ошибки драйверов ESP-IDF, передаются через исключения Tcl.

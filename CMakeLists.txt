@@ -67,6 +67,9 @@ if(CONFIG_DGX_ENABLE_TCL)
     if(CONFIG_DGX_TCL_EXTRA_TWAI)
         list(APPEND srcs "src/twai.c")
     endif()
+    if(CONFIG_DGX_TCL_EXTRA_TCP_SOCKET)
+        list(APPEND srcs "src/tcp_socket.c")
+    endif()
     if(CONFIG_DGX_TCL_EXTRA_I2S_TX OR CONFIG_DGX_TCL_EXTRA_PWM_AUDIO)
         list(APPEND srcs "src/pcm.c")
     endif()
@@ -85,7 +88,7 @@ idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES ${drivers} driver esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client mbedtls bt
+    PRIV_REQUIRES ${drivers} driver esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client mbedtls bt lwip
 )
 
 if(CONFIG_DGX_ENABLE_TCL)
@@ -148,5 +151,8 @@ if(CONFIG_DGX_ENABLE_TCL)
     endif()
     if(CONFIG_DGX_TCL_EXTRA_TWAI)
         dgx_tcl_commands(src/extra_twai.tcmd INIT dgx_tcl_extra_twai_init)
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_TCP_SOCKET)
+        dgx_tcl_commands(src/extra_tcp_socket.tcmd INIT dgx_tcl_extra_tcp_socket_init)
     endif()
 endif()

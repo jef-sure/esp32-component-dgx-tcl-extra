@@ -314,6 +314,10 @@ Enable `CONFIG_DGX_TCL_EXTRA_RS485` for `uart_rs485 create bus -port 1 -tx 17 -r
 
 Enable `CONFIG_DGX_TCL_EXTRA_TWAI`. `twai create can -tx 21 -rx 22 ?-port n? ?-baud rate? ?-mode normal|noack|listen?` creates a CAN 2.0 controller. Supported bit rates are 50000, 100000, 125000, 250000, 500000 (default) and 1000000. `start`, `stop` and `recover` control the controller and `status` reports driver state, queue sizes and error counters. `send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?` queues a frame (up to 8 bytes); `receive` returns a dictionary with `id`, `extended`, `remote`, `dlc`, `data` or an empty result on timeout. A suitable CAN transceiver is required.
 
+## TCP sockets
+
+Enable `CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`. `tcp_socket create sock ?-family ipv4|ipv6?` creates a reusable socket. `connect host port ?-timeout ms?` resolves the host and connects; `listen ?-address address? ?-port port? ?-backlog n?` binds and listens (port 0 selects a free port). `accept client ?-timeout ms?` creates a connected socket. `local` and `peer` return address/port dictionaries. `read count` and `write data` accept `-timeout` and transfer binary bytes, returning a partial result on timeout. `eof` reports a peer closure; `close` releases the descriptor and permits reconnecting.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.

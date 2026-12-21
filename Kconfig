@@ -110,4 +110,8 @@ config DGX_TCL_EXTRA_TWAI
     depends on SOC_TWAI_SUPPORTED
     default n
 
+config DGX_TCL_EXTRA_TCP_SOCKET
+    bool "TCP socket"
+    default n
+
 endmenu

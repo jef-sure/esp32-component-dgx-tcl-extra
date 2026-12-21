@@ -1,0 +1,14 @@
+prefix dgx_tcl_tcp_socket_
+include extra_priv.h
+type tcp_socket {dgx_tcl_tcp_socket_t *} dgx_tcl_tcp_socket_free
+class tcp_socket tcp_socket
+constructor tcp_socket {-family {enum ipv4 ipv6} ipv4}
+instance tcp_socket connect {host any} {port int} {-timeout int 15000}
+instance tcp_socket listen {-address any {}} {-port int 0} {-backlog int 4}
+instance tcp_socket accept {client new tcp_socket} {-timeout int 0}
+instance tcp_socket local
+instance tcp_socket peer
+instance tcp_socket read {count int} {-timeout int 0}
+instance tcp_socket write {data bytes} {-timeout int 1000}
+instance tcp_socket eof
+instance tcp_socket close
