@@ -306,6 +306,10 @@ Enable `CONFIG_DGX_TCL_EXTRA_RMT_TX`. `rmt_tx create tx -pin 17 ?-resolution hz?
 
 Enable `CONFIG_DGX_TCL_EXTRA_RMT_RX` for `rmt_rx create rx -pin 16 ?-resolution hz? ?-invert bool? ?-symbols count?` (1 MHz and 256 symbols by default). `receive ?-min_ns ns? ?-max_ns ns? ?-timeout ms?` waits for a complete pulse sequence, returning duration-in-ticks and level pairs, or an empty list on timeout. A timeout of -1 waits indefinitely. `busy` reports an active reception.
 
+## RS-485
+
+Enable `CONFIG_DGX_TCL_EXTRA_RS485` for `uart_rs485 create bus -port 1 -tx 17 -rx 16 -rts 18 -baud 115200`. The class uses the UART half-duplex mode and automatically drives the transceiver direction through RTS. Optional serial settings include `-bits`, `-parity`, `-stop`, `-rx_buffer`, `-tx_buffer` and `-invert_rts`. `write data ?-timeout ms?` sends a binary frame and waits for physical transmission to finish, including direction release. A timeout is reported after the frame drains. `read count ?-timeout ms?` returns up to the requested bytes, `available` returns the receive count and `flush` clears the receive buffer. Access the wire through an RS-485 transceiver.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.
