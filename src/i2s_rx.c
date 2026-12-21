@@ -78,7 +78,9 @@ dgx_tcl_status_t dgx_tcl_i2s_rx_i2s_rx_new(dgx_tcl_call_t *call, int32_t bclk, i
         err = i2s_channel_init_std_mode(input->channel, &config);
     }
     if (err == ESP_OK) {
-        input->worker = extra_io_acquire_capture();
+        /* Each receiver reads in its own task: a long or endless read on
+         * one controller must not hold up reads on another. */
+        input->worker = extra_io_worker_new("tcl_i2s_rx", 4096);
         if (!input->worker) err = ESP_ERR_NO_MEM;
     }
     if (err != ESP_OK) {

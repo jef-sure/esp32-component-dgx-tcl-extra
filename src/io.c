@@ -9,6 +9,8 @@
 struct extra_io_worker {
     TaskHandle_t task;
     extra_io_worker_t **slot;
+    /* The slot of a worker that belongs to one object. */
+    extra_io_worker_t *own;
     unsigned users;
     extra_io_work_t *first;
     extra_io_work_t *last;
@@ -18,7 +20,6 @@ static pthread_mutex_t worker_lock = PTHREAD_MUTEX_INITIALIZER;
 static extra_io_worker_t *current_worker;
 static extra_io_worker_t *network_worker;
 static extra_io_worker_t *audio_worker;
-static extra_io_worker_t *capture_worker;
 
 static void job_release(extra_io_job_t *job)
 {
@@ -95,9 +96,22 @@ extra_io_worker_t *extra_io_acquire_audio(void)
     return acquire_worker(&audio_worker, "tcl_extra_audio", 4096);
 }
 
-extra_io_worker_t *extra_io_acquire_capture(void)
+extra_io_worker_t *extra_io_worker_new(const char *name, uint32_t stack)
 {
-    return acquire_worker(&capture_worker, "tcl_extra_capture", 4096);
+    pthread_mutex_lock(&worker_lock);
+    extra_io_worker_t *worker = calloc(1, sizeof *worker);
+    if (worker) {
+        worker->slot = &worker->own;
+        if (xTaskCreate(io_task, name, stack, worker, tskIDLE_PRIORITY + 1, &worker->task) == pdPASS) {
+            worker->own = worker;
+            worker->users = 1;
+        } else {
+            free(worker);
+            worker = NULL;
+        }
+    }
+    pthread_mutex_unlock(&worker_lock);
+    return worker;
 }
 
 void extra_io_release(extra_io_worker_t *worker)

@@ -15,6 +15,20 @@ foreach bits {16 32} {
         } finally {mic destroy}
     }
 }
+# A long read on one receiver must not hold up another receiver.
+i2s_rx create long_mic -bclk 25 -ws 26 -din 27 -rate 8000 -slot left
+i2s_rx create mic -bclk 21 -ws 18 -din 16
+try {
+    after 0 {set long_bytes [long_mic read 8000 -timeout 3000]}
+    after 20
+    set bytes [mic read 32 -timeout 1000]
+    if {[info exists long_bytes] || [string length $bytes] != 128} {error "I2S RX receivers wait for each other"}
+    while {![info exists long_bytes]} {after 10}
+    if {[string length $long_bytes] != 16000} {error "I2S RX long read"}
+} finally {
+    long_mic destroy
+    mic destroy
+}
 i2s_rx create mic -bclk 21 -ws 18 -din 16 -role slave
 try {
     if {[mic read 128 -timeout 20] ne {}} {error "I2S RX slave timeout"}
@@ -25,4 +39,4 @@ try {
 } finally {mic destroy}
 i2s_rx create mic -bclk 21 -ws 18 -din 16
 mic destroy
-puts "I2S RX formats, timeout, cancellation and reopen checks passed"
+puts "I2S RX formats, timeout, cancellation, independent receivers and reopen checks passed"
