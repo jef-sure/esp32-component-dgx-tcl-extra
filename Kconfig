@@ -1,4 +1,4 @@
-menu "DGX Tcl Extra"
+menu "DGX Tcl Modules"
     depends on DGX_ENABLE_TCL
 
 config DGX_TCL_EXTRA_LED_STRIP
