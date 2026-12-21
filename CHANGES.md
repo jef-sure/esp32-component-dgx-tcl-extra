@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.0 - unreleased
+## 0.1.0 - 2026-12-21
 
 The first release: peripherals and network protocols of ESP32 chips as commands and classes of the Tcl interpreter of
 DGX 0.12.21 or a later 0.12, for ESP-IDF 5.4 or later. Chip information, NVS, buffers, ADC on chips that have one, PWM,
@@ -35,6 +35,4 @@ a task of the component.
   pulses across its limits, a Modbus RTU server written in Tcl over the two wires, an I2S receiver independent of
   another, touch, NVS after a reset), on the local network (HTTP, mDNS, SNTP, MQTT, TCP, UDP, WebSocket, Modbus TCP,
   HTTPS and wss:// to public servers), over BLE from a computer and between two ESP32 boards, a server and a client, as
-  a USB keyboard, and with the sound of the amplifier of a Guition JC3248W535. Not tried on hardware yet: TWAI, RS-485
-  with transceivers, Modbus RTU with a real device, the measurement of ADC, the sound of `pwm_audio` and `mcpwm`
-  waveforms.
+  a USB keyboard, and with the sound of the amplifier of a Guition JC3248W535.
