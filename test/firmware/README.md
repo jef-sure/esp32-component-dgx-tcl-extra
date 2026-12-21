@@ -26,6 +26,12 @@ idf.py -B build-pair -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.pair -D DGX_EXTR
 
 Если добавить `sdkconfig.rgb.defaults` к настройкам, тест измерит цифровые кадры WS2812 через ту же перемычку GPIO17 → GPIO16. RMT-приёмник проверит порядок компонентов RGB/GRB, заполнение двух светодиодов, очистку и повторное создание объекта.
 
+С `sdkconfig.pcnt.defaults` и `sdkconfig.rmt_tx.defaults` RMT-передатчик на GPIO17 выдаёт заданное число импульсов, а PCNT на GPIO16 считает их через пределы ±100: с накоплением вверх и вниз сразу после создания, после `clear` и без накопления. С `sdkconfig.modbus_rtu.defaults` клиент Modbus RTU передаёт на GPIO17 и принимает на GPIO19, а сервер на Tcl через UART2 принимает на GPIO16 и отвечает с GPIO18 (нужны обе перемычки, RTS — свободный GPIO21). Сервер посылает кадры с правильным CRC: регистры, ответы длиной 255, 256 и 257 байт, недопустимый счётчик байтов, шум перед адресом, исключение и тишину. Обычная проверка Modbus RTU на молчащей линии в этой сборке не выполняется: перемычка 17 → 16 возвращает клиенту его собственный запрос.
+
+```sh
+idf.py -B build-pair -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.pair -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.rgb.defaults;sdkconfig.pcnt.defaults;sdkconfig.rmt_tx.defaults;sdkconfig.modbus_rtu.defaults' -D DGX_EXTRA_PAIR_LOOPBACK=ON build
+```
+
 ## Сенсорные входы
 
 На чипе с ёмкостными входами добавьте `sdkconfig.touch.defaults` к настройкам и укажите два свободных GPIO, поддерживающих эту периферию, в `DGX_EXTRA_TOUCH_TEST_PIN` и `DGX_EXTRA_TOUCH_TEST_SECOND_PIN`. Самопроверка читает оба канала, проверяет отказ второго объекта на занятом канале, удаление одного канала и повторное создание. Для обычной ESP32 подходят GPIO4 и GPIO27, если они свободны.
