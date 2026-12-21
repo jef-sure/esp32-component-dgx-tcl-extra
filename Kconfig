@@ -96,4 +96,9 @@ config DGX_TCL_EXTRA_RMT_TX
     depends on SOC_RMT_SUPPORTED
     default n
 
+config DGX_TCL_EXTRA_RMT_RX
+    bool "RMT pulse receiver"
+    depends on SOC_RMT_SUPPORTED
+    default n
+
 endmenu
