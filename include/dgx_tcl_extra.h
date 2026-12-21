@@ -30,6 +30,10 @@ dgx_tcl_status_t dgx_tcl_extra_mdns_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_CLOCK is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_clock_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_sntp_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_MQTT is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_mqtt_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_HTTP_CLIENT is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_http_client_init(dgx_tcl_t *tcl);
 
 #ifdef __cplusplus
 }
