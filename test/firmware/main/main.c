@@ -2,7 +2,7 @@
 #include "dgx_tcl.h"
 #include "dgx_tcl_freertos.h"
 #include "sdkconfig.h"
-#if defined(CONFIG_DGX_TCL_EXTRA_I2S_TX)
+#if defined(CONFIG_DGX_TCL_EXTRA_I2S_TX) || defined(CONFIG_DGX_TCL_EXTRA_PWM_AUDIO)
 #include "dgx_tcl_extra.h"
 static const uint8_t pcm_bytes[] = {0, 64, 128, 192, 255, 192, 128, 64};
 static const dgx_tcl_pcm_t pcm_sample = {
@@ -35,7 +35,7 @@ void app_main(void)
     config.ring = &messages;
 #endif
     if (dgx_tcl_init(&tcl, &config) == DGX_TCL_OK) {
-#if defined(CONFIG_DGX_TCL_EXTRA_I2S_TX)
+#if defined(CONFIG_DGX_TCL_EXTRA_I2S_TX) || defined(CONFIG_DGX_TCL_EXTRA_PWM_AUDIO)
         if (dgx_tcl_extra_pcm_add(&tcl, "&pcm_sample", &pcm_sample) != DGX_TCL_OK) {
             dgx_tcl_deinit(&tcl);
             return;

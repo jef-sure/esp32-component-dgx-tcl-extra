@@ -5,6 +5,7 @@
 #include "driver/ledc.h"
 #include "soc/soc_caps.h"
 #include "extra_pwm_tcl.h"
+#include "pwm_priv.h"
 
 /* Use the low-speed group, available on all LEDC targets. Timer settings
  * are shared only by channels using the same frequency and resolution. */
@@ -107,13 +108,13 @@ void dgx_tcl_pwm_free(dgx_tcl_pwm_t *pwm)
     free(pwm);
 }
 
-dgx_tcl_status_t dgx_tcl_pwm_pwm_new(dgx_tcl_call_t *call, int32_t pin, int32_t channel, int32_t timer, int32_t frequency, int32_t resolution, float duty)
+esp_err_t extra_pwm_open(dgx_tcl_pwm_t **result, int32_t pin, int32_t channel, int32_t timer, int32_t frequency, int32_t resolution, float duty)
 {
     if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_OUTPUT_GPIO(pin) || channel < -1 || channel >= SOC_LEDC_CHANNEL_NUM ||
         timer < -1 || timer >= SOC_LEDC_TIMER_NUM || frequency <= 0 || resolution < 1 || resolution > SOC_LEDC_TIMER_BIT_WIDTH ||
-        !(duty >= 0.0f && duty <= 100.0f)) return extra_error(call, ESP_ERR_INVALID_ARG);
+        !(duty >= 0.0f && duty <= 100.0f)) return ESP_ERR_INVALID_ARG;
     dgx_tcl_pwm_t *pwm = calloc(1, sizeof *pwm);
-    if (!pwm) return extra_error(call, ESP_ERR_NO_MEM);
+    if (!pwm) return ESP_ERR_NO_MEM;
     pwm->pin = pin;
     pwm->resolution = resolution;
     pthread_mutex_lock(&pwm_lock);
@@ -121,9 +122,22 @@ dgx_tcl_status_t dgx_tcl_pwm_pwm_new(dgx_tcl_call_t *call, int32_t pin, int32_t 
     pthread_mutex_unlock(&pwm_lock);
     if (err != ESP_OK) {
         free(pwm);
-        return extra_error(call, err);
+        return err;
     }
-    return dgx_tcl_return_instance(call, pwm);
+    *result = pwm;
+    return ESP_OK;
+}
+
+ledc_channel_t extra_pwm_channel(const dgx_tcl_pwm_t *pwm)
+{
+    return pwm->channel;
+}
+
+dgx_tcl_status_t dgx_tcl_pwm_pwm_new(dgx_tcl_call_t *call, int32_t pin, int32_t channel, int32_t timer, int32_t frequency, int32_t resolution, float duty)
+{
+    dgx_tcl_pwm_t *pwm;
+    esp_err_t err = extra_pwm_open(&pwm, pin, channel, timer, frequency, resolution, duty);
+    return err == ESP_OK ? dgx_tcl_return_instance(call, pwm) : extra_error(call, err);
 }
 
 dgx_tcl_status_t dgx_tcl_pwm_pwm_duty(dgx_tcl_call_t *call, dgx_tcl_pwm_t *self, float percent)

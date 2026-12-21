@@ -256,6 +256,18 @@ sound destroy
 
 Optional constructor parameters are `-mclk` and `-port` (-1 selects automatically), and `-rate` (16000 Hz, 8000–192000 Hz). `write data ?-bits 8|16? ?-channels 1|2?` returns the number of input frames played. `play` takes a named immutable PCM reference lent by the application. The application embeds a PCM file in flash, defines a static `dgx_tcl_pcm_t` descriptor with data, size, rate, bits and channels, and calls `dgx_tcl_extra_pcm_add(&tcl, "&voice", &descriptor)` after interpreter initialization. The descriptor and data must remain valid during playback. The resource rate must match the configured output rate. `busy` reports an active playback and `stop` cancels it. The audio worker converts frames block by block and drains DMA before returning; the calling script suspends during playback.
 
+## PWM audio
+
+Enable `CONFIG_DGX_TCL_EXTRA_PWM_AUDIO` to add `pwm_audio`. A low-speed LEDC channel produces the eight-bit PWM carrier, and a GPTimer interrupt advances the samples. PCM resources are the same immutable references as for I²S.
+
+```tcl
+pwm_audio create audio -pin 6
+audio play &voice -factor 8 -linear true
+audio destroy
+```
+
+The constructor takes `-pin`, `-carrier` (250000 Hz), `-channel` and `-timer` (automatic by default). `write data ?-rate hz? ?-bits 8|16? ?-channels 1|2? ?-factor n? ?-linear bool?` defaults to 8000 Hz, unsigned eight-bit mono and eightfold linear interpolation. `play` uses the resource format and accepts the interpolation options. The interpolation factor is 1–8 and the output sample rate is limited to 64000 Hz. Stereo input is mixed to mono. Playback uses a bounded internal sample ring; an underrun raises `ESP_ERR_TIMEOUT`. `busy` and `stop` have the same behavior as in I²S. The GPIO carries PWM and requires suitable filtering and amplification for a speaker.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.

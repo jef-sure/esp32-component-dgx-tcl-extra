@@ -63,4 +63,11 @@ config DGX_TCL_EXTRA_I2S_TX
     help
         Add the i2s_tx TclOO class and immutable PCM resources.
 
+config DGX_TCL_EXTRA_PWM_AUDIO
+    bool "PWM audio output"
+    depends on SOC_GPTIMER_SUPPORTED && SOC_LEDC_SUPPORTED
+    default n
+    help
+        Add the pwm_audio TclOO class with timer-paced PCM playback.
+
 endmenu

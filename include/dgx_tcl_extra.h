@@ -36,6 +36,8 @@ dgx_tcl_status_t dgx_tcl_extra_mqtt_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_http_client_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_I2S_TX is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_i2s_tx_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_PWM_AUDIO is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_pwm_audio_init(dgx_tcl_t *tcl);
 
 /* Immutable PCM: unsigned 8-bit or signed little-endian 16-bit samples,
  * interleaved when channels is two. The descriptor and data must remain
