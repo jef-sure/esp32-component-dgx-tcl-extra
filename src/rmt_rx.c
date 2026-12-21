@@ -168,7 +168,12 @@ dgx_tcl_status_t dgx_tcl_rmt_rx_rmt_rx_receive(dgx_tcl_call_t *call, dgx_tcl_rmt
     dgx_tcl_status_t status = DGX_TCL_OK;
     if (done) {
         size_t count = atomic_load(&self->received);
-        if (count > self->capacity) status = extra_error(call, ESP_ERR_INVALID_SIZE);
+        /* The receiver ends a frame with a zero duration. A frame cut off
+         * because the buffer or the channel memory was full has none, and
+         * the driver reports the cut only in a debug message. */
+        if (count > self->capacity ||
+            (count && self->buffer[count - 1].duration0 && self->buffer[count - 1].duration1))
+            status = extra_error(call, ESP_ERR_INVALID_SIZE);
         for (size_t i = 0; status == DGX_TCL_OK && i < count; ++i) {
             rmt_symbol_word_t symbol = self->buffer[i];
             status = append_pulse(call, symbol.duration0, symbol.level0);
