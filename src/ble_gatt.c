@@ -58,6 +58,8 @@ struct dgx_tcl_ble_server {
     atomic_bool running;
     atomic_bool advertising;
     atomic_bool connected;
+    /* Set when the host has finished its start, successfully or not. */
+    atomic_bool synced;
     atomic_int startup_error;
     bool initialized;
     uint8_t address_type;
@@ -222,6 +224,7 @@ static void host_sync(void)
     int rc = ble_hs_id_infer_auto(0, &server->address_type);
     if (!rc) rc = advertise(server);
     atomic_store(&server->startup_error, rc);
+    atomic_store(&server->synced, true);
 }
 
 static void host_reset(int reason)
@@ -243,6 +246,13 @@ static esp_err_t stop_server(dgx_tcl_ble_server_t *server)
 {
     atomic_store(&server->running, false);
     if (atomic_load(&server->started)) {
+        /* ble_hs_start() turns the host on, then talks to the controller in
+         * ble_hs_sync(), which uses the host timer. A stop in that window
+         * tears the timer down under it, and the host task crashes. Let the
+         * start finish first; the sync callback ends it. */
+        for (int64_t deadline = esp_timer_get_time() + 3000000;
+             !atomic_load(&server->synced) && esp_timer_get_time() < deadline;)
+            vTaskDelay(pdMS_TO_TICKS(10) ? pdMS_TO_TICKS(10) : 1);
         /* The host task turns the host on only when it runs its start
          * events; until then a stop request reports that the host is off.
          * Retry for a bounded time so a start that was cancelled at once
@@ -368,6 +378,7 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_new(dgx_tcl_call_t *call, dgx_tcl_s
     atomic_init(&server->connected, false);
     atomic_init(&server->advertising, false);
     atomic_init(&server->startup_error, 0);
+    atomic_init(&server->synced, false);
     server->stopped = xSemaphoreCreateBinary();
     server->worker = extra_io_acquire_network();
     bool ready = server->stopped && server->worker;
@@ -479,6 +490,7 @@ static esp_err_t start_server(extra_io_job_t *job)
         return err;
     }
     atomic_store(&server->startup_error, 0);
+    atomic_store(&server->synced, false);
     atomic_store(&server->running, true);
     ble_hs_cfg.sync_cb = host_sync;
     ble_hs_cfg.reset_cb = host_reset;
