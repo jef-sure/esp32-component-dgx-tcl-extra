@@ -1,5 +1,5 @@
 check_invalid [catch {twai create bad_can -tx 21 -rx 21} message options] $options
-twai create can -tx 21 -rx 22 -mode noack
+twai create can -tx 21 -rx 18 -mode noack
 try {
     check_invalid [catch {can send 2048 a} message options] $options
     check_invalid [catch {can send 1 abc -remote true} message options] $options
@@ -9,6 +9,6 @@ try {
     can receive -timeout 0
     can stop
 } finally {can destroy}
-twai create can -tx 21 -rx 22
+twai create can -tx 21 -rx 18
 can destroy
 puts "TWAI validation, start, stop and reopen checks passed"

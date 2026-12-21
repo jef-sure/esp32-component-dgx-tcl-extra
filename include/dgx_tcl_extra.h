@@ -39,7 +39,7 @@ dgx_tcl_status_t dgx_tcl_extra_i2s_tx_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_PWM_AUDIO is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_pwm_audio_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_USB_HID is enabled. */
-dgx_tcl_status_t dgx_tcl_extra_usb_keyboard_init(dgx_tcl_t *tcl);
+dgx_tcl_status_t dgx_tcl_extra_usb_hid_keyboard_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_BLE_GATT is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_ble_gatt_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_PCNT is enabled. */

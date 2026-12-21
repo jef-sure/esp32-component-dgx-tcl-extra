@@ -3,7 +3,7 @@ pcnt create counter -filter 1000
 try {
     if {![catch {counter start}]} {error "PCNT started without channels"}
     check_invalid [catch {counter channel -edge -1} message options] $options
-    counter channel -edge 21 -level 22 -positive increase -negative decrease -level_low inverse
+    counter channel -edge 21 -level 18 -positive increase -negative decrease -level_low inverse
     counter clear
     if {[counter count] != 0} {error "PCNT initial count"}
     counter start

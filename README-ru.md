@@ -270,10 +270,10 @@ audio destroy
 
 ## Клавиатура USB HID
 
-На чипах с USB OTG включите `CONFIG_DGX_TCL_EXTRA_USB_HID` и задайте `CONFIG_TINYUSB_HID_COUNT=1`. Класс `usb_keyboard` управляет стеком TinyUSB и предоставляет один интерфейс клавиатуры с boot-протоколом.
+На чипах с USB OTG включите `CONFIG_DGX_TCL_EXTRA_USB_HID` и задайте `CONFIG_TINYUSB_HID_COUNT=1`. Класс `usb_hid_keyboard` управляет стеком TinyUSB и предоставляет один интерфейс клавиатуры с boot-протоколом.
 
 ```tcl
-usb_keyboard create keyboard
+usb_hid_keyboard create keyboard
 keyboard tap 4
 keyboard text "Hello\n"
 keyboard destroy

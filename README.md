@@ -270,10 +270,10 @@ The constructor takes `-pin`, `-carrier` (250000 Hz), `-channel` and `-timer` (a
 
 ## USB HID keyboard
 
-On USB OTG targets enable `CONFIG_DGX_TCL_EXTRA_USB_HID` and set `CONFIG_TINYUSB_HID_COUNT=1`. `usb_keyboard` owns the TinyUSB device stack and presents one boot keyboard interface.
+On USB OTG targets enable `CONFIG_DGX_TCL_EXTRA_USB_HID` and set `CONFIG_TINYUSB_HID_COUNT=1`. `usb_hid_keyboard` owns the TinyUSB device stack and presents one boot keyboard interface.
 
 ```tcl
-usb_keyboard create keyboard
+usb_hid_keyboard create keyboard
 keyboard tap 4
 keyboard text "Hello\n"
 keyboard destroy

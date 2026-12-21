@@ -8,7 +8,7 @@
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "class/hid/hid_device.h"
-#include "extra_usb_keyboard_tcl.h"
+#include "extra_usb_hid_keyboard_tcl.h"
 
 #if CONFIG_TINYUSB_HID_COUNT != 1
 #error "The USB keyboard requires CONFIG_TINYUSB_HID_COUNT=1"
@@ -23,7 +23,7 @@ static pthread_mutex_t keyboard_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool keyboard_in_use;
 static atomic_bool release_pending;
 
-struct dgx_tcl_usb_keyboard {
+struct dgx_tcl_usb_hid_keyboard {
     unsigned refs;
     bool busy;
     bool closing;
@@ -35,7 +35,7 @@ typedef struct {
 } keyboard_report_t;
 
 typedef struct {
-    dgx_tcl_usb_keyboard_t *keyboard;
+    dgx_tcl_usb_hid_keyboard_t *keyboard;
     int64_t deadline;
     size_t count;
     size_t sent;
@@ -67,12 +67,12 @@ void tud_hid_report_complete_cb(uint8_t instance, uint8_t const *report, uint16_
     send_release();
 }
 
-static void release_keyboard(dgx_tcl_usb_keyboard_t *keyboard)
+static void release_keyboard(dgx_tcl_usb_hid_keyboard_t *keyboard)
 {
     if (--keyboard->refs == 0) free(keyboard);
 }
 
-void dgx_tcl_usb_keyboard_free(dgx_tcl_usb_keyboard_t *keyboard)
+void dgx_tcl_usb_hid_keyboard_free(dgx_tcl_usb_hid_keyboard_t *keyboard)
 {
     keyboard->closing = true;
     pthread_mutex_lock(&keyboard_lock);
@@ -80,19 +80,19 @@ void dgx_tcl_usb_keyboard_free(dgx_tcl_usb_keyboard_t *keyboard)
     send_release();
     esp_err_t err = tinyusb_driver_uninstall();
     if (err == ESP_OK) keyboard_in_use = false;
-    else ESP_LOGE("tcl_usb_keyboard", "uninstall: %s", esp_err_to_name(err));
+    else ESP_LOGE("tcl_usb_hid_keyboard", "uninstall: %s", esp_err_to_name(err));
     pthread_mutex_unlock(&keyboard_lock);
     release_keyboard(keyboard);
 }
 
-dgx_tcl_status_t dgx_tcl_usb_keyboard_usb_keyboard_new(dgx_tcl_call_t *call)
+dgx_tcl_status_t dgx_tcl_usb_hid_keyboard_usb_hid_keyboard_new(dgx_tcl_call_t *call)
 {
     pthread_mutex_lock(&keyboard_lock);
     if (keyboard_in_use || tud_inited()) {
         pthread_mutex_unlock(&keyboard_lock);
         return extra_error(call, ESP_ERR_INVALID_STATE);
     }
-    dgx_tcl_usb_keyboard_t *keyboard = calloc(1, sizeof *keyboard);
+    dgx_tcl_usb_hid_keyboard_t *keyboard = calloc(1, sizeof *keyboard);
     if (!keyboard) {
         pthread_mutex_unlock(&keyboard_lock);
         return extra_error(call, ESP_ERR_NO_MEM);
@@ -155,7 +155,7 @@ static dgx_tcl_status_t resume(dgx_tcl_call_t *call)
     return dgx_tcl_wait_ms(call, 1);
 }
 
-static dgx_tcl_status_t start(dgx_tcl_call_t *call, dgx_tcl_usb_keyboard_t *self, const keyboard_report_t *reports,
+static dgx_tcl_status_t start(dgx_tcl_call_t *call, dgx_tcl_usb_hid_keyboard_t *self, const keyboard_report_t *reports,
     size_t count, int32_t timeout)
 {
     if (timeout <= 0 || count > (SIZE_MAX - sizeof(keyboard_send_t)) / sizeof(keyboard_report_t)) return extra_error(call, ESP_ERR_INVALID_ARG);
@@ -174,12 +174,12 @@ static dgx_tcl_status_t start(dgx_tcl_call_t *call, dgx_tcl_usb_keyboard_t *self
     return resume(call);
 }
 
-dgx_tcl_status_t dgx_tcl_usb_keyboard_usb_keyboard_ready(dgx_tcl_call_t *call, dgx_tcl_usb_keyboard_t *self)
+dgx_tcl_status_t dgx_tcl_usb_hid_keyboard_usb_hid_keyboard_ready(dgx_tcl_call_t *call, dgx_tcl_usb_hid_keyboard_t *self)
 {
     return dgx_tcl_return_bool(call, !self->busy && !atomic_load(&release_pending) && tud_hid_ready());
 }
 
-dgx_tcl_status_t dgx_tcl_usb_keyboard_usb_keyboard_report(dgx_tcl_call_t *call, dgx_tcl_usb_keyboard_t *self,
+dgx_tcl_status_t dgx_tcl_usb_hid_keyboard_usb_hid_keyboard_report(dgx_tcl_call_t *call, dgx_tcl_usb_hid_keyboard_t *self,
     dgx_tcl_list_t keys, int32_t modifiers, int32_t timeout)
 {
     if (call->entry) return resume(call);
@@ -195,7 +195,7 @@ dgx_tcl_status_t dgx_tcl_usb_keyboard_usb_keyboard_report(dgx_tcl_call_t *call, 
     return start(call, self, &report, 1, timeout);
 }
 
-dgx_tcl_status_t dgx_tcl_usb_keyboard_usb_keyboard_tap(dgx_tcl_call_t *call, dgx_tcl_usb_keyboard_t *self,
+dgx_tcl_status_t dgx_tcl_usb_hid_keyboard_usb_hid_keyboard_tap(dgx_tcl_call_t *call, dgx_tcl_usb_hid_keyboard_t *self,
     int32_t key, int32_t modifiers, int32_t timeout)
 {
     if (call->entry) return resume(call);
@@ -204,7 +204,7 @@ dgx_tcl_status_t dgx_tcl_usb_keyboard_usb_keyboard_tap(dgx_tcl_call_t *call, dgx
     return start(call, self, reports, 2, timeout);
 }
 
-dgx_tcl_status_t dgx_tcl_usb_keyboard_usb_keyboard_text(dgx_tcl_call_t *call, dgx_tcl_usb_keyboard_t *self,
+dgx_tcl_status_t dgx_tcl_usb_hid_keyboard_usb_hid_keyboard_text(dgx_tcl_call_t *call, dgx_tcl_usb_hid_keyboard_t *self,
     dgx_tcl_str_t text, int32_t timeout)
 {
     if (call->entry) return resume(call);
@@ -226,14 +226,14 @@ dgx_tcl_status_t dgx_tcl_usb_keyboard_usb_keyboard_text(dgx_tcl_call_t *call, dg
     return status;
 }
 
-dgx_tcl_status_t dgx_tcl_usb_keyboard_usb_keyboard_release(dgx_tcl_call_t *call, dgx_tcl_usb_keyboard_t *self, int32_t timeout)
+dgx_tcl_status_t dgx_tcl_usb_hid_keyboard_usb_hid_keyboard_release(dgx_tcl_call_t *call, dgx_tcl_usb_hid_keyboard_t *self, int32_t timeout)
 {
     if (call->entry) return resume(call);
     const keyboard_report_t report = {0};
     return start(call, self, &report, 1, timeout);
 }
 
-dgx_tcl_status_t dgx_tcl_extra_usb_keyboard_init(dgx_tcl_t *tcl)
+dgx_tcl_status_t dgx_tcl_extra_usb_hid_keyboard_init(dgx_tcl_t *tcl)
 {
-    return dgx_tcl_add_commands(tcl, &dgx_tcl_usb_keyboard_commands, NULL);
+    return dgx_tcl_add_commands(tcl, &dgx_tcl_usb_hid_keyboard_commands, NULL);
 }

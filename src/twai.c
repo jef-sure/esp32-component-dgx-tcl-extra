@@ -1,6 +1,10 @@
 #include <stdlib.h>
 #include <string.h>
+/* The handle-based classic CAN API is available in both IDF 5 and 6. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcpp"
 #include "driver/twai.h"
+#pragma GCC diagnostic pop
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "extra_twai_tcl.h"
