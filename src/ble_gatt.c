@@ -500,8 +500,16 @@ static esp_err_t start_server(extra_io_job_t *job)
     atomic_store(&server->running, true);
     ble_hs_cfg.sync_cb = host_sync;
     ble_hs_cfg.reset_cb = host_reset;
+    /* The parameters of nimble_port_freertos_init(), which ignores whether the
+     * task was created: without its task the host never starts, a stop finds
+     * it off, and the server would stay initialized for good. */
+    if (xTaskCreatePinnedToCore(host_task, "nimble_host", NIMBLE_HS_STACK_SIZE, NULL, configMAX_PRIORITIES - 4, NULL,
+            NIMBLE_CORE) != pdPASS) {
+        atomic_store(&server->running, false);
+        stop_server(server);
+        return ESP_ERR_NO_MEM;
+    }
     atomic_store(&server->started, true);
-    nimble_port_freertos_init(host_task);
     int64_t deadline = esp_timer_get_time() + (int64_t)job->timeout * 1000;
     while (!atomic_load(&job->cancelled) && !atomic_load(&server->closing) && esp_timer_get_time() < deadline) {
         if (atomic_load(&server->advertising) || atomic_load(&server->connected)) return ESP_OK;
