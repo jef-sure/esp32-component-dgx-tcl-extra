@@ -104,7 +104,9 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
     if (n < 0) return ESP_FAIL;
     if (n > 0) {
         request->received += n;
-        request->mark = now;
+        /* The time the bytes were in hand: a read begun before the timeout may
+         * finish after it, and only bytes read before it may outlive it. */
+        request->mark = now = esp_timer_get_time();
     }
     /* A server that is not addressed stays silent, so bytes before the
      * unit address are noise, such as a glitch when a transmitter turns on. */
