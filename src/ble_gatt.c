@@ -62,6 +62,9 @@ struct dgx_tcl_ble_server {
     atomic_bool synced;
     atomic_int startup_error;
     bool initialized;
+    /* nimble_port_deinit() failed part way: the host may be half freed, and
+     * a second deinit could touch what the first released. */
+    bool broken;
     uint8_t address_type;
 };
 
@@ -270,9 +273,13 @@ static esp_err_t stop_server(dgx_tcl_ble_server_t *server)
         xSemaphoreTake(server->stopped, portMAX_DELAY);
         atomic_store(&server->started, false);
     }
+    if (server->broken) return ESP_FAIL;
     if (server->initialized) {
         esp_err_t err = nimble_port_deinit();
-        if (err != ESP_OK) return err;
+        if (err != ESP_OK) {
+            server->broken = true;
+            return err;
+        }
         server->initialized = false;
     }
     atomic_store(&server->advertising, false);
@@ -474,7 +481,7 @@ static esp_err_t start_server(extra_io_job_t *job)
 {
     dgx_tcl_ble_server_t *server = job->object;
     /* A stop that could not deinitialize the host leaves it initialized:
-     * stop again before starting. */
+     * the server cannot start again until the chip restarts. */
     if (atomic_load(&job->cancelled) || atomic_load(&server->closing) || server->initialized) return ESP_ERR_INVALID_STATE;
     pthread_mutex_lock(&server->lock);
     esp_err_t err = make_definitions(server);
@@ -549,8 +556,7 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_start(dgx_tcl_call_t *call, dgx_tcl
 dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_stop(dgx_tcl_call_t *call, dgx_tcl_ble_server_t *self)
 {
     if (call->entry) return extra_io_resume(call);
-    /* A host left initialized by a failed stop may be stopped again. */
-    if (!atomic_load(&self->started) && !self->initialized) return extra_error(call, ESP_ERR_INVALID_STATE);
+    if (!atomic_load(&self->started)) return extra_error(call, ESP_ERR_INVALID_STATE);
     return submit(call, self, run_stop, 0);
 }
 
