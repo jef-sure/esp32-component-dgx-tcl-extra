@@ -32,7 +32,7 @@ rgb destroy
 
 The constructor accepts `-pin`, `-count` (1), `-model ws2812|sk6812|ws2811`, `-order grb|rgb|grbw|rgbw` and `-dma` (false; enable on chips supporting RMT DMA). `set index red green blue ?-white value?` changes one pixel and `fill red green blue ?-white value?` changes all pixels in the driver's buffer; components range from 0 to 255. `count` gives the length of the strip. `show` sends the colors to the LEDs, `clear` turns them off, and `destroy` releases the driver. Sending a frame pauses the calling script until the transfer finishes. The strip's buffer is available again when the transfer is complete.
 
-The [ESP32-S3 tutorial examples](examples/s3_tutorial/README.md) include the serial console, chip information, RGB colors, animation and a BOOT button.
+The [ESP32-S3 N16R8 tutorial examples](examples/s3_tutorial/README.md) include the serial console, chip information, RGB colors, a rainbow, a BOOT button, touch, PSRAM, NVS, PWM, a potentiometer, a servo, sound through I²S and PWM, a Wi-Fi scan, a web page, an NTP clock, a USB keyboard and RGB over BLE. [The screen lessons](examples/s3_tutorial_screen/README.md) draw an animation and an analog clock on a round display.
 
 ## Touch inputs, persistent settings and memory buffers
 
@@ -55,7 +55,7 @@ puts [settings get_int volume 10]
 settings destroy
 ```
 
-`buffer` allocates and zeros a buffer of `-size` bytes from `-memory internal` (default) or `psram`. The `size`, `read offset count`, `write offset data`, `fill data ?-offset offset? ?-count count?` and `sum ?-offset offset? ?-count count?` methods operate on bytes. `fill` repeats a byte pattern, and `sum` returns the sum of the unsigned bytes modulo 2³². A count of -1 for `fill` and `sum` means the remaining bytes. The buffer is freed by `destroy` and is independent of the interpreter's allocation limit.
+`buffer` allocates and zeros a buffer of `-size` bytes (required, at least 1) from `-memory internal` (default) or `psram`. The `size`, `read offset count`, `write offset data`, `fill data ?-offset offset? ?-count count?` and `sum ?-offset offset? ?-count count?` methods operate on bytes. `fill` repeats a byte pattern, and `sum` returns the sum of the unsigned bytes modulo 2³². A count of -1 for `fill` and `sum` means the remaining bytes. The buffer is freed by `destroy` and is independent of the interpreter's allocation limit.
 
 ```tcl
 buffer create ram -size 4194304 -memory psram
@@ -141,7 +141,7 @@ set response [serial read 64 -timeout 100]
 serial destroy
 ```
 
-`uart` also accepts `-bits` (5–8, default 8), `-parity none|even|odd`, `-stop one|two`, `-rx_buffer` (1024 bytes), and `-notify` (false). `available` returns the number of buffered RX bytes, `read count ?-timeout ms?` reads up to the requested count and returns what has arrived at the deadline (default 0, -1 waits without a deadline); `write data ?-timeout ms?` returns the number queued to the TX FIFO (default 1000, -1 waits without a deadline). `flush` discards buffered input. An unfinished read or write pauses between attempts, allowing other scripts to run. The same port can have one read and one write in progress.
+`uart` also accepts `-bits` (5–8, default 8), `-parity none|even|odd`, `-stop one|two`, `-rx_buffer` (1024 bytes, larger than the hardware FIFO), and `-notify` (false). `available` returns the number of buffered RX bytes, `read count ?-timeout ms?` reads up to the requested count and returns what has arrived at the deadline (default 0, -1 waits without a deadline); `write data ?-timeout ms?` returns the number queued to the TX FIFO (default 1000, -1 waits without a deadline). `flush` discards buffered input. An unfinished read or write pauses between attempts, allowing other scripts to run. The same port can have one read and one write in progress.
 
 With `-notify true`, a derived class can implement `on_data count`, where `count` is the number of bytes available when the notification was posted. The application supplies a DGX Tcl message ring (`dgx_tcl_ring_init`) for these notifications. A method can read binary data with `my read $count`; the event itself does not consume any bytes.
 
@@ -218,7 +218,7 @@ The constructor accepts `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-userna
 
 `connect ?-timeout ms?` (15000) waits for the broker, `connected` returns the connection state, and `disconnect` stops the MQTT task. Automatic reconnection uses a clean MQTT session, so subscribe again after each `connected` event. `subscribe topic ?-qos 0|1|2?`, `unsubscribe topic` and `publish topic payload ?-qos 0|1|2? ?-retain bool?` return the packet ID (0 for QoS 0 publication). Publication sends the bytes through ESP-MQTT. MQTT operations that may block run in the network worker, suspending only the calling script.
 
-`wait ?-timeout ms?` returns the next event dictionary (0 checks immediately, -1 waits indefinitely, an expired wait returns an empty value). All events have `type` and `id`. The `message` event also has `topic`, binary `payload`, `qos`, `retain` and `dup`. `connected` has `session_present`; `subscribed` has the granted `qos` (128 indicates refusal). The `published` event acknowledges QoS 1 or 2 publication, `unsubscribed` acknowledges removal of a subscription, and `disconnected` reports loss or explicit closure. `error` supplies `error_type`, `reason`, `tls_error` and `socket_error`. `lost` counts dropped events, including oversized or incomplete messages and a full receive queue. Incoming fragments are assembled before delivery.
+`wait ?-timeout ms?` returns the next event dictionary (0 checks immediately, -1 waits indefinitely, an expired wait returns an empty value). All events have `type` and `id`. The `message` event also has `topic`, binary `payload`, `qos`, `retain` and `dup`. `connected` has `session_present`; `subscribed` has the granted `qos` (128 indicates refusal). The `published` event acknowledges QoS 1 or 2 publication, `unsubscribed` acknowledges removal of a subscription, and `disconnected` reports loss or explicit closure. `deleted` reports a QoS 1 or 2 message dropped from the outbox before it was acknowledged. `error` supplies `error_type`, `reason`, `tls_error` and `socket_error`. `lost` counts dropped events, including oversized or incomplete messages and a full receive queue. Incoming fragments are assembled before delivery.
 
 With `-notify true`, a derived class can implement `on_event type` and retrieve the event using `my wait`. The application must provide a Tcl message ring. A full ring can lose notifications while the events remain available in the receive queue.
 
@@ -294,7 +294,7 @@ value set [binary format H* ff0000]
 radio start
 ```
 
-`ble_server start ?-timeout ms?` (5000) waits for advertising, `stop` stops the host, `advertising` and `connected` report state. Advertising resumes after disconnection. One server owns the NimBLE host. A characteristic accepts `-read`, `-write`, `-notify`, `-events`, `-max_size` (512 bytes) and an initial binary `-value`. `get` and `set` read and replace its bytes, `notify` requests notification to subscribed clients. With `-events true` and a Tcl message ring, a derived class can implement `on_write count` and read the current value with `my get`. Services and characteristics are registered when the server starts; stop the server before adding new ones. The attributes use the ordinary unencrypted GATT read/write permissions.
+`ble_server start ?-timeout ms?` (5000) waits for advertising, `stop` stops the host, `advertising` and `connected` report state. Advertising resumes after disconnection. One server owns the NimBLE host. A characteristic accepts `-read`, `-write`, `-notify`, `-events`, `-max_size` (1 to 512 bytes, 512 by default) and an initial binary `-value`; it is readable, writable or both, `-notify` needs `-read` and `-events` needs `-write`. `get` and `set` read and replace its bytes, `notify` requests notification to subscribed clients. With `-events true` and a Tcl message ring, a derived class can implement `on_write count` and read the current value with `my get`. Services and characteristics are registered when the server starts; stop the server before adding new ones. The attributes use the ordinary unencrypted GATT read/write permissions.
 
 ## Pulse counter
 
@@ -302,7 +302,7 @@ Enable `CONFIG_DGX_TCL_EXTRA_PCNT` on chips with PCNT. `pcnt create counter ?-lo
 
 ## RMT pulse transmitter
 
-Enable `CONFIG_DGX_TCL_EXTRA_RMT_TX`. `rmt_tx create tx -pin 17 ?-resolution hz? ?-invert bool? ?-idle bool?` creates a transmitter with a default resolution of 1 MHz. `send pulses ?-timeout ms?` takes a flat list of duration-in-ticks and level (0 or 1) pairs; durations are 1–32767. It waits cooperatively for transmission and returns the pulse count. `busy` reports an outstanding transmission.
+Enable `CONFIG_DGX_TCL_EXTRA_RMT_TX`. `rmt_tx create tx -pin 17 ?-resolution hz? ?-invert bool? ?-idle bool?` creates a transmitter with a default resolution of 1 MHz. `send pulses ?-timeout ms?` takes a flat list of duration-in-ticks and level (0 or 1) pairs; durations are 1–32767. It waits cooperatively for transmission and returns the pulse count; `-timeout` is 1000 ms by default, -1 waits indefinitely, 0 is refused. `busy` reports an outstanding transmission.
 
 Enable `CONFIG_DGX_TCL_EXTRA_RMT_RX` for `rmt_rx create rx -pin 16 ?-resolution hz? ?-invert bool? ?-symbols count?` (1 MHz and 256 symbols by default). `receive ?-min_ns ns? ?-max_ns ns? ?-timeout ms?` waits for a complete pulse sequence, returning duration-in-ticks and level pairs, or an empty list on timeout. A sequence longer than `-symbols` raises `ESP_ERR_INVALID_SIZE`. A timeout of -1 waits indefinitely. `-max_ns`, the silence that ends a frame (20 ms by default), must fit the receiver's idle counter: at most 65535 ticks on ESP32 and ESP32-S2 and 32767 on later chips, so with the default a resolution above about 3.2 MHz on ESP32 and ESP32-S2, or 1.6 MHz on later chips, needs a lower `-max_ns`. `busy` reports an active reception. On ESP32 and ESP32-S2 the receiver keeps the whole frame in RMT memory: every 64 symbols of `-symbols` take the memory of one RMT channel (8 channels on ESP32, 4 on ESP32-S2), so `-symbols 64` leaves the other channels free. Chips with ping-pong reception use one block for any `-symbols`.
 
@@ -321,14 +321,14 @@ meter write_register 3 100 1500
 meter destroy
 ```
 
-Every request names the server's unit address (1-247) and waits cooperatively for the answer, 1000 ms by default (`-timeout ms`, -1 waits indefinitely).
+Every request names the server's unit address (1-247) and waits cooperatively for the answer, 1000 ms by default (`-timeout ms`, -1 waits indefinitely, 0 is refused).
 
 - `read_coils unit address count` and `read_discrete_inputs` return a list of 0 and 1, up to 2000 values.
 - `read_holding_registers unit address count` and `read_input_registers` return a list of registers from 0 to 65535, up to 125 values.
 - `write_coil unit address bool` and `write_register unit address value` write one value; a register takes -32768 to 65535 and keeps its low 16 bits.
 - `write_coils unit address list` and `write_registers unit address list` write up to 1968 coils or 123 registers.
 - `request unit function data` sends any other function with its binary request data and returns the data of the response without the function code.
-- `busy` reports a request in progress. One request runs at a time.
+- `busy` reports a request in progress. One request runs at a time: another raises `ESP_ERR_INVALID_STATE`.
 
 Unit 0 broadcasts a write, or a `request`, to all servers: nothing answers, the command returns once the frame is sent, and the next request waits `-turnaround` ms (100) after the broadcast. The timeout of a request runs from the start of its transmission, so that wait does not count against it. Requests keep the 3.5-character silence between frames. A server's exception raises an error with `-errorcode {MODBUS name code}`, for example `MODBUS ILLEGAL_DATA_ADDRESS 2`. A missing answer raises `ESP_ERR_TIMEOUT`, a corrupted frame `ESP_ERR_INVALID_CRC`, a response that does not match the request `ESP_ERR_INVALID_RESPONSE`, and an answer to `request` longer than a Modbus frame `ESP_ERR_INVALID_SIZE`. After a timeout the line stays quiet for `-turnaround` ms, and an answer that arrives within that time is discarded before the next request. RTU frames carry no transaction number, so an answer later than that can be taken for the answer to the next request when it has the same unit, function and length; set `-turnaround` to at least the longest delay of the slowest server. The length of an answer to `request` with a function other than the eight above is found from the silence after it, about 12 character times plus 2 ms. The answer is read by polling the receive buffer from the waiting script, so other scripts and peripheral classes keep running.
 
@@ -362,13 +362,13 @@ Invalid options and argument types that are known at compile time are checked by
 
 ```tcl
 try {
-    adc create adc1 -pin 34
+    adc create adc1 -pin -1
 } trap {ESP_ERR ESP_ERR_INVALID_ARG} {message options} {
     puts $message
 }
 ```
 
-The component's test firmware in `test/firmware` builds the five sets against a local checkout of DGX beside this repository. It checks invalid constructor arguments without choosing board pins.
+The component's test firmware in `test/firmware` builds against a local checkout of DGX beside this repository, with the sets each configuration turns on. Without jumpers it checks constructor arguments, memory, NVS and the network protocols against local peers; with GPIO16-17 and GPIO18-19 connected on an ESP32 it exchanges data on the buses. [test/firmware/README.md](test/firmware/README.md) lists the configurations.
 
 ### WebSocket server
 
@@ -376,7 +376,7 @@ Enable `CONFIG_DGX_TCL_EXTRA_HTTP_WS` and create `http_server` with `-ws_path /w
 
 ## WebSocket client
 
-Enable `CONFIG_DGX_TCL_EXTRA_WEBSOCKET_CLIENT`. `websocket_client create ws -uri ws://host/path ?-ca pem? ?-max_message bytes? ?-queue n? ?-timeout ms?` creates a client with a bounded message queue (8 events, 4096 bytes per message by default). For `wss://`, provide a trusted CA or enable the ESP-IDF certificate bundle. `connect` establishes the connection, `connected` reports its state, `disconnect` closes it, and `send data ?-type text|binary?` sends a complete message. The receiving task assembles fragmented messages and answers ping frames. `wait ?-timeout ms?` returns an event dictionary (`open`, `close`, `message` with `type` and `data`, or `error` with `code`). `lost` counts dropped events. Reconnect explicitly with `connect` after closure.
+Enable `CONFIG_DGX_TCL_EXTRA_WEBSOCKET_CLIENT`. `websocket_client create ws -uri ws://host/path ?-ca pem? ?-max_message bytes? ?-queue n? ?-timeout ms?` creates a client with a bounded message queue (8 events, 4096 bytes per message by default). For `wss://`, provide a trusted CA or enable the ESP-IDF certificate bundle. `connect` establishes the connection, `connected` reports its state, `disconnect` closes it, and `send data ?-type text|binary?` sends a complete message. The receiving task assembles fragmented messages and answers ping frames. `wait ?-timeout ms?` returns an event dictionary whose `event` is `open`, `close`, `message` with `type` (`text` or `binary`) and `data`, or `error` with `code`. The constructor's `-timeout` (10000 ms) bounds the connection and each send. `lost` counts dropped events. Reconnect explicitly with `connect` after closure.
 
 ## MCPWM
 
@@ -384,4 +384,4 @@ Enable `CONFIG_DGX_TCL_EXTRA_MCPWM`. `mcpwm create motor -pin 17 ?-pin_b 18? ?-g
 
 ## I²S capture
 
-Enable `CONFIG_DGX_TCL_EXTRA_I2S_RX`. `i2s_rx create mic -bclk 21 -ws 22 -din 16 ?-mclk pin? ?-port n? ?-rate hz? ?-bits 16|32? ?-slot stereo|left|right? ?-role master|slave?` configures standard Philips I²S (16 kHz, stereo 16-bit, master by default). For microphones with 24-bit values in 32-bit slots, use `-bits 32` and the appropriate slot. `read frames ?-timeout ms?` captures PCM in the receiver's own task and returns whole frames as signed little-endian samples, interleaved for stereo. On timeout it returns the frames already received. `-1` waits indefinitely and `0` returns immediately without starting capture. `busy` reports an outstanding capture and `stop` cancels it. Receivers do not wait for each other or for playback.
+Enable `CONFIG_DGX_TCL_EXTRA_I2S_RX`. `i2s_rx create mic -bclk 21 -ws 22 -din 16 ?-mclk pin? ?-port n? ?-rate hz? ?-bits 16|32? ?-slot stereo|left|right? ?-role master|slave?` configures standard Philips I²S (16 kHz, stereo 16-bit, master by default). For microphones with 24-bit values in 32-bit slots, use `-bits 32` and the appropriate slot. `read frames ?-timeout ms?` captures PCM in the receiver's own task and returns whole frames as signed little-endian samples, interleaved for stereo. On timeout it returns the frames already received. `-1` waits indefinitely and `0` returns an empty value at once without starting capture. `busy` reports an outstanding capture and `stop` cancels it. Receivers do not wait for each other or for playback.
