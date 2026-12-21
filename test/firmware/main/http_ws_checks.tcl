@@ -21,13 +21,19 @@ try {
     if {[dict get $event event] ne "open"} {error "WebSocket open event"}
     set client [dict get $event client]
     if {[ws_web ws_clients] ne [list $client]} {error "WebSocket clients"}
-    ws_peer write [binary format H* 02820102030401fd808201020304817d]
+    # A PONG between the fragments must neither close the connection nor
+    # interrupt the message.
+    ws_peer write [binary format H* 02820102030401fd8a8001020304808201020304817d]
     set event [ws_web ws_wait -timeout 1000]
     binary scan [dict get $event data] H* contents
     if {[dict get $event event] ne "message" || [dict get $event type] ne "binary" || $contents ne "00ff807f"} {error "WebSocket fragmented data"}
     ws_web ws_send $client [binary format H* 00ff807f] -type binary
     binary scan [ws_peer read 6 -timeout 1000] H* contents
     if {$contents ne "820400ff807f"} {error "WebSocket pushed data"}
+    # A PING is answered with a PONG carrying its data.
+    ws_peer write [binary format H* 8982010203046e69]
+    binary scan [ws_peer read 4 -timeout 1000] H* contents
+    if {$contents ne "8a026f6b"} {error "WebSocket PING answer"}
     ws_peer write [binary format H* 818200000000c328]
     set event [ws_web ws_wait -timeout 1000]
     if {[dict get $event event] ne "close" || [ws_web ws_clients] ne {}} {error "WebSocket invalid UTF-8 text"}
@@ -39,4 +45,4 @@ try {
     ws_peer destroy
     ws_web destroy
 }
-puts "HTTP WebSocket handshake, fragmentation, push, invalid text and close checks passed"
+puts "HTTP WebSocket handshake, fragmentation, control frames, push, invalid text and close checks passed"

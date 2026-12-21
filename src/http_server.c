@@ -243,6 +243,27 @@ static ws_session_t *ws_find(dgx_tcl_http_server_t *server, int32_t id)
     return NULL;
 }
 
+/* Opens the session of a connection whose handshake has just completed. */
+static esp_err_t ws_open(httpd_req_t *req)
+{
+    dgx_tcl_http_server_t *server = req->user_ctx;
+    ws_session_t *session = calloc(1, sizeof *session);
+    if (!session) return ESP_ERR_NO_MEM;
+    session->server = server;
+    session->fd = httpd_req_to_sockfd(req);
+    pthread_mutex_lock(&server->lock);
+    do {server->ws_next = server->ws_next == INT32_MAX ? 1 : server->ws_next + 1;}
+    while (ws_find(server, server->ws_next));
+    session->id = server->ws_next;
+    session->next = server->ws_sessions;
+    server->ws_sessions = session;
+    req->sess_ctx = session;
+    req->free_ctx = ws_close;
+    ws_push(server, session->id, "open", HTTPD_WS_TYPE_CONTINUE, NULL, 0);
+    pthread_mutex_unlock(&server->lock);
+    return ESP_OK;
+}
+
 static esp_err_t handle_websocket(httpd_req_t *req)
 {
     dgx_tcl_http_server_t *server = req->user_ctx;
@@ -251,27 +272,34 @@ static esp_err_t handle_websocket(httpd_req_t *req)
          * without a handshake; answer it instead of opening a session. */
         if (httpd_ws_get_fd_info(req->handle, httpd_req_to_sockfd(req)) != HTTPD_WS_CLIENT_WEBSOCKET)
             return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "WebSocket upgrade required");
-        ws_session_t *session = calloc(1, sizeof *session);
-        if (!session) return ESP_ERR_NO_MEM;
-        session->server = server;
-        session->fd = httpd_req_to_sockfd(req);
-        pthread_mutex_lock(&server->lock);
-        do {server->ws_next = server->ws_next == INT32_MAX ? 1 : server->ws_next + 1;}
-        while (ws_find(server, server->ws_next));
-        session->id = server->ws_next;
-        session->next = server->ws_sessions;
-        server->ws_sessions = session;
-        req->sess_ctx = session;
-        req->free_ctx = ws_close;
-        ws_push(server, session->id, "open", HTTPD_WS_TYPE_CONTINUE, NULL, 0);
-        pthread_mutex_unlock(&server->lock);
+#if CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT
+        /* The post-handshake callback has opened the session. */
         return ESP_OK;
+#else
+        /* ESP-IDF 5 calls this handler right after the handshake. */
+        return ws_open(req);
+#endif
     }
     ws_session_t *session = req->sess_ctx;
     if (!session) return ESP_FAIL;
     httpd_ws_frame_t frame = {0};
     esp_err_t err = httpd_ws_recv_frame(req, &frame, 0);
     if (err != ESP_OK) return err;
+    if (frame.type == HTTPD_WS_TYPE_PING || frame.type == HTTPD_WS_TYPE_PONG || frame.type == HTTPD_WS_TYPE_CLOSE) {
+        /* The handler takes control frames itself: ESP-IDF 5 leaves the
+         * bytes of a PONG in the socket, and ESP-IDF 6 passes PONG to the
+         * handler. Control frames may arrive between message fragments. */
+        if (frame.len > 125) return ESP_ERR_INVALID_SIZE;
+        uint8_t payload[125];
+        frame.payload = payload;
+        if (frame.len && (err = httpd_ws_recv_frame(req, &frame, frame.len)) != ESP_OK) return err;
+        if (frame.type == HTTPD_WS_TYPE_PONG) return ESP_OK;
+        /* Answer PING with its data and CLOSE with an empty CLOSE; the
+         * server closes the socket after a CLOSE frame. */
+        httpd_ws_frame_t reply = {.final = true, .type = frame.type == HTTPD_WS_TYPE_PING ? HTTPD_WS_TYPE_PONG : HTTPD_WS_TYPE_CLOSE,
+            .payload = frame.type == HTTPD_WS_TYPE_PING ? payload : NULL, .len = frame.type == HTTPD_WS_TYPE_PING ? frame.len : 0};
+        return httpd_ws_send_frame(req, &reply);
+    }
     if (frame.type == HTTPD_WS_TYPE_CONTINUE) {
         if (!session->receiving) return ESP_ERR_INVALID_STATE;
     } else {
@@ -406,7 +434,12 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_new(dgx_tcl_call_t *call, int32
 #ifdef CONFIG_HTTPD_WS_SUPPORT
     if (err == ESP_OK && server->ws_path) {
         const httpd_uri_t route = {.uri = server->ws_path, .method = HTTP_GET, .handler = handle_websocket,
-            .user_ctx = server, .is_websocket = true};
+            .user_ctx = server, .is_websocket = true, .handle_ws_control_frames = true,
+#if CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT
+            /* ESP-IDF 6 does not call the handler for the handshake. */
+            .ws_post_handshake_cb = ws_open,
+#endif
+        };
         err = httpd_register_uri_handler(server->handle, &route);
     }
 #endif

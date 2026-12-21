@@ -136,6 +136,8 @@ config DGX_TCL_EXTRA_HTTP_WS
     bool "HTTP server WebSocket endpoint"
     depends on DGX_TCL_EXTRA_HTTP_SERVER
     select HTTPD_WS_SUPPORT
+    # ESP-IDF 6 opens WebSocket sessions only through this callback.
+    select HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT
     default n
 
 config DGX_TCL_EXTRA_WEBSOCKET_CLIENT
