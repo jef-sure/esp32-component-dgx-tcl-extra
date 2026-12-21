@@ -24,6 +24,10 @@ enum {PHASE_IDLE, PHASE_SENDING, PHASE_RECEIVING};
 #define RX_FULL_THRESHOLD 8
 #define RX_TIMEOUT_CHARACTERS 2
 
+/* A serial frame holds the unit address, a PDU and the CRC: 256 bytes. */
+#define RTU_FRAME_MAX (MODBUS_PDU_MAX + 3)
+_Static_assert(sizeof ((modbus_request_t *)0)->frame >= RTU_FRAME_MAX, "RTU frame buffer");
+
 static uint16_t crc16(const uint8_t *data, size_t size)
 {
     uint16_t crc = 0xffff;
@@ -94,7 +98,7 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
         request->mark = now;
         request->received = 0;
     }
-    size_t room = sizeof request->frame - request->received;
+    size_t room = RTU_FRAME_MAX - request->received;
     int n = room ? uart_read_bytes(client->port, request->frame + request->received, room, 0) : 0;
     if (n < 0) return ESP_FAIL;
     if (n > 0) {
@@ -113,13 +117,14 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
     int size = request->received ? modbus_response_size(request, request->frame + 1, request->received - 1) : 0;
     if (size > 0) {
         size_t total = (size_t)size + 3;
-        if (total > sizeof request->frame) return ESP_ERR_INVALID_RESPONSE;
+        /* The byte count of a read answer comes from the server. */
+        if (total > RTU_FRAME_MAX) return ESP_ERR_INVALID_RESPONSE;
         if (request->received >= total) return finish_frame(client, request, total, now);
     } else if (size < 0) {
         /* The length of an arbitrary function is unknown: the frame ends with
          * a silence longer than the driver takes to deliver waiting bytes. */
         if (request->received >= 4 && now - request->mark >= client->silence) return finish_frame(client, request, request->received, now);
-        if (request->received == sizeof request->frame) return ESP_ERR_INVALID_SIZE;
+        if (request->received == RTU_FRAME_MAX) return ESP_ERR_INVALID_SIZE;
     }
     return ESP_ERR_NOT_FINISHED;
 }
