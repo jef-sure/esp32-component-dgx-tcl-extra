@@ -193,6 +193,10 @@ static esp_err_t run_play(extra_io_job_t *job)
         vTaskDelay(1);
     }
     err = gptimer_stop(output->timer);
+    /* gptimer_stop() does not wait for an alarm interrupt already running
+     * on the other core. Let it finish before the output is silenced, or it
+     * re-enables the signal; the object may also be freed right after. */
+    vTaskDelay(1);
     ledc_stop(LEDC_LOW_SPEED_MODE, output->channel, 0);
     if (stopped(job)) return ESP_ERR_INVALID_STATE;
     if (atomic_load(&output->underrun)) return ESP_ERR_TIMEOUT;
