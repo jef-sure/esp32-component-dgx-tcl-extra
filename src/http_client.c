@@ -54,6 +54,14 @@ dgx_tcl_status_t dgx_tcl_http_client_http_client_new(dgx_tcl_call_t *call, int32
         (ca.len && memchr(ca.text, '\0', ca.len))) return extra_error(call, ESP_ERR_INVALID_ARG);
     dgx_tcl_http_client_t *client = calloc(1, sizeof *client);
     if (!client) return extra_error(call, ESP_ERR_NO_MEM);
+    /* Set up the network stack here, in the task of the interpreter: requests of
+     * several clients run in different network tasks at once. */
+    esp_err_t err = esp_netif_init();
+    if (err == ESP_OK || err == ESP_ERR_INVALID_STATE) err = esp_event_loop_create_default();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        free(client);
+        return extra_error(call, err);
+    }
     client->timeout = timeout;
     client->max_body = max_body;
     client->max_headers = max_headers;
@@ -164,13 +172,9 @@ static esp_err_t run_request(extra_io_job_t *job)
 #ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
     if (tls && !client->ca) config.crt_bundle_attach = esp_crt_bundle_attach;
 #endif
-    esp_err_t err = esp_netif_init();
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
-    err = esp_event_loop_create_default();
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
     esp_http_client_handle_t handle = esp_http_client_init(&config);
     if (!handle) return ESP_FAIL;
-    err = exchange(job, handle);
+    esp_err_t err = exchange(job, handle);
     esp_http_client_cleanup(handle);
     return err;
 }

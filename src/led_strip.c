@@ -144,12 +144,16 @@ dgx_tcl_status_t dgx_tcl_led_strip_led_strip_fill(dgx_tcl_call_t *call, dgx_tcl_
 static esp_err_t refresh(extra_io_job_t *job)
 {
     dgx_tcl_led_strip_t *strip = job->object;
-    esp_err_t err = job->argument ? led_strip_clear(strip->handle) : led_strip_refresh(strip->handle);
-    atomic_store(&strip->busy, false);
-    return err;
+    return job->argument ? led_strip_clear(strip->handle) : led_strip_refresh(strip->handle);
 }
 
-static void release_strip_job(void *object) { dgx_tcl_led_strip_free(object); }
+/* Runs whether the job ran or was skipped because its script ended. */
+static void release_strip_job(void *object)
+{
+    dgx_tcl_led_strip_t *strip = object;
+    atomic_store(&strip->busy, false);
+    dgx_tcl_led_strip_free(strip);
+}
 
 static dgx_tcl_status_t start_refresh(dgx_tcl_call_t *call, dgx_tcl_led_strip_t *strip, bool clear)
 {
