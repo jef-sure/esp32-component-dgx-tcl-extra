@@ -22,10 +22,12 @@
 | `16_wifi_scan` | Периодически сканирует Wi-Fi и выводит SSID, RSSI, канал и тип защиты. |
 | `17_web_rgb` | Управляет цветом встроенного RGB-светодиода из браузера, доступен по IP-адресу и `dgx-rgb.local`. Перед сборкой задать данные Wi-Fi в скрипте. |
 | `18_ntp_clock` | Синхронизирует системные часы через SNTP и выводит местное время в последовательный порт. Перед сборкой задать данные Wi-Fi и часовой пояс. |
+| `19_usb_keyboard` | Становится USB-клавиатурой на разъёме USB (OTG): по нажатию BOOT печатает строку в окно, где фокус. Прошивка и консоль — через разъём COM. |
+| `20_ble_rgb` | Меняет цвет встроенного RGB-светодиода по Bluetooth LE: плата видна как `DGX-RGB`, характеристика `6e7a1001-5d1c-4b3e-9a51-0c2f6d0a7b01` принимает три байта RGB, например `FF0000`. Значение другой длины отбрасывается. |
 
 ## Сборка
 
-Активировать ESP-IDF и выполнить команду из каталога этого примера. Для примеров RGB автоматически включается настройка `DGX_TCL_EXTRA_LED_STRIP`, для сенсорного входа — `DGX_TCL_EXTRA_TOUCH` (ESP-IDF 5.5 и новее), для сканирования Wi-Fi — `DGX_TCL_EXTRA_WIFI`, для звука — `DGX_TCL_EXTRA_I2S_TX` или `DGX_TCL_EXTRA_PWM_AUDIO`.
+Активировать ESP-IDF и выполнить команду из каталога этого примера. Для примеров RGB автоматически включается настройка `DGX_TCL_EXTRA_LED_STRIP`, для сенсорного входа — `DGX_TCL_EXTRA_TOUCH` (ESP-IDF 5.5 и новее), для сканирования Wi-Fi — `DGX_TCL_EXTRA_WIFI`, для звука — `DGX_TCL_EXTRA_I2S_TX` или `DGX_TCL_EXTRA_PWM_AUDIO`, для USB-клавиатуры — `DGX_TCL_EXTRA_USB_HID`, для Bluetooth — `DGX_TCL_EXTRA_BLE_GATT` и NimBLE.
 
 ```sh
 idf.py -B build-rgb -D IDF_TARGET=esp32s3 -D DGX_TUTORIAL_LESSON=03_rgb build

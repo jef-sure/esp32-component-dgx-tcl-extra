@@ -21,6 +21,12 @@ void app_main(void)
     if (dgx_tcl_queue_init(&events, 16) != DGX_TCL_OK) return;
     config.queue = &events;
 #endif
+#ifdef TUTORIAL_MESSAGES
+    /* Write events of a Bluetooth characteristic reach the script here. */
+    static dgx_tcl_ring_t messages;
+    if (dgx_tcl_ring_init(&messages, 2048) != DGX_TCL_OK) return;
+    config.ring = &messages;
+#endif
     if (dgx_tcl_init(&tcl, &config) != DGX_TCL_OK) return;
 #ifdef TUTORIAL_MELODY
     /* The scripts play the melody kept in flash by these names. */

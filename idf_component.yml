@@ -56,6 +56,8 @@ files:
     - "examples/s3_tutorial/sdkconfig.clock.defaults"
     - "examples/s3_tutorial/sdkconfig.i2s.defaults"
     - "examples/s3_tutorial/sdkconfig.pwm_audio.defaults"
+    - "examples/s3_tutorial/sdkconfig.usb_hid.defaults"
+    - "examples/s3_tutorial/sdkconfig.ble.defaults"
     - "examples/s3_tutorial/main/CMakeLists.txt"
     - "examples/s3_tutorial/main/idf_component.yml"
     - "examples/s3_tutorial/main/main.c"
