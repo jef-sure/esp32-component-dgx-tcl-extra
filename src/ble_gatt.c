@@ -64,7 +64,7 @@ struct dgx_tcl_ble_server {
     bool initialized;
     /* nimble_port_deinit() failed part way: the host may be half freed, and
      * a second deinit could touch what the first released. */
-    bool broken;
+    atomic_bool broken;
     uint8_t address_type;
 };
 
@@ -273,11 +273,13 @@ static esp_err_t stop_server(dgx_tcl_ble_server_t *server)
         xSemaphoreTake(server->stopped, portMAX_DELAY);
         atomic_store(&server->started, false);
     }
-    if (server->broken) return ESP_FAIL;
+    if (atomic_load(&server->broken)) return ESP_FAIL;
     if (server->initialized) {
         esp_err_t err = nimble_port_deinit();
         if (err != ESP_OK) {
-            server->broken = true;
+            atomic_store(&server->advertising, false);
+            atomic_store(&server->connected, false);
+            atomic_store(&server->broken, true);
             return err;
         }
         server->initialized = false;
@@ -390,6 +392,7 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_new(dgx_tcl_call_t *call, dgx_tcl_s
     atomic_init(&server->advertising, false);
     atomic_init(&server->startup_error, 0);
     atomic_init(&server->synced, false);
+    atomic_init(&server->broken, false);
     server->stopped = xSemaphoreCreateBinary();
     server->worker = extra_io_acquire_network();
     bool ready = server->stopped && server->worker;
@@ -406,7 +409,10 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_service_new(dgx_tcl_call_t *call, dgx_tcl_
 {
     /* -server is an option; left out, it gives no server. */
     if (!server) return extra_error(call, ESP_ERR_INVALID_ARG);
-    if (atomic_load(&server->closing) || atomic_load(&server->busy) || atomic_load(&server->started)) return extra_error(call, ESP_ERR_INVALID_STATE);
+    /* A server whose host could not be deinitialized takes no new entries:
+     * they could never be freed before a restart. */
+    if (atomic_load(&server->closing) || atomic_load(&server->busy) || atomic_load(&server->started) ||
+        atomic_load(&server->broken)) return extra_error(call, ESP_ERR_INVALID_STATE);
     ble_uuid_any_t parsed;
     esp_err_t err = parse_uuid(uuid, &parsed);
     if (err != ESP_OK) return extra_error(call, err);
@@ -429,7 +435,8 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_characteristic_new(dgx_tcl_call_t *call, d
     /* -service is an option; left out, it gives no service. */
     if (!service) return extra_error(call, ESP_ERR_INVALID_ARG);
     dgx_tcl_ble_server_t *server = service->server;
-    if (!service_active(service) || atomic_load(&server->busy) || atomic_load(&server->started)) return extra_error(call, ESP_ERR_INVALID_STATE);
+    if (!service_active(service) || atomic_load(&server->busy) || atomic_load(&server->started) ||
+        atomic_load(&server->broken)) return extra_error(call, ESP_ERR_INVALID_STATE);
     if ((!read && !write) || (notify && !read) || (events && !write) || max_size <= 0 || max_size > 512 ||
         value.len > (size_t)max_size) return extra_error(call, ESP_ERR_INVALID_ARG);
     if (events && !call->tcl->config.ring) return dgx_tcl_error(call, DGX_TCL_LIT("BLE write events need a Tcl message ring"));
