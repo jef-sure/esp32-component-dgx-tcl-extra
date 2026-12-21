@@ -39,6 +39,8 @@ dgx_tcl_status_t dgx_tcl_pcnt_pcnt_new(dgx_tcl_call_t *call, int32_t low, int32_
     esp_err_t err = pcnt_new_unit(&config, &counter->unit);
     if (err == ESP_OK && accumulate) err = pcnt_unit_add_watch_point(counter->unit, low);
     if (err == ESP_OK && accumulate) err = pcnt_unit_add_watch_point(counter->unit, high);
+    /* ESP-IDF applies new watch points when the count is cleared. */
+    if (err == ESP_OK && accumulate) err = pcnt_unit_clear_count(counter->unit);
     if (err == ESP_OK && filter) {
         const pcnt_glitch_filter_config_t noise = {.max_glitch_ns = filter};
         err = pcnt_unit_set_glitch_filter(counter->unit, &noise);
