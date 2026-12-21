@@ -281,6 +281,21 @@ keyboard destroy
 
 `ready` checks whether a report can be sent. `report keys ?-modifiers mask? ?-timeout ms?` sends up to six HID usage codes, with the modifier bitmask from the USB HID keyboard specification. `tap key` sends a press and release; `release` sends an empty report. `text` converts ASCII characters using the US keyboard layout. Reports wait cooperatively for the host, with a default timeout of 1000 ms (10000 ms for text). Only one keyboard object can own the device.
 
+## BLE GATT server
+
+Enable `CONFIG_DGX_TCL_EXTRA_BLE_GATT`, `CONFIG_BT_ENABLED` and `CONFIG_BT_NIMBLE_ENABLED` on a BLE-capable target. Create the GATT services and characteristics before starting advertisements.
+
+```tcl
+ble_server create radio -device_name DGX
+ble_service create service -server radio -uuid 12345678-1234-5678-1234-56789abcdef0
+ble_characteristic create value -service service \
+    -uuid 12345678-1234-5678-1234-56789abcdef1 -notify true -max_size 3
+value set [binary format H* ff0000]
+radio start
+```
+
+`ble_server start ?-timeout ms?` (5000) waits for advertising, `stop` stops the host, `advertising` and `connected` report state. Advertising resumes after disconnection. One server owns the NimBLE host. A characteristic accepts `-read`, `-write`, `-notify`, `-events`, `-max_size` (512 bytes) and an initial binary `-value`. `get` and `set` read and replace its bytes, `notify` requests notification to subscribed clients. With `-events true` and a Tcl message ring, a derived class can implement `on_write count` and read the current value with `my get`. Services and characteristics are registered when the server starts; stop the server before adding new ones. The attributes use the ordinary unencrypted GATT read/write permissions.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.

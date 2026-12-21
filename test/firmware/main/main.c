@@ -29,7 +29,7 @@ void app_main(void)
     static dgx_tcl_t tcl;
     static dgx_tcl_unit_t module;
     dgx_tcl_config_t config = dgx_tcl_config_default(&memory);
-#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK) || defined(CONFIG_DGX_TCL_EXTRA_MQTT)
+#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK) || defined(CONFIG_DGX_TCL_EXTRA_MQTT) || defined(CONFIG_DGX_TCL_EXTRA_BLE_GATT)
     static dgx_tcl_ring_t messages;
     if (dgx_tcl_ring_init(&messages, 2048) != DGX_TCL_OK) return;
     config.ring = &messages;
@@ -51,7 +51,7 @@ void app_main(void)
 #ifdef DGX_EXTRA_LOOPBACK
     loopback_cleanup();
 #endif
-#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK) || defined(CONFIG_DGX_TCL_EXTRA_MQTT)
+#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK) || defined(CONFIG_DGX_TCL_EXTRA_MQTT) || defined(CONFIG_DGX_TCL_EXTRA_BLE_GATT)
     dgx_tcl_ring_deinit(&messages);
 #endif
 }

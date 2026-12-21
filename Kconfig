@@ -77,4 +77,11 @@ config DGX_TCL_EXTRA_USB_HID
     help
         Add the usb_keyboard class. Enable one TinyUSB HID interface.
 
+config DGX_TCL_EXTRA_BLE_GATT
+    bool "BLE GATT server"
+    depends on SOC_BLE_SUPPORTED
+    default n
+    help
+        Add BLE server, service and characteristic classes using NimBLE.
+
 endmenu

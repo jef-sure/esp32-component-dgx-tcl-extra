@@ -28,6 +28,9 @@ typedef struct dgx_tcl_http_client dgx_tcl_http_client_t;
 typedef struct dgx_tcl_i2s_tx dgx_tcl_i2s_tx_t;
 typedef struct dgx_tcl_pwm_audio dgx_tcl_pwm_audio_t;
 typedef struct dgx_tcl_usb_keyboard dgx_tcl_usb_keyboard_t;
+typedef struct dgx_tcl_ble_server dgx_tcl_ble_server_t;
+typedef struct dgx_tcl_ble_service dgx_tcl_ble_service_t;
+typedef struct dgx_tcl_ble_characteristic dgx_tcl_ble_characteristic_t;
 
 void dgx_tcl_adc_free(dgx_tcl_adc_t *adc);
 void dgx_tcl_pwm_free(dgx_tcl_pwm_t *pwm);
@@ -49,3 +52,6 @@ void dgx_tcl_http_client_free(dgx_tcl_http_client_t *client);
 void dgx_tcl_i2s_tx_free(dgx_tcl_i2s_tx_t *output);
 void dgx_tcl_pwm_audio_free(dgx_tcl_pwm_audio_t *output);
 void dgx_tcl_usb_keyboard_free(dgx_tcl_usb_keyboard_t *keyboard);
+void dgx_tcl_ble_server_free(dgx_tcl_ble_server_t *server);
+void dgx_tcl_ble_service_free(dgx_tcl_ble_service_t *service);
+void dgx_tcl_ble_characteristic_free(dgx_tcl_ble_characteristic_t *characteristic);

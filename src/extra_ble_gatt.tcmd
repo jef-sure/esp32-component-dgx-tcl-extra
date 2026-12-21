@@ -1,0 +1,19 @@
+prefix dgx_tcl_ble_gatt_
+include extra_priv.h
+type ble_server {dgx_tcl_ble_server_t *} dgx_tcl_ble_server_free
+type ble_service {dgx_tcl_ble_service_t *} dgx_tcl_ble_service_free
+type ble_characteristic {dgx_tcl_ble_characteristic_t *} dgx_tcl_ble_characteristic_free
+class ble_server ble_server
+constructor ble_server {-device_name any DGX}
+instance ble_server start {-timeout int 5000}
+instance ble_server stop
+instance ble_server connected
+instance ble_server advertising
+class ble_service ble_service
+constructor ble_service {-server ble_server} {-uuid any}
+class ble_characteristic ble_characteristic
+constructor ble_characteristic {-service ble_service} {-uuid any} {-read bool 1} {-write bool 1} {-notify bool 0} {-events bool 0} {-max_size int 512} {-value bytes {}}
+instance ble_characteristic get
+instance ble_characteristic set {value bytes}
+instance ble_characteristic notify
+callback ble_characteristic on_write count

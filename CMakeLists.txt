@@ -49,6 +49,9 @@ if(CONFIG_DGX_ENABLE_TCL)
     if(CONFIG_DGX_TCL_EXTRA_USB_HID)
         list(APPEND srcs "src/usb_keyboard.c")
     endif()
+    if(CONFIG_DGX_TCL_EXTRA_BLE_GATT)
+        list(APPEND srcs "src/ble_gatt.c")
+    endif()
     if(CONFIG_DGX_TCL_EXTRA_I2S_TX OR CONFIG_DGX_TCL_EXTRA_PWM_AUDIO)
         list(APPEND srcs "src/pcm.c")
     endif()
@@ -67,7 +70,7 @@ idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client mbedtls
+    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client mbedtls bt
 )
 
 if(CONFIG_DGX_ENABLE_TCL)
@@ -112,5 +115,8 @@ if(CONFIG_DGX_ENABLE_TCL)
     endif()
     if(CONFIG_DGX_TCL_EXTRA_USB_HID)
         dgx_tcl_commands(src/extra_usb_keyboard.tcmd INIT dgx_tcl_extra_usb_keyboard_init)
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_BLE_GATT)
+        dgx_tcl_commands(src/extra_ble_gatt.tcmd INIT dgx_tcl_extra_ble_gatt_init)
     endif()
 endif()
