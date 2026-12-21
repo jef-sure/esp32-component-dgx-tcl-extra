@@ -75,3 +75,6 @@ void dgx_tcl_websocket_client_free(dgx_tcl_websocket_client_t *client);
 
 typedef struct dgx_tcl_mcpwm dgx_tcl_mcpwm_t;
 void dgx_tcl_mcpwm_free(dgx_tcl_mcpwm_t *pwm);
+
+typedef struct dgx_tcl_i2s_rx dgx_tcl_i2s_rx_t;
+void dgx_tcl_i2s_rx_free(dgx_tcl_i2s_rx_t *input);

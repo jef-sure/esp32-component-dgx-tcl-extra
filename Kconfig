@@ -133,4 +133,9 @@ config DGX_TCL_EXTRA_MCPWM
     depends on SOC_MCPWM_SUPPORTED
     default n
 
+config DGX_TCL_EXTRA_I2S_RX
+    bool "I2S PCM capture"
+    depends on SOC_I2S_SUPPORTED
+    default n
+
 endmenu

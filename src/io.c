@@ -18,6 +18,7 @@ static pthread_mutex_t worker_lock = PTHREAD_MUTEX_INITIALIZER;
 static extra_io_worker_t *current_worker;
 static extra_io_worker_t *network_worker;
 static extra_io_worker_t *audio_worker;
+static extra_io_worker_t *capture_worker;
 
 static void job_release(extra_io_job_t *job)
 {
@@ -88,6 +89,11 @@ extra_io_worker_t *extra_io_acquire_network(void)
 extra_io_worker_t *extra_io_acquire_audio(void)
 {
     return acquire_worker(&audio_worker, "tcl_extra_audio");
+}
+
+extra_io_worker_t *extra_io_acquire_capture(void)
+{
+    return acquire_worker(&capture_worker, "tcl_extra_capture");
 }
 
 void extra_io_release(extra_io_worker_t *worker)

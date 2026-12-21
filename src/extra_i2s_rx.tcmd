@@ -1,0 +1,8 @@
+prefix dgx_tcl_i2s_rx_
+include extra_priv.h
+type i2s_rx {dgx_tcl_i2s_rx_t *} dgx_tcl_i2s_rx_free
+class i2s_rx i2s_rx
+constructor i2s_rx {-bclk int} {-ws int} {-din int} {-mclk int -1} {-port int -1} {-rate int 16000} {-bits int 16} {-slot {enum stereo left right} stereo} {-role {enum master slave} master}
+instance i2s_rx read {frames int} {-timeout int 1000}
+instance i2s_rx busy
+instance i2s_rx stop

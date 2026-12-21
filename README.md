@@ -345,3 +345,7 @@ Enable `CONFIG_DGX_TCL_EXTRA_WEBSOCKET_CLIENT`. `websocket_client create ws -uri
 ## MCPWM
 
 Enable `CONFIG_DGX_TCL_EXTRA_MCPWM`. `mcpwm create motor -pin 17 ?-pin_b 18? ?-group n? ?-frequency hz? ?-resolution hz? ?-center bool? ?-duty percent? ?-duty_b percent?` allocates a timer and one or two independently controlled outputs sharing its period. The default frequency is 1000 Hz and the counter resolution is 1 MHz. `-center` selects symmetric up/down counting. Outputs start low. `start` and `stop` enable the waveforms or hold both outputs low; `duty percent ?-output a|b?` sets a duty from 0 to 100. `frequency` returns the nominal frequency calculated from the configured counter resolution and period, and `running` reports whether the timer has been started.
+
+## I²S capture
+
+Enable `CONFIG_DGX_TCL_EXTRA_I2S_RX`. `i2s_rx create mic -bclk 21 -ws 22 -din 16 ?-mclk pin? ?-port n? ?-rate hz? ?-bits 16|32? ?-slot stereo|left|right? ?-role master|slave?` configures standard Philips I²S (16 kHz, stereo 16-bit, master by default). For microphones with 24-bit values in 32-bit slots, use `-bits 32` and the appropriate slot. `read frames ?-timeout ms?` captures PCM in a separate worker and returns whole frames as signed little-endian samples, interleaved for stereo. On timeout it returns the frames already received. `-1` waits indefinitely and `0` returns immediately without starting capture. `busy` reports an outstanding capture and `stop` cancels it. The capture and playback workers are independent.

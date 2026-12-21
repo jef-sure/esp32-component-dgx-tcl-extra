@@ -44,6 +44,8 @@ extra_io_worker_t *extra_io_acquire(void);
 extra_io_worker_t *extra_io_acquire_network(void);
 /* Playback has its own queue so a long clip does not delay a bus transfer. */
 extra_io_worker_t *extra_io_acquire_audio(void);
+/* Capture and playback can run concurrently on separate channels. */
+extra_io_worker_t *extra_io_acquire_capture(void);
 void extra_io_release(extra_io_worker_t *worker);
 void extra_io_enqueue(extra_io_worker_t *worker, extra_io_work_t *work);
 extra_io_job_t *extra_io_job_new(const uint8_t *input, size_t input_size, size_t output_size);

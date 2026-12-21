@@ -63,6 +63,9 @@ dgx_tcl_status_t dgx_tcl_extra_websocket_client_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_MCPWM is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_mcpwm_init(dgx_tcl_t *tcl);
 
+/* Available when CONFIG_DGX_TCL_EXTRA_I2S_RX is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_i2s_rx_init(dgx_tcl_t *tcl);
+
 /* Immutable PCM: unsigned 8-bit or signed little-endian 16-bit samples,
  * interleaved when channels is two. The descriptor and data must remain
  * valid for the lifetime of the interpreter and any outstanding playback. */
