@@ -232,6 +232,8 @@ static void host_reset(int reason)
     dgx_tcl_ble_server_t *server = current_server;
     atomic_store(&server->connected, false);
     atomic_store(&server->advertising, false);
+    /* The host syncs with the controller again; a stop must wait for it. */
+    atomic_store(&server->synced, false);
 }
 
 static void host_task(void *arg)
@@ -239,7 +241,9 @@ static void host_task(void *arg)
     dgx_tcl_ble_server_t *server = current_server;
     nimble_port_run();
     xSemaphoreGive(server->stopped);
-    nimble_port_freertos_deinit();
+    /* Not nimble_port_freertos_deinit(): it deletes the task named by a handle
+     * the next start may already have replaced with its own host task. */
+    vTaskDelete(NULL);
 }
 
 static esp_err_t stop_server(dgx_tcl_ble_server_t *server)
@@ -469,7 +473,9 @@ static dgx_tcl_status_t submit(dgx_tcl_call_t *call, dgx_tcl_ble_server_t *serve
 static esp_err_t start_server(extra_io_job_t *job)
 {
     dgx_tcl_ble_server_t *server = job->object;
-    if (atomic_load(&job->cancelled) || atomic_load(&server->closing)) return ESP_ERR_INVALID_STATE;
+    /* A stop that could not deinitialize the host leaves it initialized:
+     * stop again before starting. */
+    if (atomic_load(&job->cancelled) || atomic_load(&server->closing) || server->initialized) return ESP_ERR_INVALID_STATE;
     pthread_mutex_lock(&server->lock);
     esp_err_t err = make_definitions(server);
     pthread_mutex_unlock(&server->lock);
@@ -535,7 +541,8 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_start(dgx_tcl_call_t *call, dgx_tcl
 dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_stop(dgx_tcl_call_t *call, dgx_tcl_ble_server_t *self)
 {
     if (call->entry) return extra_io_resume(call);
-    if (!atomic_load(&self->started)) return extra_error(call, ESP_ERR_INVALID_STATE);
+    /* A host left initialized by a failed stop may be stopped again. */
+    if (!atomic_load(&self->started) && !self->initialized) return extra_error(call, ESP_ERR_INVALID_STATE);
     return submit(call, self, run_stop, 0);
 }
 

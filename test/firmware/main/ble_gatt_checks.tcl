@@ -54,9 +54,12 @@ try {
     live_value destroy
     live_service destroy
     churn_ble stop
-    ble_churn churn_ble 50
+    # Measured before any later destroy, which would free the entries itself.
     set grown [expr {$before - [ble_heap]}]
     if {$grown > 2048} {error "BLE entries keep memory after a stop: $grown bytes"}
+    ble_churn churn_ble 50
+    set grown [expr {$before - [ble_heap]}]
+    if {$grown > 2048} {error "BLE entries keep memory after a stop and churn: $grown bytes"}
 } finally {churn_ble destroy}
 # Destroying a server while it starts, then making a new one.
 for {set i 0} {[catch {ble_server create quick_ble -device_name DGX-Test}]} {incr i} {
