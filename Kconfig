@@ -122,6 +122,12 @@ config DGX_TCL_EXTRA_TCP_SOCKET
     bool "TCP socket"
     default n
 
+config DGX_TCL_EXTRA_MODBUS_TCP
+    bool "Modbus TCP client"
+    default n
+    help
+        Add the modbus_tcp_client class: a Modbus TCP client (master).
+
 config DGX_TCL_EXTRA_UDP_SOCKET
     bool "UDP socket"
     default n

@@ -342,6 +342,20 @@ Enable `CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`. `tcp_socket create sock ?-family ipv4|
 
 Enable `CONFIG_DGX_TCL_EXTRA_UDP_SOCKET` for `udp_socket create sock ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast bool?`. The socket binds immediately; `local` returns the address and port. `send host port data ?-timeout ms?` sends one datagram and returns its size. `receive ?-max_size n? ?-timeout ms?` returns address, port and binary data as a dictionary. An empty datagram is a valid dictionary with empty data, while an expired wait produces an empty result. A truncated datagram raises `ESP_ERR_INVALID_SIZE`.
 
+## Modbus TCP client
+
+Enable `CONFIG_DGX_TCL_EXTRA_MODBUS_TCP` for `modbus_tcp_client`, a Modbus TCP client (master). `modbus_tcp_client create plc ?-family ipv4|ipv6?` creates it unconnected. `connect host ?-port 502? ?-timeout ms?` resolves the host and connects in the network worker (5000 ms by default), `close` drops the connection and `connected` reports it.
+
+```tcl
+modbus_tcp_client create plc
+plc connect 192.168.1.20
+set levels [plc read_holding_registers 1 0 4]
+plc write_coil 1 8 true
+plc destroy
+```
+
+The requests are those of `modbus_rtu_client`: `read_coils`, `read_discrete_inputs`, `read_holding_registers`, `read_input_registers`, `write_coil`, `write_register`, `write_coils`, `write_registers`, `request` and `busy`, with the same limits, results and errors. The unit identifier takes 0 to 255; gateways use it to reach a serial device, and a server addressed directly usually accepts 1 or 255. Every request is answered on TCP, unit 0 included. An answer that arrives after its request timed out is recognized by its transaction number and dropped. When the server closes the connection, the request raises `ESP_ERR_INVALID_STATE` and `connected` becomes false; call `connect` again to continue. A request cut off in the middle of sending by its timeout also closes the connection.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.

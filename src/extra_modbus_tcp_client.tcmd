@@ -1,0 +1,18 @@
+prefix dgx_tcl_modbus_tcp_client_
+include extra_priv.h
+type modbus_tcp_client {dgx_tcl_modbus_tcp_client_t *} dgx_tcl_modbus_tcp_client_free
+class modbus_tcp_client modbus_tcp_client
+constructor modbus_tcp_client {-family {enum ipv4 ipv6} ipv4}
+instance modbus_tcp_client connect {host any} {-port int 502} {-timeout int 5000}
+instance modbus_tcp_client close
+instance modbus_tcp_client connected
+instance modbus_tcp_client read_coils {unit int} {address int} {count int} {-timeout int 1000}
+instance modbus_tcp_client read_discrete_inputs {unit int} {address int} {count int} {-timeout int 1000}
+instance modbus_tcp_client read_holding_registers {unit int} {address int} {count int} {-timeout int 1000}
+instance modbus_tcp_client read_input_registers {unit int} {address int} {count int} {-timeout int 1000}
+instance modbus_tcp_client write_coil {unit int} {address int} {value bool} {-timeout int 1000}
+instance modbus_tcp_client write_register {unit int} {address int} {value int} {-timeout int 1000}
+instance modbus_tcp_client write_coils {unit int} {address int} {values list} {-timeout int 1000}
+instance modbus_tcp_client write_registers {unit int} {address int} {values list} {-timeout int 1000}
+instance modbus_tcp_client request {unit int} {function int} {data bytes} {-timeout int 1000}
+instance modbus_tcp_client busy

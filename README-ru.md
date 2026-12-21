@@ -342,6 +342,20 @@ meter destroy
 
 Включите `CONFIG_DGX_TCL_EXTRA_UDP_SOCKET` для `udp_socket create sock ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast bool?`. Сокет сразу привязывается к адресу, `local` возвращает адрес и порт. `send host port data ?-timeout ms?` отправляет одну датаграмму и возвращает её размер. `receive ?-max_size n? ?-timeout ms?` возвращает словарь с адресом, портом и двоичными данными. Пустая датаграмма возвращается словарём с пустыми данными, таймаут — пустым результатом. Обрезанная датаграмма вызывает `ESP_ERR_INVALID_SIZE`.
 
+## Клиент Modbus TCP
+
+Набор `CONFIG_DGX_TCL_EXTRA_MODBUS_TCP` добавляет класс `modbus_tcp_client` - клиент (master) Modbus TCP. `modbus_tcp_client create plc ?-family ipv4|ipv6?` создаёт его без подключения. `connect host ?-port 502? ?-timeout ms?` разрешает имя и подключается в сетевой задаче (по умолчанию не дольше 5000 мс), `close` закрывает соединение, `connected` сообщает о нём.
+
+```tcl
+modbus_tcp_client create plc
+plc connect 192.168.1.20
+set levels [plc read_holding_registers 1 0 4]
+plc write_coil 1 8 true
+plc destroy
+```
+
+Запросы те же, что у `modbus_rtu_client`: `read_coils`, `read_discrete_inputs`, `read_holding_registers`, `read_input_registers`, `write_coil`, `write_register`, `write_coils`, `write_registers`, `request` и `busy`, с теми же ограничениями, результатами и ошибками. Идентификатор устройства принимает значения от 0 до 255; шлюзы по нему передают запрос последовательному устройству, а сервер, к которому обращаются напрямую, обычно принимает 1 или 255. По TCP отвечают на каждый запрос, в том числе с адресом 0. Ответ, пришедший после истечения срока своего запроса, узнаётся по номеру транзакции и отбрасывается. Если сервер закрыл соединение, запрос завершается ошибкой `ESP_ERR_INVALID_STATE`, а `connected` возвращает false; для продолжения снова вызовите `connect`. Запрос, прерванный сроком посреди отправки, тоже закрывает соединение.
+
 ## Ошибки
 
 Известные при сборке неверные опции и типы значений проверяет компилятор `dgx_tclc`. Ошибки во время работы, в том числе ошибки драйверов ESP-IDF, передаются через исключения Tcl.

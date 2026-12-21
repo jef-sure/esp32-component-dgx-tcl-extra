@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include "socket_priv.h"
 #include "io.h"
+#include "tcp_connect.h"
 #include "extra_tcp_socket_tcl.h"
 
 struct dgx_tcl_tcp_socket {
@@ -78,61 +79,26 @@ dgx_tcl_status_t dgx_tcl_tcp_socket_tcp_socket_new(dgx_tcl_call_t *call, dgx_tcl
     return sock ? dgx_tcl_return_instance(call, sock) : extra_error(call, ESP_ERR_NO_MEM);
 }
 
-static bool connect_cancelled(extra_io_job_t *job)
+static bool connect_cancelled(void *arg)
 {
+    extra_io_job_t *job = arg;
     dgx_tcl_tcp_socket_t *sock = job->object;
     return atomic_load(&job->cancelled) || atomic_load(&sock->cancel_connect);
-}
-
-static int connect_one(extra_io_job_t *job, const struct addrinfo *address, int64_t deadline)
-{
-    int fd = socket(address->ai_family, SOCK_STREAM, IPPROTO_TCP);
-    if (fd < 0) return -1;
-    if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {close(fd); return -1;}
-    if (connect(fd, address->ai_addr, address->ai_addrlen) == 0) return fd;
-    if (errno == EINPROGRESS || extra_socket_would_block(errno)) {
-        while (!connect_cancelled(job) && esp_timer_get_time() < deadline) {
-            fd_set writable, errors;
-            FD_ZERO(&writable); FD_SET(fd, &writable);
-            FD_ZERO(&errors); FD_SET(fd, &errors);
-            struct timeval delay = {.tv_usec = 20000};
-            int n = select(fd + 1, NULL, &writable, &errors, &delay);
-            if (n < 0 && !extra_socket_would_block(errno)) break;
-            if (n > 0) {
-                int problem;
-                socklen_t size = sizeof problem;
-                if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &problem, &size) == 0 && !problem) return fd;
-                break;
-            }
-        }
-    }
-    close(fd);
-    return -1;
 }
 
 static esp_err_t run_connect(extra_io_job_t *job)
 {
     dgx_tcl_tcp_socket_t *sock = job->object;
     if (connect_cancelled(job)) return ESP_ERR_INVALID_STATE;
-    int64_t deadline = extra_socket_deadline(job->timeout);
-    char port[8];
-    snprintf(port, sizeof port, "%u", (unsigned)job->argument);
-    struct addrinfo hints = {.ai_family = sock->family, .ai_socktype = SOCK_STREAM};
-    struct addrinfo *addresses;
-    if (getaddrinfo((char *)job->data, port, &hints, &addresses)) return ESP_ERR_NOT_FOUND;
-    int fd = -1;
-    for (struct addrinfo *address = addresses; address && !connect_cancelled(job) && esp_timer_get_time() < deadline; address = address->ai_next) {
-        fd = connect_one(job, address, deadline);
-        if (fd >= 0) break;
-    }
-    freeaddrinfo(addresses);
+    esp_err_t err;
+    int fd = extra_tcp_connect(sock->family, (char *)job->data, (uint16_t)job->argument,
+        extra_socket_deadline(job->timeout), connect_cancelled, job, &err);
     pthread_mutex_lock(&sock->lock);
     bool cancelled = connect_cancelled(job);
     if (fd >= 0 && !cancelled) atomic_store(&sock->fd, fd);
     pthread_mutex_unlock(&sock->lock);
     if (cancelled) {if (fd >= 0) close(fd); return ESP_ERR_INVALID_STATE;}
-    if (fd < 0) return esp_timer_get_time() >= deadline ? ESP_ERR_TIMEOUT : ESP_FAIL;
-    return ESP_OK;
+    return err;
 }
 
 static void release_connect(void *object)
