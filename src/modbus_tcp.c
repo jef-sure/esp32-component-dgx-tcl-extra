@@ -85,7 +85,9 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
         if (request->sent < total) return ESP_ERR_NOT_FINISHED;
         request->phase = PHASE_RECEIVING;
     }
-    for (;;) {
+    /* One read per entry: a server that keeps sending answers to other
+     * transactions must not hold the script past its timeout. */
+    for (bool read = false;; read = true) {
         while (client->buffered >= 7) {
             size_t length = be16(client->stream + 4);
             if (be16(client->stream + 2) != 0 || length < 2 || length > MODBUS_PDU_MAX + 1) {
@@ -107,6 +109,7 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
             memmove(client->stream, client->stream + total, client->buffered);
             if (ours) return ESP_OK;
         }
+        if (read) return ESP_ERR_NOT_FINISHED;
         int n = recv(fd, client->stream + client->buffered, sizeof client->stream - client->buffered, MSG_DONTWAIT);
         if (n > 0) {
             client->buffered += n;
