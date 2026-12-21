@@ -108,6 +108,32 @@ static int access_characteristic(uint16_t conn, uint16_t attr, struct ble_gatt_a
     return result;
 }
 
+/* Frees destroyed characteristics, and destroyed services left without
+ * characteristics, once no GATT table refers to them. Called with the
+ * server lock held. */
+static void prune_destroyed(dgx_tcl_ble_server_t *server)
+{
+    if (server->definitions || atomic_load(&server->started)) return;
+    for (dgx_tcl_ble_service_t **link = &server->services; *link;) {
+        dgx_tcl_ble_service_t *service = *link;
+        for (dgx_tcl_ble_characteristic_t **chr_link = &service->characteristics; *chr_link;) {
+            dgx_tcl_ble_characteristic_t *chr = *chr_link;
+            if (chr->active) {
+                chr_link = &chr->next;
+                continue;
+            }
+            *chr_link = chr->next;
+            free(chr);
+        }
+        if (service->active || service->characteristics) {
+            link = &service->next;
+            continue;
+        }
+        *link = service->next;
+        free(service);
+    }
+}
+
 static void clear_definitions(dgx_tcl_ble_server_t *server)
 {
     if (!server->definitions) return;
@@ -236,6 +262,7 @@ static esp_err_t stop_server(dgx_tcl_ble_server_t *server)
     atomic_store(&server->connected, false);
     pthread_mutex_lock(&server->lock);
     clear_definitions(server);
+    prune_destroyed(server);
     pthread_mutex_unlock(&server->lock);
     return ESP_OK;
 }
@@ -289,6 +316,7 @@ void dgx_tcl_ble_service_free(dgx_tcl_ble_service_t *service)
     dgx_tcl_ble_server_t *server = service->server;
     pthread_mutex_lock(&server->lock);
     service->active = false;
+    if (!atomic_load(&server->busy)) prune_destroyed(server);
     pthread_mutex_unlock(&server->lock);
     release_server(server);
 }
@@ -298,6 +326,7 @@ void dgx_tcl_ble_characteristic_free(dgx_tcl_ble_characteristic_t *characteristi
     dgx_tcl_ble_server_t *server = characteristic->service->server;
     pthread_mutex_lock(&server->lock);
     characteristic->active = false;
+    if (!atomic_load(&server->busy)) prune_destroyed(server);
     pthread_mutex_unlock(&server->lock);
     release_server(server);
 }
