@@ -1,0 +1,28 @@
+{
+    "version": 3,
+    "vendor": {"jef-sure/boards": {"made by": "board_select.py --again .", "follows": "tutorial_st77916"}},
+    "configurePresets": [
+        {
+            "name": "default",
+            "displayName": "The current board: ESP32-S3 DevKit with a round 1.53-inch ST77916 for dgx_tcl_s3_tutorial_screen",
+            "generator": "Ninja",
+            "binaryDir": "build/tutorial_st77916",
+            "cacheVariables": {
+                "BOARD": "tutorial_st77916",
+                "IDF_TARGET": "esp32s3",
+                "SDKCONFIG": "sdkconfig.tutorial_st77916"
+            }
+        },
+        {
+            "name": "tutorial_st77916",
+            "displayName": "ESP32-S3 DevKit with a round 1.53-inch ST77916 for dgx_tcl_s3_tutorial_screen",
+            "generator": "Ninja",
+            "binaryDir": "build/tutorial_st77916",
+            "cacheVariables": {
+                "BOARD": "tutorial_st77916",
+                "IDF_TARGET": "esp32s3",
+                "SDKCONFIG": "sdkconfig.tutorial_st77916"
+            }
+        }
+    ]
+}

@@ -1,0 +1,19 @@
+{
+    "format": "jef-sure/boards",
+    "format_version": 2,
+    "kind": "project",
+    "name": "tutorial_st77916",
+    "extends": "esp32s3_devkit",
+    "title": "ESP32-S3 DevKit with a round 1.53-inch ST77916",
+    "description": "The round 360x360 display of the screen lessons, connected to the ESP32-S3 DevKit by wires on QSPI",
+    "buses": {
+        "qspi": {"spi2": {"hz": 40000000, "d0": 11, "d1": 13, "d2": 14, "d3": 9, "sclk": 12}}
+    },
+    "modules": {
+        "screen": {
+            "module": "tft153_st77916",
+            "on": {"qspi.spi2": {"cs": 10}},
+            "pins": {"rst": 8, "backlight": {"gpio": 18, "active": "high"}, "te": 17}
+        }
+    }
+}

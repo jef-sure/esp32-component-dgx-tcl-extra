@@ -1,0 +1,225 @@
+dependencies:
+  espressif/json_generator:
+    component_hash: c24b782de6b3681540ae5a50cdd5212eb09cefec78b374fbe417e7d1fcf5a23d
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 2.0.0
+  espressif/mdns:
+    component_hash: b5b30022c46302eab89c1d2e3b6fb5918a627563a7462f0ee284b22b9a934967
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.14.0
+  espressif/network_provisioning:
+    component_hash: 870326549f936b1c1b7afbaedcecb6b11018f01692348c6b64c142ed8655d168
+    dependencies:
+    - name: espressif/json_generator
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^2.0.0
+    - name: idf
+      require: private
+      version: '>=5.1'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.5.0
+  idf:
+    source:
+      type: idf
+    version: 6.1.0
+  jef-sure/board-setup:
+    component_hash: 53ec84f73f72a3e83492ae13f3c9db76e16cc2bb5e20e4b8531ad75c66743258
+    dependencies:
+    - name: espressif/mdns
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: target != linux
+      version: ^1.4.0
+    - name: espressif/network_provisioning
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: target != linux
+      version: ^1.4.0
+    - name: idf
+      require: private
+      version: '>=5.5'
+    - name: jef-sure/dgx
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^0.12.21
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32
+    - esp32s2
+    - esp32s3
+    - esp32c2
+    - esp32c3
+    - esp32c5
+    - esp32c6
+    - esp32c61
+    - linux
+    version: 0.1.0
+  jef-sure/boards:
+    component_hash: 2ca47d2d8f9e92900fd0862cadc822910fd26fe748797c234469ffcb0ed8a6a8
+    dependencies:
+    - matches:
+      - if: $CONFIG{BOARD_TOUCH_XPT2046} == 1
+      name: atanisoft/esp_lcd_touch_xpt2046
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^1.0.6
+    - matches:
+      - if: $CONFIG{BOARD_SENSOR_BME280} == 1
+      name: espressif/bme280
+      registry_url: https://components.espressif.com
+      require: private
+      version: ~0.1.1
+    - matches:
+      - if: $CONFIG{BOARD_SOUND_ES8311} == 1
+      name: espressif/esp_codec_dev
+      registry_url: https://components.espressif.com
+      require: private
+      version: ~1.6.2
+    - matches:
+      - if: $CONFIG{BOARD_RADIO_ESP_HOSTED} == 1
+      name: espressif/esp_hosted
+      registry_url: https://components.espressif.com
+      require: private
+      version: ~3.0.9
+    - matches:
+      - if: $CONFIG{BOARD_TOUCH_AXS15231B} == 1
+      name: espressif/esp_lcd_axs15231b
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^2.1.1
+    - matches:
+      - if: $CONFIG{BOARD_TOUCH_CST816S} == 1
+      name: espressif/esp_lcd_touch_cst816s
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^1.1.1
+    - matches:
+      - if: $CONFIG{BOARD_TOUCH_GT911} == 1
+      name: espressif/esp_lcd_touch_gt911
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^1.1.1
+    - matches:
+      - if: $CONFIG{BOARD_RADIO_ESP_HOSTED} == 1
+      name: espressif/esp_wifi_remote
+      registry_url: https://components.espressif.com
+      require: private
+      rules:
+      - if: idf_version <6.1
+      version: ^1.3.1
+    - matches:
+      - if: $CONFIG{BOARD_SENSOR_BME280} == 1
+      name: espressif/i2c_bus
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=1.3.0,<2.0.0'
+    - name: idf
+      require: private
+      version: '>=5.5.0'
+    - matches:
+      - if: $CONFIG{BOARD_DISPLAY_GRAPHICS} == 1
+      name: jef-sure/dgx
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=0.10.12,<0.13.0'
+    - matches:
+      - if: $CONFIG{BOARD_TOUCH} == 1
+      name: jef-sure/dgx-di
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=0.1.5,<0.3.0'
+    - matches:
+      - if: $CONFIG{BOARD_DISPLAY_HD44780} == 1
+      name: jef-sure/hd44780
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^0.1.2
+    - matches:
+      - if: $CONFIG{BOARD_SENSOR_AHTXX} == 1
+      name: k0i05/esp_ahtxx
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=1.2.7,<1.2.8'
+    - matches:
+      - if: $CONFIG{BOARD_SENSOR_BMP280} == 1
+      name: k0i05/esp_bmp280
+      registry_url: https://components.espressif.com
+      require: private
+      version: ~1.2.7
+    - matches:
+      - if: $CONFIG{BOARD_SENSOR_MPU6050} == 1
+      name: k0i05/esp_mpu6050
+      registry_url: https://components.espressif.com
+      require: private
+      version: ~1.2.7
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 0.2.9
+  jef-sure/dgx:
+    component_hash: 663c524f3f3e15033efea378bb9dc1d073b7f5b185463d21f30427d692540308
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.2.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 0.12.23
+  jef-sure/dgx-tcl-extra:
+    dependencies:
+    - name: idf
+      version: '>=5.2.0'
+    - name: jef-sure/dgx
+      require: public
+      version: ^0.12.21
+    - matches:
+      - if: $CONFIG{DGX_TCL_EXTRA_LED_STRIP} == True
+      name: espressif/led_strip
+      require: private
+      version: ^3.0.3
+    - matches:
+      - if: $CONFIG{DGX_TCL_EXTRA_MDNS} == True
+      name: espressif/mdns
+      require: private
+      version: ^1.14.0
+    - name: espressif/mqtt
+      require: private
+      rules:
+      - if: idf_version >=6.0
+      - if: $CONFIG{DGX_TCL_EXTRA_MQTT} == True
+      version: ^1.0.0
+    - name: espressif/esp_tinyusb
+      require: private
+      rules:
+      - if: target in [esp32s2, esp32s3, esp32p4, esp32h4, esp32s31]
+      - if: $CONFIG{DGX_TCL_EXTRA_USB_HID} == True
+      version: ^2.0.0
+    source:
+      path: ../..
+      type: local
+    version: 0.1.0
+direct_dependencies:
+- idf
+- jef-sure/board-setup
+- jef-sure/boards
+- jef-sure/dgx-tcl-extra
+manifest_hash: 8923cb0e323d6e2e299294d0f99a07f28ebaff7baf11ac723f3f8faf31e7b751
+target: esp32s3
+version: 3.0.0

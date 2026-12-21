@@ -1,0 +1,12 @@
+CONFIG_DGX_ENABLE_TCL=y
+CONFIG_DGX_ENABLE_VSCREEN=y
+CONFIG_DGX_TCL_EXTRA_CLOCK=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# board-setup of the clock lesson: Wi-Fi from a phone over BLE
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+# Wi-Fi, Bluetooth and the drawing take more than the 1500 KB of the large table; the 16 MB of flash
+# of the board leave room for an application of 3 MB.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

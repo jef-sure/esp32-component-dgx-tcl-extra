@@ -1,0 +1,23 @@
+# The boards of this program, made by tools/board_select.py from boards/: do not edit by hand.
+# jef-sure/boards offers "A board of this program" in its choice; this choice says which, and its boards
+# raise the hidden symbols of jef-sure/boards by selecting their *_BY_PROGRAM.
+choice BOARD_PROGRAM_SELECT
+    prompt "Board of this program"
+    depends on BOARD_SELECT_PROGRAM
+
+config BOARD_SELECT_TUTORIAL_ST77916
+    bool "ESP32-S3 DevKit with a round 1.53-inch ST77916: 360x360 ST77916"
+    depends on IDF_TARGET_ESP32S3
+    select DGX_ENABLE_SPI
+    select DGX_ENABLE_ST77916
+    select BOARD_DISPLAY_GRAPHICS_BY_PROGRAM
+    help
+        The round 360x360 display of the screen lessons, connected to the
+        ESP32-S3 DevKit by wires on QSPI.
+
+endchoice
+
+config BOARD_TUTORIAL_ST77916
+    int
+    default 1 if BOARD_SELECT_TUTORIAL_ST77916
+    default 0

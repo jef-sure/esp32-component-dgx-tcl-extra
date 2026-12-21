@@ -1,0 +1,19 @@
+# board_select.py tutorial_st77916
+# from jef-sure/boards 0.2.9, commit 5866b7a: board_select.py --again PROJECT_DIR makes it again when the component changes
+# The board of this project, chosen by tools/board_select.py of jef-sure/boards: tutorial_st77916
+# Read before the project's own sdkconfig.defaults. Made from the data of the component: do not edit,
+# run board_select.py again to change the board.
+# ESP32-S3 DevKit: what its chip and its memory need, read before the program's own
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_BOARD_SELECT_PROGRAM=y
+CONFIG_BOARD_SELECT_TUTORIAL_ST77916=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# 8 MB octal PSRAM
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# The stack of app_main, in bytes
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
