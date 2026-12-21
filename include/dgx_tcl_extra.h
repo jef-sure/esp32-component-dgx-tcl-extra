@@ -54,6 +54,8 @@ dgx_tcl_status_t dgx_tcl_extra_uart_rs485_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_twai_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_TCP_SOCKET is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_tcp_socket_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_UDP_SOCKET is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_udp_socket_init(dgx_tcl_t *tcl);
 
 /* Immutable PCM: unsigned 8-bit or signed little-endian 16-bit samples,
  * interleaved when channels is two. The descriptor and data must remain

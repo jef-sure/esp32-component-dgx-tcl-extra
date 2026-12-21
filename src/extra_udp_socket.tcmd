@@ -1,0 +1,8 @@
+prefix dgx_tcl_udp_socket_
+include extra_priv.h
+type udp_socket {dgx_tcl_udp_socket_t *} dgx_tcl_udp_socket_free
+class udp_socket udp_socket
+constructor udp_socket {-family {enum ipv4 ipv6} ipv4} {-address any {}} {-port int 0} {-broadcast bool 0}
+instance udp_socket local
+instance udp_socket send {host any} {port int} {data bytes} {-timeout int 1000}
+instance udp_socket receive {-max_size int 2048} {-timeout int 0}

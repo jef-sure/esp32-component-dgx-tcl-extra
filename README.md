@@ -318,6 +318,8 @@ Enable `CONFIG_DGX_TCL_EXTRA_TWAI`. `twai create can -tx 21 -rx 22 ?-port n? ?-b
 
 Enable `CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`. `tcp_socket create sock ?-family ipv4|ipv6?` creates a reusable socket. `connect host port ?-timeout ms?` resolves the host and connects; `listen ?-address address? ?-port port? ?-backlog n?` binds and listens (port 0 selects a free port). `accept client ?-timeout ms?` creates a connected socket. `local` and `peer` return address/port dictionaries. `read count` and `write data` accept `-timeout` and transfer binary bytes, returning a partial result on timeout. `eof` reports a peer closure; `close` releases the descriptor and permits reconnecting.
 
+Enable `CONFIG_DGX_TCL_EXTRA_UDP_SOCKET` for `udp_socket create sock ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast bool?`. The socket binds immediately; `local` returns the address and port. `send host port data ?-timeout ms?` sends one datagram and returns its size. `receive ?-max_size n? ?-timeout ms?` returns address, port and binary data as a dictionary. An empty datagram is a valid dictionary with empty data, while an expired wait produces an empty result. A truncated datagram raises `ESP_ERR_INVALID_SIZE`.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.

@@ -153,3 +153,5 @@ idf.py -B build-external -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.external -D 
 ## TCP
 
 Добавьте `sdkconfig.tcp_socket.defaults`. Сценарий открывает сервер и клиента на loopback, передаёт двоичные данные, проверяет EOF и повторное открытие.
+
+При `sdkconfig.udp_socket.defaults` проверяются двоичные и пустые датаграммы, переполнение приёмного буфера и таймаут на loopback.

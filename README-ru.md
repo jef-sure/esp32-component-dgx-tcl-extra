@@ -318,6 +318,8 @@ radio start
 
 Включите `CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`. `tcp_socket create sock ?-family ipv4|ipv6?` создаёт сокет. `connect host port ?-timeout ms?` разрешает имя и подключается; `listen ?-address address? ?-port port? ?-backlog n?` привязывает адрес и открывает порт (0 выбирает свободный). `accept client ?-timeout ms?` создаёт подключённый сокет. `local` и `peer` возвращают словари с адресом и портом. `read count` и `write data` принимают `-timeout`, передают двоичные байты и возвращают частичный результат при таймауте. `eof` сообщает о закрытии стороны собеседника, `close` освобождает дескриптор и позволяет подключиться снова.
 
+Включите `CONFIG_DGX_TCL_EXTRA_UDP_SOCKET` для `udp_socket create sock ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast bool?`. Сокет сразу привязывается к адресу, `local` возвращает адрес и порт. `send host port data ?-timeout ms?` отправляет одну датаграмму и возвращает её размер. `receive ?-max_size n? ?-timeout ms?` возвращает словарь с адресом, портом и двоичными данными. Пустая датаграмма возвращается словарём с пустыми данными, таймаут — пустым результатом. Обрезанная датаграмма вызывает `ESP_ERR_INVALID_SIZE`.
+
 ## Ошибки
 
 Известные при сборке неверные опции и типы значений проверяет компилятор `dgx_tclc`. Ошибки во время работы, в том числе ошибки драйверов ESP-IDF, передаются через исключения Tcl.

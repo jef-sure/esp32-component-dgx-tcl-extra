@@ -37,6 +37,7 @@ typedef struct dgx_tcl_rmt_rx dgx_tcl_rmt_rx_t;
 typedef struct dgx_tcl_uart_rs485 dgx_tcl_uart_rs485_t;
 typedef struct dgx_tcl_twai dgx_tcl_twai_t;
 typedef struct dgx_tcl_tcp_socket dgx_tcl_tcp_socket_t;
+typedef struct dgx_tcl_udp_socket dgx_tcl_udp_socket_t;
 
 void dgx_tcl_adc_free(dgx_tcl_adc_t *adc);
 void dgx_tcl_pwm_free(dgx_tcl_pwm_t *pwm);
@@ -67,3 +68,4 @@ void dgx_tcl_rmt_rx_free(dgx_tcl_rmt_rx_t *input);
 void dgx_tcl_uart_rs485_free(dgx_tcl_uart_rs485_t *serial);
 void dgx_tcl_twai_free(dgx_tcl_twai_t *bus);
 void dgx_tcl_tcp_socket_free(dgx_tcl_tcp_socket_t *socket);
+void dgx_tcl_udp_socket_free(dgx_tcl_udp_socket_t *socket);

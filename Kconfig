@@ -114,4 +114,8 @@ config DGX_TCL_EXTRA_TCP_SOCKET
     bool "TCP socket"
     default n
 
+config DGX_TCL_EXTRA_UDP_SOCKET
+    bool "UDP socket"
+    default n
+
 endmenu
