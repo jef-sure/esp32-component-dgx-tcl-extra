@@ -5,6 +5,7 @@
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
+#include "soc/soc_caps.h"
 #include "extra_rmt_rx_tcl.h"
 
 struct dgx_tcl_rmt_rx {
@@ -51,6 +52,9 @@ void dgx_tcl_rmt_rx_free(dgx_tcl_rmt_rx_t *input)
 dgx_tcl_status_t dgx_tcl_rmt_rx_rmt_rx_new(dgx_tcl_call_t *call, int32_t pin, int32_t resolution, bool invert, int32_t symbols)
 {
     if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_GPIO(pin) || resolution <= 0 || symbols <= 0 ||
+#if !SOC_RMT_SUPPORT_RX_PINGPONG
+        symbols > SOC_RMT_MEM_WORDS_PER_CHANNEL * SOC_RMT_CHANNELS_PER_GROUP ||
+#endif
         (size_t)symbols > SIZE_MAX / sizeof(rmt_symbol_word_t)) return extra_error(call, ESP_ERR_INVALID_ARG);
     dgx_tcl_rmt_rx_t *input = heap_caps_calloc(1, sizeof *input, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!input) return extra_error(call, ESP_ERR_NO_MEM);
@@ -61,8 +65,17 @@ dgx_tcl_status_t dgx_tcl_rmt_rx_rmt_rx_new(dgx_tcl_call_t *call, int32_t pin, in
     input->buffer = heap_caps_malloc(symbols * sizeof *input->buffer, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     esp_err_t err = ESP_ERR_NO_MEM;
     if (input->buffer) {
+#if SOC_RMT_SUPPORT_RX_PINGPONG
+        /* The driver refills the user buffer from one block in ping-pong mode. */
+        size_t block = SOC_RMT_MEM_WORDS_PER_CHANNEL;
+#else
+        /* Without ping-pong the hardware memory holds the whole frame, and
+         * the driver truncates longer frames silently. Reserve enough blocks. */
+        size_t block = ((size_t)symbols + SOC_RMT_MEM_WORDS_PER_CHANNEL - 1) / SOC_RMT_MEM_WORDS_PER_CHANNEL *
+            SOC_RMT_MEM_WORDS_PER_CHANNEL;
+#endif
         const rmt_rx_channel_config_t config = {.gpio_num = pin, .clk_src = RMT_CLK_SRC_DEFAULT,
-            .resolution_hz = resolution, .mem_block_symbols = 64, .flags.invert_in = invert};
+            .resolution_hz = resolution, .mem_block_symbols = block, .flags.invert_in = invert};
         err = rmt_new_rx_channel(&config, &input->channel);
     }
     if (err == ESP_OK) {

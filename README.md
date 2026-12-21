@@ -304,7 +304,7 @@ Enable `CONFIG_DGX_TCL_EXTRA_PCNT` on chips with PCNT. `pcnt create counter ?-lo
 
 Enable `CONFIG_DGX_TCL_EXTRA_RMT_TX`. `rmt_tx create tx -pin 17 ?-resolution hz? ?-invert bool? ?-idle bool?` creates a transmitter with a default resolution of 1 MHz. `send pulses ?-timeout ms?` takes a flat list of duration-in-ticks and level (0 or 1) pairs; durations are 1–32767. It waits cooperatively for transmission and returns the pulse count. `busy` reports an outstanding transmission.
 
-Enable `CONFIG_DGX_TCL_EXTRA_RMT_RX` for `rmt_rx create rx -pin 16 ?-resolution hz? ?-invert bool? ?-symbols count?` (1 MHz and 256 symbols by default). `receive ?-min_ns ns? ?-max_ns ns? ?-timeout ms?` waits for a complete pulse sequence, returning duration-in-ticks and level pairs, or an empty list on timeout. A timeout of -1 waits indefinitely. `busy` reports an active reception.
+Enable `CONFIG_DGX_TCL_EXTRA_RMT_RX` for `rmt_rx create rx -pin 16 ?-resolution hz? ?-invert bool? ?-symbols count?` (1 MHz and 256 symbols by default). `receive ?-min_ns ns? ?-max_ns ns? ?-timeout ms?` waits for a complete pulse sequence, returning duration-in-ticks and level pairs, or an empty list on timeout. A timeout of -1 waits indefinitely. `busy` reports an active reception. On ESP32 and ESP32-S2 the receiver keeps the whole frame in RMT memory: every 64 symbols of `-symbols` take the memory of one RMT channel (8 channels on ESP32, 4 on ESP32-S2), so `-symbols 64` leaves the other channels free. Chips with ping-pong reception use one block for any `-symbols`.
 
 ## RS-485
 
