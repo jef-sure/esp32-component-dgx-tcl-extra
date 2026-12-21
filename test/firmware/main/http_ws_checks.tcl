@@ -1,0 +1,33 @@
+http_server create ws_web -port 8083 -ws_path /ws
+tcp_socket create ws_peer
+try {
+    ws_peer connect 127.0.0.1 8083
+    ws_peer write "GET /ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    set headers {}
+    for {set i 0} {$i < 1024 && [string first "\r\n\r\n" $headers] < 0} {incr i} {
+        set byte [ws_peer read 1 -timeout 1000]
+        if {$byte eq {}} break
+        append headers $byte
+    }
+    if {![string match {HTTP/1.1 101*} $headers]} {error "WebSocket handshake"}
+    set event [ws_web ws_wait -timeout 1000]
+    if {[dict get $event event] ne "open"} {error "WebSocket open event"}
+    set client [dict get $event client]
+    if {[ws_web ws_clients] ne [list $client]} {error "WebSocket clients"}
+    ws_peer write [binary format H* 02820102030401fd808201020304817d]
+    set event [ws_web ws_wait -timeout 1000]
+    binary scan [dict get $event data] H* contents
+    if {[dict get $event event] ne "message" || [dict get $event type] ne "binary" || $contents ne "00ff807f"} {error "WebSocket fragmented data"}
+    ws_web ws_send $client [binary format H* 00ff807f] -type binary
+    binary scan [ws_peer read 6 -timeout 1000] H* contents
+    if {$contents ne "820400ff807f"} {error "WebSocket pushed data"}
+    ws_peer close
+    set event [ws_web ws_wait -timeout 1000]
+    if {[dict get $event event] ne "close" || [ws_web ws_clients] ne {}} {error "WebSocket close event"}
+    if {![catch {ws_web ws_send $client stale}]} {error "WebSocket stale client"}
+    if {[ws_web ws_lost] != 0} {error "WebSocket events lost"}
+} finally {
+    ws_peer destroy
+    ws_web destroy
+}
+puts "HTTP WebSocket handshake, fragmentation, push and close checks passed"

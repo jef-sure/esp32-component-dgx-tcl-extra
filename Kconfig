@@ -118,4 +118,10 @@ config DGX_TCL_EXTRA_UDP_SOCKET
     bool "UDP socket"
     default n
 
+config DGX_TCL_EXTRA_HTTP_WS
+    bool "HTTP server WebSocket endpoint"
+    depends on DGX_TCL_EXTRA_HTTP_SERVER
+    select HTTPD_WS_SUPPORT
+    default n
+
 endmenu

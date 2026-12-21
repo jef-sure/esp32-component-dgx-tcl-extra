@@ -333,3 +333,7 @@ try {
 ```
 
 The component's test firmware in `test/firmware` builds the five sets against a local checkout of DGX beside this repository. It checks invalid constructor arguments without choosing board pins.
+
+### WebSocket server
+
+Enable `CONFIG_DGX_TCL_EXTRA_HTTP_WS` and create `http_server` with `-ws_path /ws` to accept WebSocket connections at that path. `-ws_queue` bounds the number of pending events (8 by default); `-max_body` also limits the assembled message size. `ws_wait ?-timeout ms?` returns a dictionary with `event` (`open`, `message`, or `close`) and `client`. Message events include `type` (`text` or `binary`) and `data`. `ws_send client data ?-type text|binary?` pushes a message to the identified connection. `ws_clients` lists active connection identifiers and `ws_lost` counts events dropped when the queue or memory is exhausted. Respond to pending HTTP requests before sending WebSocket messages.

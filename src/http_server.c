@@ -9,6 +9,7 @@
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "extra_http_server_tcl.h"
 
@@ -30,6 +31,40 @@ typedef struct {
     esp_err_t error;
 } request_t;
 
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+typedef struct ws_session ws_session_t;
+typedef struct ws_job ws_job_t;
+typedef struct {
+    int32_t client;
+    const char *event;
+    httpd_ws_type_t type;
+    size_t size;
+    uint8_t bytes[];
+} ws_event_t;
+
+struct ws_session {
+    ws_session_t *next;
+    dgx_tcl_http_server_t *server;
+    int fd;
+    int32_t id;
+    bool receiving;
+    httpd_ws_type_t type;
+    uint8_t *partial;
+    size_t size;
+};
+
+struct ws_job {
+    ws_job_t *next;
+    dgx_tcl_http_server_t *server;
+    atomic_uint refs;
+    atomic_bool done;
+    int32_t client;
+    esp_err_t error;
+    httpd_ws_frame_t frame;
+    uint8_t bytes[];
+};
+#endif
+
 struct dgx_tcl_http_server {
     pthread_mutex_t lock;
     httpd_handle_t handle;
@@ -38,6 +73,14 @@ struct dgx_tcl_http_server {
     size_t max_body;
     TickType_t request_timeout;
     bool closing;
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+    char *ws_path;
+    QueueHandle_t ws_events;
+    ws_session_t *ws_sessions;
+    ws_job_t *ws_jobs;
+    int32_t ws_next;
+    atomic_uint ws_lost;
+#endif
 };
 
 static void release_request(request_t *request)
@@ -163,6 +206,125 @@ static esp_err_t handle_request(httpd_req_t *req)
     return err;
 }
 
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+static void ws_push(dgx_tcl_http_server_t *server, int32_t client, const char *event,
+    httpd_ws_type_t type, const uint8_t *data, size_t size)
+{
+    if (server->closing) return;
+    ws_event_t *item = malloc(sizeof *item + size);
+    if (item) {
+        *item = (ws_event_t){.client = client, .event = event, .type = type, .size = size};
+        if (size) memcpy(item->bytes, data, size);
+        if (xQueueSend(server->ws_events, &item, 0) == pdTRUE) return;
+        free(item);
+    }
+    atomic_fetch_add(&server->ws_lost, 1);
+}
+
+static void ws_close(void *arg)
+{
+    ws_session_t *session = arg;
+    dgx_tcl_http_server_t *server = session->server;
+    pthread_mutex_lock(&server->lock);
+    ws_session_t **link = &server->ws_sessions;
+    while (*link && *link != session) link = &(*link)->next;
+    if (*link) *link = session->next;
+    ws_push(server, session->id, "close", HTTPD_WS_TYPE_CLOSE, NULL, 0);
+    pthread_mutex_unlock(&server->lock);
+    free(session->partial);
+    free(session);
+}
+
+static ws_session_t *ws_find(dgx_tcl_http_server_t *server, int32_t id)
+{
+    for (ws_session_t *session = server->ws_sessions; session; session = session->next)
+        if (session->id == id) return session;
+    return NULL;
+}
+
+static esp_err_t handle_websocket(httpd_req_t *req)
+{
+    dgx_tcl_http_server_t *server = req->user_ctx;
+    if (req->method == HTTP_GET) {
+        ws_session_t *session = calloc(1, sizeof *session);
+        if (!session) return ESP_ERR_NO_MEM;
+        session->server = server;
+        session->fd = httpd_req_to_sockfd(req);
+        pthread_mutex_lock(&server->lock);
+        do {server->ws_next = server->ws_next == INT32_MAX ? 1 : server->ws_next + 1;}
+        while (ws_find(server, server->ws_next));
+        session->id = server->ws_next;
+        session->next = server->ws_sessions;
+        server->ws_sessions = session;
+        req->sess_ctx = session;
+        req->free_ctx = ws_close;
+        ws_push(server, session->id, "open", HTTPD_WS_TYPE_CONTINUE, NULL, 0);
+        pthread_mutex_unlock(&server->lock);
+        return ESP_OK;
+    }
+    ws_session_t *session = req->sess_ctx;
+    if (!session) return ESP_FAIL;
+    httpd_ws_frame_t frame = {0};
+    esp_err_t err = httpd_ws_recv_frame(req, &frame, 0);
+    if (err != ESP_OK) return err;
+    if (frame.type == HTTPD_WS_TYPE_CONTINUE) {
+        if (!session->receiving) return ESP_ERR_INVALID_STATE;
+    } else {
+        if (session->receiving || (frame.type != HTTPD_WS_TYPE_TEXT && frame.type != HTTPD_WS_TYPE_BINARY)) return ESP_ERR_INVALID_STATE;
+        session->type = frame.type;
+    }
+    if (frame.len > server->max_body - session->size) return ESP_ERR_INVALID_SIZE;
+    if (frame.len) {
+        uint8_t *data = realloc(session->partial, session->size + frame.len);
+        if (!data) return ESP_ERR_NO_MEM;
+        session->partial = data;
+        frame.payload = data + session->size;
+        err = httpd_ws_recv_frame(req, &frame, frame.len);
+        if (err != ESP_OK) return err;
+        session->size += frame.len;
+    }
+    session->receiving = !frame.final;
+    if (frame.final) {
+        pthread_mutex_lock(&server->lock);
+        ws_push(server, session->id, "message", session->type, session->partial, session->size);
+        pthread_mutex_unlock(&server->lock);
+        free(session->partial);
+        session->partial = NULL;
+        session->size = 0;
+    }
+    return ESP_OK;
+}
+
+static void ws_release(ws_job_t *job)
+{
+    if (atomic_fetch_sub(&job->refs, 1) == 1) free(job);
+}
+
+static void ws_unlink(dgx_tcl_http_server_t *server, ws_job_t *job)
+{
+    ws_job_t **link = &server->ws_jobs;
+    while (*link && *link != job) link = &(*link)->next;
+    if (*link) *link = job->next;
+}
+
+static void ws_send_work(void *arg)
+{
+    ws_job_t *job = arg;
+    dgx_tcl_http_server_t *server = job->server;
+    pthread_mutex_lock(&server->lock);
+    ws_session_t *session = ws_find(server, job->client);
+    int fd = session && !server->closing ? session->fd : -1;
+    pthread_mutex_unlock(&server->lock);
+    job->error = fd < 0 || httpd_ws_get_fd_info(server->handle, fd) != HTTPD_WS_CLIENT_WEBSOCKET ?
+        ESP_ERR_INVALID_STATE : httpd_ws_send_frame_async(server->handle, fd, &job->frame);
+    pthread_mutex_lock(&server->lock);
+    ws_unlink(server, job);
+    pthread_mutex_unlock(&server->lock);
+    atomic_store(&job->done, true);
+    ws_release(job);
+}
+#endif
+
 void dgx_tcl_http_server_free(dgx_tcl_http_server_t *server)
 {
     pthread_mutex_lock(&server->lock);
@@ -176,15 +338,35 @@ void dgx_tcl_http_server_free(dgx_tcl_http_server_t *server)
             return;
         }
     }
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+    while (server->ws_jobs) {
+        ws_job_t *job = server->ws_jobs;
+        server->ws_jobs = job->next;
+        job->error = ESP_ERR_INVALID_STATE;
+        atomic_store(&job->done, true);
+        ws_release(job);
+    }
+    if (server->ws_events) {
+        ws_event_t *event;
+        while (xQueueReceive(server->ws_events, &event, 0) == pdTRUE) free(event);
+        vQueueDelete(server->ws_events);
+    }
+    free(server->ws_path);
+#endif
     pthread_mutex_destroy(&server->lock);
     free(server);
 }
 
 dgx_tcl_status_t dgx_tcl_http_server_http_server_new(dgx_tcl_call_t *call, int32_t port, int32_t control_port,
-    int32_t max_body, int32_t request_timeout)
+    int32_t max_body, int32_t request_timeout, dgx_tcl_str_t ws_path, int32_t ws_queue)
 {
     if (port <= 0 || port > UINT16_MAX || control_port <= 0 || control_port > UINT16_MAX ||
-        max_body < 0 || request_timeout <= 0) return extra_error(call, ESP_ERR_INVALID_ARG);
+        max_body < 0 || request_timeout <= 0 || ws_queue <= 0 ||
+        (ws_path.len && (ws_path.text[0] != '/' || memchr(ws_path.text, '\0', ws_path.len) ||
+            memchr(ws_path.text, '*', ws_path.len) || memchr(ws_path.text, '?', ws_path.len)))) return extra_error(call, ESP_ERR_INVALID_ARG);
+#ifndef CONFIG_HTTPD_WS_SUPPORT
+    if (ws_path.len) return extra_error(call, ESP_ERR_NOT_SUPPORTED);
+#endif
     uint64_t ticks = (uint64_t)request_timeout * configTICK_RATE_HZ / 1000;
     if (ticks >= portMAX_DELAY) return extra_error(call, ESP_ERR_INVALID_ARG);
     dgx_tcl_http_server_t *server = calloc(1, sizeof *server);
@@ -195,6 +377,17 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_new(dgx_tcl_call_t *call, int32
     }
     server->max_body = max_body;
     server->request_timeout = ticks ? ticks : 1;
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+    atomic_init(&server->ws_lost, 0);
+    if (ws_path.len) {
+        server->ws_path = strndup(ws_path.text, ws_path.len);
+        server->ws_events = xQueueCreate(ws_queue, sizeof(ws_event_t *));
+        if (!server->ws_path || !server->ws_events) {
+            dgx_tcl_http_server_free(server);
+            return extra_error(call, ESP_ERR_NO_MEM);
+        }
+    }
+#endif
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = port;
     config.ctrl_port = control_port;
@@ -203,6 +396,13 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_new(dgx_tcl_call_t *call, int32
     config.send_wait_timeout = 1;
     esp_err_t err = esp_netif_init();
     if (err == ESP_OK || err == ESP_ERR_INVALID_STATE) err = httpd_start(&server->handle, &config);
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+    if (err == ESP_OK && server->ws_path) {
+        const httpd_uri_t route = {.uri = server->ws_path, .method = HTTP_GET, .handler = handle_websocket,
+            .user_ctx = server, .is_websocket = true};
+        err = httpd_register_uri_handler(server->handle, &route);
+    }
+#endif
     if (err == ESP_OK) {
         const httpd_uri_t route = {.uri = "/*", .method = HTTP_ANY, .handler = handle_request, .user_ctx = server};
         err = httpd_register_uri_handler(server->handle, &route);
@@ -310,6 +510,136 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_respond(dgx_tcl_call_t *call, d
     release_request(request);
     call->state = 0;
     return err == ESP_OK ? DGX_TCL_OK : extra_error(call, err);
+}
+
+dgx_tcl_status_t dgx_tcl_http_server_http_server_ws_wait(dgx_tcl_call_t *call, dgx_tcl_http_server_t *self, int32_t timeout)
+{
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+    int64_t *deadline = (int64_t *)call->state;
+    if (call->entry == DGX_TCL_ENTRY_CANCEL || !self) {
+        free(deadline);
+        call->state = 0;
+        return call->entry == DGX_TCL_ENTRY_CANCEL ? DGX_TCL_OK : extra_error(call, ESP_ERR_INVALID_STATE);
+    }
+    if (!self->ws_events) return extra_error(call, ESP_ERR_INVALID_STATE);
+    if (!call->entry) {
+        if (timeout < -1) return extra_error(call, ESP_ERR_INVALID_ARG);
+        if (timeout && call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("WebSocket wait requires a script that can wait"));
+        if (timeout) {
+            deadline = malloc(sizeof *deadline);
+            if (!deadline) return extra_error(call, ESP_ERR_NO_MEM);
+            *deadline = timeout < 0 ? INT64_MAX : esp_timer_get_time() + (int64_t)timeout * 1000;
+            call->state = (uintptr_t)deadline;
+        }
+    }
+    ws_event_t *event;
+    dgx_tcl_status_t status = DGX_TCL_OK;
+    if (xQueueReceive(self->ws_events, &event, 0) == pdTRUE) {
+        if (dgx_tcl_append_str(call, DGX_TCL_LIT("event")) != DGX_TCL_OK ||
+            dgx_tcl_append_str(call, event->event, strlen(event->event)) != DGX_TCL_OK ||
+            dgx_tcl_append_str(call, DGX_TCL_LIT("client")) != DGX_TCL_OK || dgx_tcl_append_int(call, event->client) != DGX_TCL_OK) status = DGX_TCL_ERROR;
+        if (status == DGX_TCL_OK && !strcmp(event->event, "message")) {
+            const char *type = event->type == HTTPD_WS_TYPE_TEXT ? "text" : "binary";
+            if (dgx_tcl_append_str(call, DGX_TCL_LIT("type")) != DGX_TCL_OK || dgx_tcl_append_str(call, type, strlen(type)) != DGX_TCL_OK ||
+                dgx_tcl_append_str(call, DGX_TCL_LIT("data")) != DGX_TCL_OK) status = DGX_TCL_ERROR;
+            else if (event->type == HTTPD_WS_TYPE_TEXT) status = dgx_tcl_append_str(call, (const char *)event->bytes, event->size);
+            else status = dgx_tcl_append_bytes(call, event->bytes, event->size);
+        }
+        free(event);
+    } else if (deadline && esp_timer_get_time() < *deadline) return dgx_tcl_wait_ms(call, 10);
+    free(deadline);
+    call->state = 0;
+    return status;
+#else
+    return extra_error(call, ESP_ERR_NOT_SUPPORTED);
+#endif
+}
+
+dgx_tcl_status_t dgx_tcl_http_server_http_server_ws_send(dgx_tcl_call_t *call, dgx_tcl_http_server_t *self,
+    int32_t client, dgx_tcl_value_t data, dgx_tcl_http_server_type_t type)
+{
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+    ws_job_t *job = (ws_job_t *)call->state;
+    if (call->entry == DGX_TCL_ENTRY_CANCEL) {
+        if (job) ws_release(job);
+        call->state = 0;
+        return DGX_TCL_OK;
+    }
+    if (!call->entry) {
+        if (!self->ws_events) return extra_error(call, ESP_ERR_INVALID_STATE);
+        if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("WebSocket send requires a script that can wait"));
+        const uint8_t *bytes;
+        size_t size;
+        if (type == DGX_TCL_HTTP_SERVER_TYPE_TEXT) {
+            dgx_tcl_str_t text;
+            if (dgx_tcl_value_str(call, data, &text) != DGX_TCL_OK) return DGX_TCL_ERROR;
+            bytes = (const uint8_t *)text.text; size = text.len;
+        } else {
+            dgx_tcl_bytes_t binary;
+            if (dgx_tcl_value_bytes(call, data, &binary) != DGX_TCL_OK) return DGX_TCL_ERROR;
+            bytes = binary.data; size = binary.len;
+        }
+        if (size > self->max_body) return extra_error(call, ESP_ERR_INVALID_SIZE);
+        job = calloc(1, sizeof *job + size);
+        if (!job) return extra_error(call, ESP_ERR_NO_MEM);
+        job->server = self;
+        job->client = client;
+        job->frame.type = type == DGX_TCL_HTTP_SERVER_TYPE_TEXT ? HTTPD_WS_TYPE_TEXT : HTTPD_WS_TYPE_BINARY;
+        job->frame.payload = job->bytes;
+        job->frame.len = size;
+        if (size) memcpy(job->bytes, bytes, size);
+        atomic_init(&job->refs, 2);
+        atomic_init(&job->done, false);
+        pthread_mutex_lock(&self->lock);
+        if (!ws_find(self, client) || self->pending || self->closing) {
+            pthread_mutex_unlock(&self->lock);
+            free(job);
+            return extra_error(call, ESP_ERR_INVALID_STATE);
+        }
+        job->next = self->ws_jobs;
+        self->ws_jobs = job;
+        pthread_mutex_unlock(&self->lock);
+        esp_err_t err = httpd_queue_work(self->handle, ws_send_work, job);
+        if (err != ESP_OK) {
+            pthread_mutex_lock(&self->lock);
+            ws_unlink(self, job);
+            pthread_mutex_unlock(&self->lock);
+            free(job);
+            return extra_error(call, err);
+        }
+        call->state = (uintptr_t)job;
+    }
+    if (!atomic_load(&job->done)) return dgx_tcl_wait_ms(call, 1);
+    esp_err_t err = job->error;
+    ws_release(job);
+    call->state = 0;
+    return err == ESP_OK ? DGX_TCL_OK : extra_error(call, err);
+#else
+    return extra_error(call, ESP_ERR_NOT_SUPPORTED);
+#endif
+}
+
+dgx_tcl_status_t dgx_tcl_http_server_http_server_ws_clients(dgx_tcl_call_t *call, dgx_tcl_http_server_t *self)
+{
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+    dgx_tcl_status_t status = DGX_TCL_OK;
+    pthread_mutex_lock(&self->lock);
+    for (ws_session_t *session = self->ws_sessions; session && status == DGX_TCL_OK; session = session->next)
+        status = dgx_tcl_append_int(call, session->id);
+    pthread_mutex_unlock(&self->lock);
+    return status;
+#else
+    return extra_error(call, ESP_ERR_NOT_SUPPORTED);
+#endif
+}
+
+dgx_tcl_status_t dgx_tcl_http_server_http_server_ws_lost(dgx_tcl_call_t *call, dgx_tcl_http_server_t *self)
+{
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+    return dgx_tcl_return_int(call, atomic_load(&self->ws_lost));
+#else
+    return extra_error(call, ESP_ERR_NOT_SUPPORTED);
+#endif
 }
 
 dgx_tcl_status_t dgx_tcl_extra_http_server_init(dgx_tcl_t *tcl)

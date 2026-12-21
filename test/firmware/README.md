@@ -155,3 +155,7 @@ idf.py -B build-external -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.external -D 
 Добавьте `sdkconfig.tcp_socket.defaults`. Сценарий открывает сервер и клиента на loopback, передаёт двоичные данные, проверяет EOF и повторное открытие.
 
 При `sdkconfig.udp_socket.defaults` проверяются двоичные и пустые датаграммы, переполнение приёмного буфера и таймаут на loopback.
+
+## WebSocket-сервер
+
+Добавьте `sdkconfig.http_ws.defaults`. Локальный TCP-клиент проверяет рукопожатие, фрагментированное двоичное сообщение, серверную отправку, закрытие соединения и отказ при устаревшем идентификаторе.
