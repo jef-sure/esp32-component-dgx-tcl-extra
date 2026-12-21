@@ -50,6 +50,8 @@ dgx_tcl_status_t dgx_tcl_extra_rmt_tx_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_rmt_rx_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_RS485 is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_uart_rs485_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_TWAI is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_twai_init(dgx_tcl_t *tcl);
 
 /* Immutable PCM: unsigned 8-bit or signed little-endian 16-bit samples,
  * interleaved when channels is two. The descriptor and data must remain

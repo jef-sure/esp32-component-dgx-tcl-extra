@@ -105,4 +105,9 @@ config DGX_TCL_EXTRA_RS485
     bool "RS-485 half-duplex UART"
     default n
 
+config DGX_TCL_EXTRA_TWAI
+    bool "TWAI classic CAN"
+    depends on SOC_TWAI_SUPPORTED
+    default n
+
 endmenu

@@ -64,6 +64,9 @@ if(CONFIG_DGX_ENABLE_TCL)
     if(CONFIG_DGX_TCL_EXTRA_RS485)
         list(APPEND srcs "src/uart_rs485.c")
     endif()
+    if(CONFIG_DGX_TCL_EXTRA_TWAI)
+        list(APPEND srcs "src/twai.c")
+    endif()
     if(CONFIG_DGX_TCL_EXTRA_I2S_TX OR CONFIG_DGX_TCL_EXTRA_PWM_AUDIO)
         list(APPEND srcs "src/pcm.c")
     endif()
@@ -82,7 +85,7 @@ idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES ${drivers} esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client mbedtls bt
+    PRIV_REQUIRES ${drivers} driver esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client mbedtls bt
 )
 
 if(CONFIG_DGX_ENABLE_TCL)
@@ -142,5 +145,8 @@ if(CONFIG_DGX_ENABLE_TCL)
     endif()
     if(CONFIG_DGX_TCL_EXTRA_RS485)
         dgx_tcl_commands(src/extra_uart_rs485.tcmd INIT dgx_tcl_extra_uart_rs485_init)
+    endif()
+    if(CONFIG_DGX_TCL_EXTRA_TWAI)
+        dgx_tcl_commands(src/extra_twai.tcmd INIT dgx_tcl_extra_twai_init)
     endif()
 endif()

@@ -1,0 +1,11 @@
+prefix dgx_tcl_twai_
+include extra_priv.h
+type twai {dgx_tcl_twai_t *} dgx_tcl_twai_free
+class twai twai
+constructor twai {-tx int} {-rx int} {-port int 0} {-baud int 500000} {-mode {enum normal noack listen} normal} {-tx_queue int 8} {-rx_queue int 8}
+instance twai start
+instance twai stop
+instance twai recover
+instance twai send {id int} {data bytes} {-extended bool 0} {-remote bool 0} {-dlc int -1} {-timeout int 1000}
+instance twai receive {-timeout int 0}
+instance twai status
