@@ -135,7 +135,7 @@ static dgx_tcl_status_t step(dgx_tcl_call_t *call)
     modbus_link_t *link = request->link;
     esp_err_t err = link->ops->step(link, request);
     if (err == ESP_ERR_NOT_FINISHED) {
-        if (esp_timer_get_time() < request->deadline) return dgx_tcl_wait_ms(call, 1);
+        if (request->ending || esp_timer_get_time() < request->deadline) return dgx_tcl_wait_ms(call, 1);
         link->ops->abort(link, request);
         return fail(call, ESP_ERR_TIMEOUT);
     }

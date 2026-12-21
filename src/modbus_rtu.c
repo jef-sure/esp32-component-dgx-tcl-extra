@@ -123,7 +123,10 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
         /* A frame ends with silence: bytes that follow without it make the
          * frame longer than its own length says. */
         if (request->received > total) return ESP_ERR_INVALID_SIZE;
-        if (request->received == total && now - request->mark >= client->silence) return finish_frame(client, request, total, now);
+        if (request->received == total) {
+            if (now - request->mark >= client->silence) return finish_frame(client, request, total, now);
+            request->ending = true;
+        }
     } else if (size < 0) {
         /* The length of an arbitrary function is unknown: the frame ends with
          * a silence longer than the driver takes to deliver waiting bytes. */

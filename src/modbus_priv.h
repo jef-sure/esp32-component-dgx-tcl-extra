@@ -41,6 +41,9 @@ struct modbus_request {
     uint16_t count;
     bool raw;
     bool broadcast;
+    /* The whole answer is in and the transport only waits for the silence
+     * that ends it; the timeout of the request no longer applies. */
+    bool ending;
     /* Transport state */
     int phase;
     int64_t mark;
