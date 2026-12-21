@@ -3,9 +3,11 @@
 ## 0.1.0 - unreleased
 
 The first release: peripherals and network protocols of ESP32 chips as commands and classes of the Tcl interpreter of
-DGX 0.12.21 or a later 0.12, for ESP-IDF 5.4 or later. Each set is turned on in menuconfig and is built only when it is
-on; `dgx_tcl_need()` adds the sets a program's scripts call. A command that waits for hardware or for the network
-suspends its script only: other scripts and the program go on, and work that blocks runs in a task of the component.
+DGX 0.12.21 or a later 0.12, for ESP-IDF 5.4 or later. Chip information, NVS, buffers, ADC on chips that have one, PWM,
+I2C, SPI and UART are always there; every other set is turned on in menuconfig and is built only when it is on. Of the
+sets built, `dgx_tcl_init()` adds those that the scripts compiled by `dgx_tcl_need()` call. A command that waits for
+hardware or for the network suspends its script only: other scripts and the program go on, and work that blocks runs in
+a task of the component.
 
 - Peripherals: `adc`, `pwm` with the Tcl class `servo` derived from it, `i2c_bus` and `i2c_device`, `spi_bus` and
   `spi_device`, `uart`, `uart_rs485`, `led_strip`, `touch`, `pcnt`, `rmt_tx`, `rmt_rx`, `mcpwm`, `twai`; sound out of
@@ -24,11 +26,11 @@ suspends its script only: other scripts and the program go on, and work that blo
   PSRAM, NVS, PWM, a potentiometer, a servo, sound through I2S and through PWM, a Wi-Fi scan, a web page, an NTP
   clock, a USB keyboard and RGB over BLE), and `examples/s3_tutorial_screen`, an animation and an analog clock on a
   round display set up by jef-sure/boards, with Wi-Fi from a phone and the time by jef-sure/board-setup.
-- Built with ESP-IDF 5.4, 5.5 and 6.1 for every chip they know, every command set the chip has turned on, by the CI of
-  the repository. Tried on an ESP32 with GPIO16-17 and GPIO18-19 connected (UART at 9600 to 921600 baud, SPI modes 0-3,
-  I2C between its two controllers, PWM and servo pulses, WS2812 data read back by RMT, PCNT counting RMT pulses across
-  its limits, a Modbus RTU server written in Tcl over the two wires, an I2S receiver independent of another, touch, NVS
-  after a reset), on the local network (HTTP, mDNS, SNTP, MQTT, TCP, UDP, WebSocket, Modbus TCP, HTTPS and wss:// to
-  public servers), over BLE from a computer, as a USB keyboard, and with the sound of the amplifier of a Guition
-  JC3248W535. Not tried on hardware yet: TWAI, RS-485 with transceivers, Modbus RTU with a real device, the measurement
-  of ADC, the sound of `pwm_audio` and `mcpwm` waveforms.
+- Built with ESP-IDF 5.4, 5.5 and 6.1 by the CI of the repository for the chips it lists under each, with every command
+  set the chip has turned on. Tried on an ESP32 with GPIO16-17 and GPIO18-19 connected (UART at 9600 to 921600 baud, SPI
+  modes 0-3, I2C between its two controllers, PWM and servo pulses, WS2812 data read back by RMT, PCNT counting RMT
+  pulses across its limits, a Modbus RTU server written in Tcl over the two wires, an I2S receiver independent of
+  another, touch, NVS after a reset), on the local network (HTTP, mDNS, SNTP, MQTT, TCP, UDP, WebSocket, Modbus TCP,
+  HTTPS and wss:// to public servers), over BLE from a computer, as a USB keyboard, and with the sound of the amplifier
+  of a Guition JC3248W535. Not tried on hardware yet: TWAI, RS-485 with transceivers, Modbus RTU with a real device, the
+  measurement of ADC, the sound of `pwm_audio` and `mcpwm` waveforms.

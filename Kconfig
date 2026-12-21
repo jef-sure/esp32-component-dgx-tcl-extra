@@ -8,7 +8,7 @@ config DGX_TCL_EXTRA_LED_STRIP
     help
         Add the led_strip TclOO class using the ESP-IDF led_strip driver
         and an RMT channel. The component manager adds that driver when
-        this option is enabled.
+        this option is enabled, and always on ESP-IDF 5.4.
 
 config DGX_TCL_EXTRA_TOUCH
     bool "Capacitive touch inputs"
@@ -75,7 +75,8 @@ config DGX_TCL_EXTRA_USB_HID
     depends on SOC_USB_OTG_SUPPORTED
     default n
     help
-        Add the usb_hid_keyboard class. Enable one TinyUSB HID interface.
+        Add the usb_hid_keyboard class, a boot-protocol keyboard on
+        TinyUSB. Set CONFIG_TINYUSB_HID_COUNT=1 as well.
 
 config DGX_TCL_EXTRA_BLE_GATT
     bool "BLE GATT server"
@@ -95,15 +96,24 @@ config DGX_TCL_EXTRA_RMT_TX
     bool "RMT pulse transmitter"
     depends on SOC_RMT_SUPPORTED
     default n
+    help
+        Add the rmt_tx class, which sends a list of pulses given as
+        durations and levels.
 
 config DGX_TCL_EXTRA_RMT_RX
     bool "RMT pulse receiver"
     depends on SOC_RMT_SUPPORTED
     default n
+    help
+        Add the rmt_rx class, which receives a sequence of pulses as
+        durations and levels.
 
 config DGX_TCL_EXTRA_RS485
     bool "RS-485 half-duplex UART"
     default n
+    help
+        Add the uart_rs485 class: a half-duplex UART that switches an
+        external RS-485 transceiver by the RTS pin.
 
 config DGX_TCL_EXTRA_MODBUS_RTU
     bool "Modbus RTU client"
@@ -117,10 +127,15 @@ config DGX_TCL_EXTRA_TWAI
     # The classic driver is not built for controllers with CAN FD
     depends on SOC_TWAI_SUPPORTED && !SOC_TWAI_SUPPORT_FD && !SOC_TWAI_FD_SUPPORTED
     default n
+    help
+        Add the twai class, a CAN 2.0 controller on the classic TWAI
+        driver. A CAN transceiver connects it to the bus.
 
 config DGX_TCL_EXTRA_TCP_SOCKET
     bool "TCP socket"
     default n
+    help
+        Add the tcp_socket class: TCP client and server sockets.
 
 config DGX_TCL_EXTRA_MODBUS_TCP
     bool "Modbus TCP client"
@@ -131,6 +146,8 @@ config DGX_TCL_EXTRA_MODBUS_TCP
 config DGX_TCL_EXTRA_UDP_SOCKET
     bool "UDP socket"
     default n
+    help
+        Add the udp_socket class: UDP datagrams, broadcast included.
 
 config DGX_TCL_EXTRA_HTTP_WS
     bool "HTTP server WebSocket endpoint"
@@ -139,20 +156,30 @@ config DGX_TCL_EXTRA_HTTP_WS
     # ESP-IDF 6 opens WebSocket sessions only through this callback.
     select HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT
     default n
+    help
+        Let http_server accept WebSocket connections on the path given
+        by its -ws_path option.
 
 config DGX_TCL_EXTRA_WEBSOCKET_CLIENT
     bool "WebSocket client"
     default n
+    help
+        Add the websocket_client class for ws:// and wss:// servers.
 
 config DGX_TCL_EXTRA_MCPWM
     bool "MCPWM waveform generator"
     depends on SOC_MCPWM_SUPPORTED
     default n
+    help
+        Add the mcpwm class: one MCPWM timer with one or two PWM outputs.
 
 config DGX_TCL_EXTRA_I2S_RX
     bool "I2S PCM capture"
     depends on SOC_I2S_SUPPORTED
     default n
+    help
+        Add the i2s_rx class, which receives PCM in the standard I2S
+        format, for example from a digital microphone.
 
 endmenu
 

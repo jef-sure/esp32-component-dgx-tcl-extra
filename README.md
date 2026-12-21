@@ -1,16 +1,53 @@
 # DGX Tcl Extra
 
-[Русская версия](README-ru.md)
+[Русская версия](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/README-ru.md)
 
-Peripheral and network command sets for the [DGX Tcl interpreter](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-en.md). Each class can be constructed with TclOO `new` or `create`, inherited from in Tcl, and destroyed with `destroy`.
+ESP32 peripherals and network protocols for the [Tcl interpreter of DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-en.md): ADC, PWM, I²C and SPI buses, UART, sound, Wi-Fi, HTTP, MQTT, Modbus, BLE and more, as TclOO classes. The interpreter itself is part of DGX; this component adds command sets to it.
 
-## Build
+A script on a microcontroller waits a lot: for a sensor on a bus, for a frame to leave the wire, for a packet from the network. The task that runs the interpreter usually has other work too, such as the screen, the buttons and other scripts, so it cannot block. When a command of this component has to wait, it pauses only the script that called it and returns control to the owner task. The blocking work runs in tasks of the component, and when it is done the script resumes where it stopped. To the script it looks like an ordinary call: `set bytes [sensor read 6]`.
 
-Add `jef-sure/dgx-tcl-extra` to the ESP-IDF project and enable `CONFIG_DGX_ENABLE_TCL`. The component needs ESP-IDF 5.4 or later and DGX 0.12.21 or later in the 0.12 series. `dgx_tcl_need()` compiles scripts at build time and `dgx_tcl_init()` adds the sets whose commands the scripts use. The normal DGX `KEEP` rules apply to modules loaded at run time and object names computed by a script.
+```tcl
+i2c_bus create bus0 -sda 21 -scl 22
+i2c_device create sensor -bus bus0 -address 0x44
+sensor write [binary format H* 2400]
+set bytes [sensor read 6]
+```
 
-For a firmware without build-time scripts, `dgx_tcl_extra.h` declares the individual `dgx_tcl_extra_*_init()` functions with which the program adds the sets after `dgx_tcl_init()`.
+## Building
 
-## Chip information and addressable LEDs
+The component needs ESP-IDF 5.4 or later and DGX 0.12.21 or a later 0.12. Add `jef-sure/dgx-tcl-extra` to the project's dependencies and enable the interpreter, `CONFIG_DGX_ENABLE_TCL`.
+
+Each command set has its own option in menuconfig, under "DGX Tcl Extra", and is built only when enabled. With no options set, the firmware has chip information, NVS, buffers, ADC, PWM with the servo class, I²C, SPI and UART. Everything else, from addressable LEDs to BLE, is enabled by a `CONFIG_DGX_TCL_EXTRA_*` option named at the start of its section below. A set that needs a peripheral the chip lacks does not appear in the menu. The component manager adds the Espressif components some sets need (`led_strip`, `mdns`, `mqtt` on ESP-IDF 6, `esp_tinyusb`) when the set is enabled. The manager of ESP-IDF 5.4 cannot read Kconfig options in dependency conditions, so there these components are always added.
+
+Scripts are compiled at build time by the CMake function `dgx_tcl_need()` of DGX; how to embed a script in the firmware and run it from `main.c` is told in [the first steps with Tcl in DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-start-en.md). The compiler sees which commands the scripts call, and `dgx_tcl_init()` adds only those sets to the interpreter. The usual DGX `KEEP` rules apply to modules loaded at run time and to command and object names a script computes. If no scripts are compiled into the firmware, the program adds the sets it needs itself after `dgx_tcl_init()`, with the `dgx_tcl_extra_*_init()` functions from `dgx_tcl_extra.h`.
+
+## How the commands behave
+
+A few rules are the same for every class, so they are stated here once.
+
+Objects are made with `create name` or `new` and removed with `destroy`; Tcl classes can inherit from them. Options of constructors and methods are given as `-name value`; below, the default follows an option in parentheses.
+
+Data going to hardware or the network and coming back is Tcl bytes, for example from `binary format`. NUL bytes and invalid UTF-8 pass unchanged.
+
+While a command waits, its script is paused and the other scripts and the program keep running. The waiting happens in tasks of the component: one shared by I²C, SPI, RS-485, the RMT transmitter and addressable LEDs; one for sound; three network tasks with 8 KB of stack each, taking jobs from one queue; and one per I²S receiver. With three network tasks, a slow peer holds up other network operations only when three of them wait at once. The `-timeout ms` option limits the wait: `0` means "check and return at once" and `-1` means "wait without a limit" where the method allows it. Each method has its own default, given in its description. Methods that wait for something that may never come, such as an event, a message or a datagram, do not wait by default: their timeout is 0, so a loop that waits for them must pass one.
+
+Wrong options and value types known at build time are reported by the `dgx_tclc` compiler. Errors at run time, ESP-IDF driver errors included, are raised as Tcl errors with `-errorcode {ESP_ERR name number}`, and Modbus device exceptions with `{MODBUS name code}`:
+
+```tcl
+try {
+    adc create adc1 -pin -1
+} trap {ESP_ERR ESP_ERR_INVALID_ARG} {message options} {
+    puts $message
+}
+```
+
+Some classes can report events on their own: UART on received bytes, MQTT on messages, BLE on a write to a characteristic. The object is created with `-notify true` (`-events true` for BLE), and a subclass defines `on_data`, `on_event` or `on_write`. Notifications go through the interpreter's message ring, so the program must create one with `dgx_tcl_ring_init()` and pass it in the `ring` field of the interpreter's configuration, as described in [the C API of DGX Tcl](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-c-api-en.md). A notification only says that something happened; the method fetches the data itself with an ordinary call through `my`.
+
+The pin numbers in the examples are for the ESP32, except `led_strip`, which uses the RGB LED of an ESP32-S3 board. The program and the scripts share buses, pins and peripherals. The program gives a script what it may use, or uses it after the Tcl objects are destroyed.
+
+## Chip, memory and storage
+
+`esp info` returns a dictionary about the chip:
 
 ```tcl
 set chip [esp info]
@@ -18,34 +55,9 @@ puts [dict get $chip chip]
 puts [dict get $chip mac]
 ```
 
-`esp info` returns a dictionary with the chip (`chip`), IDF chip revision (`revision`, major × 100 + minor), core count (`cores`), current CPU frequency (`cpu_mhz`), flash and PSRAM sizes in bytes (`flash_bytes`, `psram_bytes`), total and free internal 8-bit heap (`heap_internal_total`, `heap_internal_free`), free PSRAM (`psram_free`) and factory MAC (`mac`).
+It holds the model (`chip`), the revision (`revision`, major × 100 + minor), the number of cores (`cores`), the current CPU clock (`cpu_mhz`), the flash and PSRAM sizes in bytes (`flash_bytes`, `psram_bytes`), the total and free internal 8-bit heap (`heap_internal_total`, `heap_internal_free`), the free PSRAM (`psram_free`) and the factory MAC address (`mac`).
 
-Enable `CONFIG_DGX_TCL_EXTRA_LED_STRIP` on a chip with RMT to add the `led_strip` class and its Espressif driver.
-
-```tcl
-led_strip create rgb -pin 48 -count 1
-rgb set 0 24 0 0
-rgb show
-rgb clear
-rgb destroy
-```
-
-The constructor accepts `-pin`, `-count` (1), `-model ws2812|sk6812|ws2811`, `-order grb|rgb|grbw|rgbw` and `-dma` (false; enable on chips supporting RMT DMA). `set index red green blue ?-white value?` changes one pixel and `fill red green blue ?-white value?` changes all pixels in the driver's buffer; components range from 0 to 255. `count` gives the length of the strip. `show` sends the colors to the LEDs, `clear` turns them off, and `destroy` releases the driver. Sending a frame pauses the calling script until the transfer finishes. The strip's buffer is available again when the transfer is complete.
-
-The [ESP32-S3 N16R8 tutorial examples](examples/s3_tutorial/README.md) include the serial console, chip information, RGB colors, a rainbow, a BOOT button, touch, PSRAM, NVS, PWM, a potentiometer, a servo, sound through I²S and PWM, a Wi-Fi scan, a web page, an NTP clock, a USB keyboard and RGB over BLE. [The screen lessons](examples/s3_tutorial_screen/README.md) draw an animation and an analog clock on a round display.
-
-## Touch inputs, persistent settings and memory buffers
-
-Enable `CONFIG_DGX_TCL_EXTRA_TOUCH` on ESP-IDF 5.5 or later for capacitive touch pins on a supported chip. Objects on the same controller share continuous scanning, and `read` returns the latest sensor value. The driver filter is enabled on first- and third-generation sensors. The script can calibrate it against an untouched pad.
-
-```tcl
-touch create key -pin 4
-after 100
-puts [key read]
-key destroy
-```
-
-`nvs` opens a namespace in the default NVS partition. Its methods `get_int`, `get_string` and `get_bytes` take a key and an optional fallback for a missing key (0 or empty). `set_int`, `set_string`, `set_bytes`, `erase` and `commit` write changes. `-readonly true` opens it for reading only. A binary value containing NUL belongs in `set_bytes`. Errors initializing the partition are returned to the script.
+`nvs` opens a namespace in the default NVS partition. `get_int`, `get_string` and `get_bytes` take a key and a value to return if the key is missing (0 or empty without one). `set_int`, `set_string` and `set_bytes` write, `erase` removes a key, and `commit` puts the changes in flash. Binary data, NUL bytes included, is stored with `set_bytes`. `-readonly true` opens the namespace for reading only. If the NVS partition cannot be initialized, the script gets the error.
 
 ```tcl
 nvs create settings -namespace my_app
@@ -55,7 +67,7 @@ puts [settings get_int volume 10]
 settings destroy
 ```
 
-`buffer` allocates and zeros a buffer of `-size` bytes (required, at least 1) from `-memory internal` (default) or `psram`. The `size`, `read offset count`, `write offset data`, `fill data ?-offset offset? ?-count count?` and `sum ?-offset offset? ?-count count?` methods operate on bytes. `fill` repeats a byte pattern, and `sum` returns the sum of the unsigned bytes modulo 2³². A count of -1 for `fill` and `sum` means the remaining bytes. The buffer is freed by `destroy` and is independent of the interpreter's allocation limit.
+`buffer` is for large amounts of bytes, such as a frame for an LED strip or recorded sound. It allocates `-size` bytes (required, at least 1) in internal memory (`-memory internal`, the default) or in PSRAM (`-memory psram`) and zeroes them. This memory is outside the interpreter's own and is freed by `destroy`. `size` returns the size, `read offset count` and `write offset data` read and write bytes, `fill data ?-offset n? ?-count n?` repeats a pattern, and `sum ?-offset n? ?-count n?` adds the bytes as unsigned values modulo 2³². `-count -1` means "to the end of the buffer".
 
 ```tcl
 buffer create ram -size 4194304 -memory psram
@@ -64,7 +76,9 @@ puts [ram sum]
 ram destroy
 ```
 
-## ADC and PWM
+## Peripherals
+
+### ADC and PWM
 
 ```tcl
 adc create adc1 -pin 34 -atten 12
@@ -79,13 +93,13 @@ backlight stop
 backlight destroy
 ```
 
-`adc` reads an ADC-capable GPIO. `-atten` accepts 0, 2.5, 6 or 12 dB (default 12). `read` returns the raw ADC value and `millivolts` uses IDF calibration (on ESP32, the nominal reference of 1100 mV is used if no eFuse calibration is available). Channels on the same ADC unit share its oneshot driver. A second ADC object on the same channel is refused. A chip whose ADC ESP-IDF does not drive yet, such as the ESP32-H21, has no `adc`.
+`adc` reads an analog input given by its GPIO number. The attenuation `-atten` is 0, 2.5, 6 or 12 dB (12). `read` returns the raw value and `millivolts` the voltage from ESP-IDF calibration; on an ESP32 without factory calibration in eFuse, the nominal reference of 1100 mV is used. Channels of one ADC unit share its oneshot driver, and a second object on the same channel is refused. A chip whose ADC ESP-IDF does not drive yet, such as the ESP32-H21, has no `adc`.
 
-`pwm` uses LEDC in the low-speed group, with optional `-channel` and `-timer` (automatic by default), `-frequency` in Hz (1000), `-resolution` in bits (10), and initial `-duty` in percent (0). `duty` takes 0–100 percent, `frequency` reads the current frequency, and `stop ?-level bool?` holds the output low or high. Timers with matching settings can serve several channels. If other firmware components use LEDC, use explicitly available channel and timer numbers; the automatic allocator tracks channels and timers managed by this set.
+`pwm` uses the low-speed group of LEDC. The options are `-frequency` in Hz (1000), `-resolution` in bits (10), the initial duty `-duty` in percent (0), and the `-channel` and `-timer` numbers (picked automatically). `duty` sets the duty cycle from 0 to 100 percent, `frequency` returns the frequency, and `stop ?-level bool?` holds the output low or high. Channels with the same frequency and resolution share a timer. Automatic picking only knows the channels and timers this set has taken, so if other components use LEDC too, give the numbers explicitly.
 
-### Servo motors
+### Servo
 
-The [`servo`](tcl/servo.tcl) class is written in Tcl and inherits from `pwm`. It sets the frequency to 50 Hz and resolution to 14 bits. Its `angle degrees` method sets the position from 0 to 180 degrees. Options `-min_us` and `-max_us` set the pulse limits in microseconds (1000 and 2000 by default), while `-pin`, `-channel` and `-timer` are passed to the base class. The initial duty cycle is zero.
+The [`servo`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/tcl/servo.tcl) class is written in Tcl and inherits from `pwm`, which also makes it an example of a Tcl class derived from a C class. It sets 50 Hz and 14 bits, and `angle degrees` sets the position from 0 to 180 degrees. `-min_us` (1000) and `-max_us` (2000) are the pulse limits in microseconds; `-pin`, `-channel` and `-timer` go to the base class. Until the first `angle` the duty is zero and the output has no pulses.
 
 ```tcl
 servo create arm -pin 7 -min_us 1000 -max_us 2000
@@ -95,16 +109,16 @@ arm stop
 arm destroy
 ```
 
-Compile the class definition into the same Tcl module as the script that uses it. In the application's `CMakeLists.txt`, specify both files after `idf_component_register()`.
+The class is compiled into one module with the script that uses it, so the application's `CMakeLists.txt` names both files after `idf_component_register()`:
 
 ```cmake
 idf_component_get_property(extra_dir jef-sure__dgx-tcl-extra COMPONENT_DIR)
 dgx_tcl_need(app.tcl "${extra_dir}/tcl/servo.tcl")
 ```
 
-[Lesson 13 for ESP32-S3](examples/s3_tutorial/main/lessons/13_servo.tcl) reads the position of a potentiometer through `adc`.
+In [lesson 13 for the ESP32-S3](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/13_servo.tcl) a potentiometer read by `adc` sets the servo position.
 
-## I²C and SPI
+### I²C and SPI
 
 ```tcl
 i2c_bus create bus0 -sda 21 -scl 22
@@ -123,16 +137,16 @@ flash destroy
 bus1 destroy
 ```
 
+A bus object opens the ESP-IDF driver, and one bus can carry several devices. The driver is released once all devices are destroyed and the transfers already started have finished. The transfers run in the shared peripheral task, which exists while it has at least one user, such as a bus. Creating an I²C device while a transfer is running on the bus may fail with `ESP_ERR_INVALID_STATE`; retry after the transfer.
+
 | Class | Options and methods |
 | --- | --- |
-| `i2c_bus` | `-sda`, `-scl`, `-port` (automatic), `-pullup` (true). `probe address ?-timeout ms?` returns whether the slave acknowledges. |
-| `i2c_device` | `-bus`, `-address` (7-bit), `-frequency` (100000 Hz). `write data`, `read count`, `transfer data count` (write followed by read with a repeated start), each with an optional `-timeout ms` (100). |
-| `spi_bus` | `-host` (2 or 3, depending on chip), `-sclk`, `-mosi`, `-miso` (unused data pin can be -1), `-max_transfer` (4092 bytes). |
-| `spi_device` | `-bus`, `-cs` (-1 leaves chip select to the program), `-frequency` (1000000 Hz), `-mode` (0–3). `write data`, `read count` (transmits zero bytes while reading), `transfer data` (full duplex). |
+| `i2c_bus` | `-sda`, `-scl`, `-port` (picked automatically), `-pullup` (true). `probe address ?-timeout ms?` checks whether a device answers at the address. |
+| `i2c_device` | `-bus`, `-address` (7-bit), `-frequency` (100000 Hz). `write data`, `read count` and `transfer data count` (write, repeated start, read), each with `-timeout ms` (100). |
+| `spi_bus` | `-host` (2 or 3 depending on the chip), `-sclk`, `-mosi`, `-miso` (-1 for an unused data line), `-max_transfer` (4092 bytes). |
+| `spi_device` | `-bus`, `-cs` (-1 when the program drives chip select), `-frequency` (1000000 Hz), `-mode` (0-3). `write data`, `read count` (sends zero bytes while reading) and `transfer data` (full duplex). |
 
-Transfers use Tcl byte values, as produced by `binary format`. Bus objects initialize the ESP-IDF hardware and can serve several device objects. The driver remains allocated until all devices and any outstanding transactions are gone. One worker task services the I²C and SPI requests while at least one bus exists; the script pauses until its transaction finishes. Creating an I²C device while a transaction is running may raise `ESP_ERR_INVALID_STATE`; retry once the transaction ends. The application must allocate the bus and pins to the scripts, or use the bus elsewhere only after the Tcl objects have been released.
-
-## UART
+### UART
 
 ```tcl
 uart create serial -port 1 -tx 17 -rx 16 -baud 115200
@@ -141,13 +155,148 @@ set response [serial read 64 -timeout 100]
 serial destroy
 ```
 
-`uart` also accepts `-bits` (5–8, default 8), `-parity none|even|odd`, `-stop one|two`, `-rx_buffer` (1024 bytes, larger than the hardware FIFO), and `-notify` (false). `available` returns the number of buffered RX bytes, `read count ?-timeout ms?` reads up to the requested count and returns what has arrived at the deadline (default 0, -1 waits without a deadline); `write data ?-timeout ms?` returns the number queued to the TX FIFO (default 1000, -1 waits without a deadline). `flush` discards buffered input. An unfinished read or write pauses between attempts, allowing other scripts to run. The same port can have one read and one write in progress.
+Besides the pins and the baud rate, `uart` takes `-bits` (5-8, default 8), `-parity none|even|odd`, `-stop one|two`, and the receive buffer size `-rx_buffer` (1024 bytes, must be larger than the hardware FIFO). `available` returns the number of bytes waiting in the buffer. `read count ?-timeout ms?` reads up to `count` bytes and, if fewer arrive by the deadline, returns what has arrived; the default timeout is 0. `write data ?-timeout ms?` returns the number of bytes handed to the FIFO; the default timeout is 1000 ms. `flush` clears the receive buffer. A port can have one read and one write in progress at the same time.
 
-With `-notify true`, a derived class can implement `on_data count`, where `count` is the number of bytes available when the notification was posted. The application supplies a DGX Tcl message ring (`dgx_tcl_ring_init`) for these notifications. A method can read binary data with `my read $count`; the event itself does not consume any bytes.
+With `-notify true`, a subclass gets `on_data count` with the number of bytes available at the moment of the event and fetches them with `my read $count`.
 
-## Wi-Fi
+### RS-485 and Modbus RTU
 
-The `wifi_station` class is enabled with `CONFIG_DGX_TCL_EXTRA_WIFI` on chips with Wi-Fi. A single object manages the station and releases the driver on `destroy`. Use `-attach true` when the application has already initialized the standard station interface `WIFI_STA_DEF`. In that mode the script can scan and read the connection state, while the application manages the connection. Coordinate scanning between the application and script.
+`uart_rs485` (`CONFIG_DGX_TCL_EXTRA_RS485`) is a UART in half-duplex mode that switches the direction of an external RS-485 transceiver by the RTS pin.
+
+```tcl
+uart_rs485 create bus -port 1 -tx 17 -rx 16 -rts 18 -baud 115200
+```
+
+Besides the options of `uart`, it takes `-tx_buffer` and `-invert_rts`. `write data ?-timeout ms?` (1000) returns once the frame has physically left the line and the direction is switched back; if the timeout expires in the middle of a frame, the error comes after the frame ends. `read` (default timeout 0), `available` and `flush` work as in `uart`.
+
+`modbus_rtu_client` (`CONFIG_DGX_TCL_EXTRA_MODBUS_RTU`) is a Modbus RTU client (master) on such a line. It owns the UART, and no other class can open the same port. `-port`, `-tx`, `-rx` and `-rts` are required; the others are `-baud` (19200), `-bits` (8), `-parity` (`even`), `-stop` (`one`), `-invert_rts` and `-turnaround` (100 ms, see below). The driver buffers are 512 bytes each.
+
+```tcl
+modbus_rtu_client create meter -port 1 -tx 17 -rx 16 -rts 18 -baud 9600
+set power [meter read_input_registers 1 12 2]
+meter write_register 3 100 1500
+meter destroy
+```
+
+The first argument of every request is the device address, 1-247. The script waits for the answer for at most `-timeout ms` (1000; -1 waits without a limit, 0 is not allowed).
+
+- `read_coils unit address count` and `read_discrete_inputs` return a list of 0 and 1, up to 2000 values.
+- `read_holding_registers unit address count` and `read_input_registers` return a list of registers from 0 to 65535, up to 125 values.
+- `write_coil unit address bool` and `write_register unit address value` write one value. A register takes -32768 to 65535 and keeps the low 16 bits.
+- `write_coils unit address list` and `write_registers unit address list` write up to 1968 coils or 123 registers.
+- `request unit function data` sends any other function with binary request data and returns the response data without the function code.
+- `busy` tells whether a request is in progress. Requests go one at a time: a second one started during the first gets `ESP_ERR_INVALID_STATE`.
+
+Address 0 is a broadcast write, or a `request` to all devices. Nobody answers it, so the command returns as soon as the frame is sent, and the next request waits `-turnaround` ms after it. A request's timeout counts from the start of its transmission, so this wait is not part of it. Frames are separated by 3.5 characters of silence.
+
+Errors: a device exception raises `-errorcode {MODBUS name code}`, for example `MODBUS ILLEGAL_DATA_ADDRESS 2`; no answer, `ESP_ERR_TIMEOUT`; a corrupted frame, `ESP_ERR_INVALID_CRC`; an answer that does not match the request, `ESP_ERR_INVALID_RESPONSE`; an answer to `request` longer than a Modbus frame, `ESP_ERR_INVALID_SIZE`.
+
+An RTU frame has no transaction number. So after a timeout the line stays silent for another `-turnaround` ms, and an answer arriving in that time is discarded before the next request. An answer later than that, with the same address, function and length, is taken as the answer to the next request, so set `-turnaround` to at least the longest delay of the slowest device. For the eight functions listed above the answer length is known in advance. For `request` with any other function, the end of the answer is found by the silence after it, about 12 characters plus 2 ms. The answer is read by polling the receive buffer from the waiting script itself; no extra task is involved.
+
+### Addressable LEDs
+
+`led_strip` (`CONFIG_DGX_TCL_EXTRA_LED_STRIP`, chips with RMT) drives a strip through the Espressif addressable LED driver.
+
+```tcl
+led_strip create rgb -pin 48 -count 1
+rgb set 0 24 0 0
+rgb show
+rgb clear
+rgb destroy
+```
+
+The options are `-pin`, `-count` (1), `-model ws2812|sk6812|ws2811`, `-order grb|rgb|grbw|rgbw` and `-dma` (false; not every chip has DMA for RMT). `set index red green blue ?-white value?` changes one LED in the buffer and `fill red green blue ?-white value?` all of them; each component is 0-255. `count` returns the number of LEDs, `show` sends the buffer to the strip and `clear` turns it off. While a frame is being sent the script waits; after that the buffer can be changed again.
+
+### Touch pins
+
+`touch` (`CONFIG_DGX_TCL_EXTRA_TOUCH`, ESP-IDF 5.5 or later, chips with capacitive touch pins) reads a touch pin of the chip itself.
+
+```tcl
+touch create key -pin 4
+after 100
+puts [key read]
+key destroy
+```
+
+Objects on one controller share its continuous scan, and `read` returns the latest value. Touch sensors of the first and third generation use the driver's filter. The class has no touch threshold: the script remembers the value without a touch and decides itself what change counts as a touch.
+
+### Pulse counter
+
+`pcnt` (`CONFIG_DGX_TCL_EXTRA_PCNT`). `pcnt create counter ?-low n? ?-high n? ?-accumulate bool? ?-filter ns?` creates a counter with limits -30000 and 30000; with `-accumulate` (true) the value keeps counting past them. Channels are added before `start` with `channel -edge pin ?-level pin? ?-positive hold|increase|decrease? ?-negative ...? ?-level_high keep|inverse|hold? ?-level_low ...?`. `stop` stops counting, `count` reads the value and `clear` zeroes it. A quadrature encoder takes two channels with opposite edge and level actions.
+
+### RMT pulses
+
+`rmt_tx` (`CONFIG_DGX_TCL_EXTRA_RMT_TX`) sends a sequence of pulses. `rmt_tx create tx -pin 17 ?-resolution hz? ?-invert bool? ?-idle bool?` creates a transmitter with a resolution of 1 MHz by default. `send pulses ?-timeout ms?` takes a list of pairs "duration in ticks, level 0 or 1", durations 1-32767, waits until the transmission ends and returns the number of pulses. The default timeout is 1000 ms, -1 waits without a limit, 0 is not allowed. `busy` tells whether a transmission is in progress.
+
+`rmt_rx` (`CONFIG_DGX_TCL_EXTRA_RMT_RX`) receives. `rmt_rx create rx -pin 16 ?-resolution hz? ?-invert bool? ?-symbols count?` (1 MHz and 256 symbols by default). `receive ?-min_ns ns? ?-max_ns ns? ?-timeout ms?` waits for a complete sequence (1000 ms at most by default, -1 without a limit) and returns the same pairs, or an empty list on timeout. Pulses shorter than `-min_ns` (1000 ns) are ignored as glitches. `busy` tells whether reception is in progress.
+
+How many pulses fit: an RMT symbol holds two pulses, and at the end of a frame the receiver writes a zero duration, which takes a place too. So `-symbols n` holds up to 2n - 1 pulses, and a longer sequence raises `ESP_ERR_INVALID_SIZE`. On the ESP32 and ESP32-S2 the receiver keeps the whole frame in RMT memory, and every 64 symbols take the memory of one channel (8 channels on the ESP32, 4 on the ESP32-S2): with `-symbols 64` the other channels stay free. Newer chips receive into the two halves of a buffer in turn (ping-pong) and need one block for any `-symbols`.
+
+A frame ends with a pause longer than `-max_ns` (20 ms). The receiver's idle counter measures it and holds 65535 ticks on the ESP32 and ESP32-S2 and 32767 on newer chips. With 20 ms this limits the resolution to about 3.2 MHz on the ESP32 and ESP32-S2 and 1.6 MHz on the others; above that, lower `-max_ns`.
+
+### MCPWM
+
+`mcpwm` (`CONFIG_DGX_TCL_EXTRA_MCPWM`). `mcpwm create motor -pin 17 ?-pin_b 18? ?-group n? ?-frequency hz? ?-resolution hz? ?-center bool? ?-duty percent? ?-duty_b percent?` takes a timer and one or two outputs with a common period and separate duty cycles. The default frequency is 1000 Hz and the counter clock 1 MHz; `-center` selects symmetric up-down counting. After creation the outputs are held low. `start` starts the waveform, `stop` drives both outputs low, and `duty percent ?-output a|b?` sets the duty from 0 to 100. `frequency` returns the frequency computed from the counter clock and the period rounded to whole ticks, so it may differ slightly from the one requested. `running` tells whether the timer runs.
+
+### TWAI (CAN)
+
+`twai` (`CONFIG_DGX_TCL_EXTRA_TWAI`) is a CAN 2.0 controller on the classic TWAI driver. Chips with a CAN FD controller, such as the ESP32-C5, do not have it. The controller connects to the bus through a CAN transceiver.
+
+`twai create can -tx 21 -rx 22 ?-port n? ?-baud rate? ?-mode normal|noack|listen?`, with driver queue lengths `-tx_queue` and `-rx_queue` (8 frames each). The bit rates are 50000, 100000, 125000, 250000, 500000 (the default) and 1000000. `start`, `stop` and `recover` control the controller. `status` returns a dictionary with `state`, the frames in the queues `tx_pending` and `rx_pending`, and the error counters `tx_errors` and `rx_errors`. `send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?` queues a frame of up to 8 bytes, waiting for room for up to 1000 ms. `receive ?-timeout ms?` (0) returns a dictionary with `id`, `extended`, `remote`, `dlc` and `data`, or an empty value on timeout. `destroy` waits for a recovery in progress for up to 100 ms; if the bus does not let the controller recover, it stays busy until a reset.
+
+### Sound over I²S
+
+`i2s_tx` (`CONFIG_DGX_TCL_EXTRA_I2S_TX`) plays PCM in the standard Philips I²S format, 16-bit stereo; mono goes to both channels. The input is 8-bit unsigned or 16-bit signed little-endian, with stereo channels interleaved.
+
+```tcl
+i2s_tx create sound -bclk 7 -ws 8 -dout 9 -rate 16000
+sound write [binary format H* 0000ff7f0080] -bits 16 -channels 1
+sound play &voice
+sound destroy
+```
+
+Besides the pins, the constructor takes `-mclk` (-1, no MCLK output), `-port` (-1, the first free controller) and `-rate` (16000 Hz, from 8000 to 192000). `write data ?-bits 8|16? ?-channels 1|2?` plays bytes from the script and returns the number of input frames played.
+
+There is no reason to keep a long sound in the interpreter's memory, so `play` plays a resource straight from flash. The program embeds a PCM file in the firmware, describes it with a static `dgx_tcl_pcm_t` (data, size, rate, bits, channels) and, after initializing Tcl, registers it under a name: `dgx_tcl_extra_pcm_add(&tcl, "&voice", &descriptor)`. The descriptor and the data must stay valid while the sound plays, and the resource's rate must match the output rate.
+
+`busy` tells whether a sound is playing and `stop` cuts it off. A cut-off `write` or `play` fails with `ESP_ERR_INVALID_STATE`, as it does on `destroy` during playback. `i2s_tx` and `pwm_audio` share one sound task and play in turn: a second `play` waits for the first to finish. The task converts frames in blocks and returns control to the script when DMA has played the last one.
+
+### Sound over PWM
+
+`pwm_audio` (`CONFIG_DGX_TCL_EXTRA_PWM_AUDIO`) plays the same PCM resources without a codec: an LEDC channel makes an 8-bit PWM carrier, and a GPTimer hardware timer updates the duty at the sample rate. The GPIO outputs PWM, so a speaker needs a filter and an amplifier.
+
+```tcl
+pwm_audio create audio -pin 6
+audio play &voice -factor 4 -linear true
+audio destroy
+```
+
+The constructor takes `-pin`, the carrier frequency `-carrier` (250000 Hz), and `-channel` and `-timer` (picked automatically). `write data ?-rate hz? ?-bits 8|16? ?-channels 1|2? ?-factor n? ?-linear bool?` treats the data as 8-bit unsigned mono at 8000 Hz by default and interpolates it linearly eight times; `play` takes the format from the resource and accepts the same `-factor` and `-linear`. The factor is 1-8, and the output sample rate, input rate × factor, is at most 64000 Hz and at most half the carrier frequency. So the 16000 Hz resource of the I²S example plays with `-factor 4`; with eight times interpolation it would raise `ESP_ERR_INVALID_ARG`. Stereo is mixed to mono. Samples pass through a bounded ring in internal memory; if it runs empty, playback fails with `ESP_ERR_TIMEOUT`. `busy` and `stop` work as in `i2s_tx`.
+
+### I²S input
+
+`i2s_rx` (`CONFIG_DGX_TCL_EXTRA_I2S_RX`) receives sound, for example from a digital microphone. `i2s_rx create mic -bclk 21 -ws 22 -din 16 ?-mclk pin? ?-port n? ?-rate hz? ?-bits 16|32? ?-slot stereo|left|right? ?-role master|slave?` sets up the standard Philips I²S format (16 kHz, 16-bit stereo, master by default). A microphone with a 24-bit value in a 32-bit slot needs `-bits 32` and its slot. `read frames ?-timeout ms?` (1000) returns whole frames of signed little-endian samples, interleaved for stereo. On timeout it returns what has arrived; `-1` waits without a limit, and `0` returns an empty value without starting reception. `busy` tells whether reception is in progress and `stop` cancels it. Each receiver has its own task, so receivers wait neither for each other nor for playback.
+
+### USB HID keyboard
+
+`usb_hid_keyboard` (`CONFIG_DGX_TCL_EXTRA_USB_HID`, chips with USB OTG) makes the chip a boot-protocol USB keyboard through the TinyUSB stack. The set also needs `CONFIG_TINYUSB_HID_COUNT=1`. There can be one keyboard object.
+
+```tcl
+usb_hid_keyboard create keyboard
+keyboard tap 4
+keyboard text "Hello\n"
+keyboard destroy
+```
+
+`ready` tells whether a report can be sent. `report keys ?-modifiers mask? ?-timeout ms?` sends up to six HID key codes and the modifier mask from the USB HID specification. `tap key` presses and releases a key, `release` sends an empty report, and `text` types ASCII in the US layout. The default timeout is 1000 ms, and 10000 ms for the whole string of `text`. Every character takes two reports at the 10 ms polling interval, so a string longer than a few hundred characters needs a larger `-timeout`.
+
+## Network
+
+The network classes work over a network interface that is already set up: Wi-Fi can be connected by the `wifi_station` class or by the program. Operations that wait for the network run in the network tasks of the component.
+
+### Wi-Fi
+
+`wifi_station` (`CONFIG_DGX_TCL_EXTRA_WIFI`, chips with Wi-Fi) controls the Wi-Fi station. There can be one object, and `destroy` releases the driver.
 
 ```tcl
 wifi_station create wifi
@@ -160,11 +309,13 @@ wifi disconnect
 wifi destroy
 ```
 
-`scan ?-hidden bool? ?-limit count?` returns a flat list of four-element groups (SSID, RSSI in dBm, channel and security type), up to 64 networks by default. `connect -ssid name ?-password text? ?-timeout ms?` searches all channels for the network, selects access points by signal strength, and waits for an IPv4 address from DHCP. `connected` checks the connection and address, `ip` returns the address, and `reason` returns the last access-point disconnection reason code for a managed station. `connect` and `disconnect` are available on an owned interface. The driver keeps the password in RAM. Scanning and connecting pause the script while they run on a separate network task. Disconnect before calling `connect` again. A connection timeout raises `ESP_ERR_TIMEOUT`.
+`scan ?-hidden bool? ?-limit count?` returns a flat list of four items per network: SSID, RSSI in dBm, channel and security type; up to 64 networks by default. `connect -ssid name ?-password text? ?-timeout ms?` (15000) looks for access points of the network on all channels, picks them by signal strength and waits for an IPv4 address from DHCP; if the timeout expires, it raises `ESP_ERR_TIMEOUT`. Disconnect before calling `connect` again. `connected` checks for a connection and an address, `ip` returns the address, and `reason` the reason code of the last disconnection from the access point. The driver keeps the password in RAM.
 
-## HTTP server and mDNS
+If the program has already created the default station interface `WIFI_STA_DEF`, the object attaches to it with `-attach true`. The script can then scan and read the state while the program manages the connection; `connect` and `disconnect` work only on an interface the object owns. The program and the script agree between themselves on who scans when.
 
-`http_server` is enabled with `CONFIG_DGX_TCL_EXTRA_HTTP_SERVER`. It listens on `-port` (80), with a `-max_body` limit (4096 bytes), UDP `-control_port` (32768), and `-request_timeout` (10000 ms) for the script's response. Its `wait ?-timeout ms?` method returns a dictionary with the request `id`, `method`, `path`, URL-encoded `query`, and binary `body`. An expired wait returns an empty value (0 checks immediately, -1 waits indefinitely). Routes are handled in Tcl. The ESP-IDF server task serves requests sequentially.
+### HTTP server
+
+`http_server` (`CONFIG_DGX_TCL_EXTRA_HTTP_SERVER`) accepts requests and passes them to the script, which does its own routing. The server handles one request at a time, in the task of `esp_http_server`.
 
 ```tcl
 http_server create web -port 80
@@ -176,13 +327,19 @@ while {1} {
 }
 ```
 
-`respond id ?-status code? ?-type mime? ?-body data?` completes a request and waits for the send to finish. The defaults are status 200 and type `text/plain`. An expired or already answered request ID raises an error. The script pauses while receiving a request or sending a response.
+The options are `-port` (80), the largest body `-max_body` (4096 bytes), the UDP control port `-control_port` (32768), and the time the script has to answer, `-request_timeout` (10000 ms). `wait ?-timeout ms?` (by default -1, without a limit) returns a request dictionary: the `id`, the `method`, the `path`, the `query` string (still URL-encoded) and the binary `body`; if no request comes by the deadline, an empty value. `respond id ?-status code? ?-type mime? ?-body data?` (200, `text/plain`) answers and waits until the answer is sent. Answering a request that has expired or was already answered raises an error.
 
-`mdns` is enabled with `CONFIG_DGX_TCL_EXTRA_MDNS` and uses Espressif's mDNS component. A single object owns the responder, and `-hostname` specifies its name without the `.local` suffix. Its `add_service service port ?-protocol tcp|udp?` and `remove_service service ?-protocol tcp|udp?` methods advertise or remove services such as `_http`. Destroying the object releases its services and the responder. The application must allocate the responder to the script. Both classes use an already configured network interface.
+#### WebSocket
 
-## Wall clock
+With `CONFIG_DGX_TCL_EXTRA_HTTP_WS`, the same server accepts WebSocket connections on the path given by `-ws_path`, for example `-ws_path /ws`. A plain GET of that path without the upgrade gets 400. `ws_wait ?-timeout ms?` (0) returns a dictionary with the `event` (`open`, `message` or `close`) and the `client`, and for a message also its `type` (`text` or `binary`) and `data`. Fragmented messages are reassembled, and `-max_body` limits their size as well as the size of outgoing ones. `ws_send client data ?-type text|binary?` sends a message to one connection; answer pending HTTP requests first. A text message with invalid UTF-8 closes its connection. The event queue holds `-ws_queue` events (8); `ws_lost` counts events lost to a full queue or a lack of memory, and `ws_clients` lists the open connections.
 
-Enable `CONFIG_DGX_TCL_EXTRA_CLOCK` for `clock seconds` (seconds since the start of 1970) and `clock format seconds ?-format pattern? ?-gmt bool?`, with formats provided by ESP-IDF's `strftime`. `clock timezone zone` sets the system time zone using POSIX TZ syntax. Seconds are limited to the range of Tcl's 32-bit integers.
+### mDNS
+
+`mdns` (`CONFIG_DGX_TCL_EXTRA_MDNS`) announces the device name and services on the local network with the Espressif mDNS component (see the HTTP server example above). There is one responder, and the program must leave it to the script. `-hostname` is given without `.local`. `add_service service port ?-protocol tcp|udp?` and `remove_service service ?-protocol tcp|udp?` announce and withdraw services such as `_http`. `destroy` withdraws the services and stops the responder.
+
+### System clock
+
+`CONFIG_DGX_TCL_EXTRA_CLOCK` adds the `clock` command and the `sntp` class.
 
 ```tcl
 clock timezone {CET-1CEST,M3.5.0,M10.5.0/3}
@@ -191,11 +348,34 @@ ntp wait -timeout 20000
 puts [clock format [clock seconds] -format {%Y-%m-%d %H:%M:%S}]
 ```
 
-An `sntp` object starts the system SNTP client with the specified server. `wait ?-timeout ms?` waits for its first synchronization, for up to 15000 ms by default. `synced` becomes true after synchronization. `destroy` stops the client and the system clock keeps running. One client may be active at a time. Synchronization needs a configured network interface.
+`clock seconds` returns seconds since the start of 1970, within the 32-bit integers of Tcl. `clock format seconds ?-format pattern? ?-gmt bool?` formats the time with `strftime` of ESP-IDF and accepts its formats. `clock timezone zone` sets the system time zone as a POSIX TZ string.
 
-## MQTT client
+`sntp` starts the system SNTP client with the server `-server`. There can be one client. `wait ?-timeout ms?` waits for the first synchronization, up to 15000 ms by default, and after it `synced` returns true. `destroy` stops the client; the system clock keeps running.
 
-Enable `CONFIG_DGX_TCL_EXTRA_MQTT` to add `mqtt_client`. The client uses an existing network interface and MQTT 3.1.1. ESP-IDF 5.x includes ESP-MQTT, and ESP-IDF 6.x uses the managed `espressif/mqtt` component.
+### HTTP client
+
+`http_client` (`CONFIG_DGX_TCL_EXTRA_HTTP_CLIENT`) makes HTTP and HTTPS requests.
+
+```tcl
+http_client create fetch -timeout 5000 -max_body 8192
+try {
+    set response [fetch request post https://example.com/api \
+        -headers {Content-Type application/json} \
+        -body {{"temperature":21.5}}]
+    puts [dict get $response status]
+    puts [dict get $response body]
+} finally {
+    fetch destroy
+}
+```
+
+The options are the timeout of network operations `-timeout` (10000 ms), the largest body `-max_body` (16384 bytes) and response headers `-max_headers` (4096 bytes), and a CA certificate `-ca` in PEM. HTTPS checks the server certificate against `-ca` or, when it is enabled, the ESP certificate bundle. Set the clock before using TLS: without it the validity dates of a certificate cannot be checked.
+
+`request method url ?-body bytes? ?-headers list?` supports `get`, `post`, `put`, `delete`, `head`, `patch` and `options`. Headers are a list of name-value pairs, and the length comes from the size of the body. The result is a dictionary with the `status` code, the response `headers` (raw bytes, each line ending in CRLF, repeated names kept) and the `body`. Redirects and HTTP error codes are returned to the script; the client does not follow them. A body may come with a length, chunked, or until the connection closes. A response over a limit raises `ESP_ERR_INVALID_SIZE`.
+
+### MQTT
+
+`mqtt_client` (`CONFIG_DGX_TCL_EXTRA_MQTT`) is an MQTT 3.1.1 client on ESP-MQTT. On ESP-IDF 5 the library is part of the SDK; on ESP-IDF 6 the `espressif/mqtt` component is added.
 
 ```tcl
 mqtt_client create mq -uri mqtt://192.168.1.10:1883 -client_id sensor1
@@ -214,76 +394,49 @@ try {
 }
 ```
 
-The constructor accepts `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-username`, `-password`, `-ca` (broker CA in PEM), `-keepalive` (60 seconds), `-reconnect` (true), `-max_message` (16384 bytes for topic and payload together), `-queue` (8 events) and `-notify` (false). With `mqtts://`, the client verifies the broker using the supplied CA or the ESP certificate bundle when enabled. Set the system clock before connecting over TLS.
+The options are `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-username`, `-password`, a CA certificate `-ca` in PEM, `-keepalive` (60 seconds), `-reconnect` (true), the largest message `-max_message` (16384 bytes for topic and payload together), the event queue length `-queue` (8) and `-notify` (false). With `mqtts://` the broker's certificate is checked against `-ca` or the ESP certificate bundle, and, as with HTTPS, the clock must be set.
 
-`connect ?-timeout ms?` (15000) waits for the broker, `connected` returns the connection state, and `disconnect` stops the MQTT task. Automatic reconnection uses a clean MQTT session, so subscribe again after each `connected` event. `subscribe topic ?-qos 0|1|2?`, `unsubscribe topic` and `publish topic payload ?-qos 0|1|2? ?-retain bool?` return the packet ID (0 for QoS 0 publication). Publication sends the bytes through ESP-MQTT. MQTT operations that may block run in the network worker, suspending only the calling script.
+`connect ?-timeout ms?` (15000) waits for the connection to the broker, `connected` returns its state, and `disconnect` stops the MQTT task. An automatic reconnection starts a clean session, so subscribe again after the `connected` event. `subscribe topic ?-qos 0|1|2?`, `unsubscribe topic` and `publish topic payload ?-qos 0|1|2? ?-retain bool?` return the packet id (0 for a QoS 0 publish).
 
-`wait ?-timeout ms?` returns the next event dictionary (0 checks immediately, -1 waits indefinitely, an expired wait returns an empty value). All events have `type` and `id`. The `message` event also has `topic`, binary `payload`, `qos`, `retain` and `dup`. `connected` has `session_present`; `subscribed` has the granted `qos` (128 indicates refusal). The `published` event acknowledges QoS 1 or 2 publication, `unsubscribed` acknowledges removal of a subscription, and `disconnected` reports loss or explicit closure. `deleted` reports a QoS 1 or 2 message dropped from the outbox before it was acknowledged. `error` supplies `error_type`, `reason`, `tls_error` and `socket_error`. `lost` counts dropped events, including oversized or incomplete messages and a full receive queue. Incoming fragments are assembled before delivery.
+`wait ?-timeout ms?` (0) returns the next event as a dictionary, or an empty value on timeout. Every event has `type` and `id`:
 
-With `-notify true`, a derived class can implement `on_event type` and retrieve the event using `my wait`. The application must provide a Tcl message ring. A full ring can lose notifications while the events remain available in the receive queue.
+- `message`: a message arrived, with `topic`, binary `payload`, `qos`, `retain` and `dup`. Fragments are reassembled before delivery.
+- `connected`: the connection is up, with `session_present`.
+- `subscribed`: a subscription was accepted, with the `qos` granted by the broker (128 means refused).
+- `published`: a QoS 1 or 2 publish was acknowledged; `unsubscribed`: a subscription was removed.
+- `deleted`: a QoS 1 or 2 message was dropped from the outbox without acknowledgement.
+- `disconnected`: the connection was lost.
+- `error`: with `error_type`, `reason`, `tls_error` and `socket_error`.
 
-## HTTP client
+`lost` returns the number of lost events: messages too large or incomplete, and events that did not fit in the queue. With `-notify true`, a subclass gets `on_event type` and fetches the event with `my wait`. If the message ring is full, the notification is lost while the event stays in the queue.
 
-Enable `CONFIG_DGX_TCL_EXTRA_HTTP_CLIENT` to add `http_client`. It uses an existing network interface and supports HTTP and HTTPS.
+### TCP and UDP
 
-```tcl
-http_client create fetch -timeout 5000 -max_body 8192
-try {
-    set response [fetch request post https://example.com/api \
-        -headers {Content-Type application/json} \
-        -body {{"temperature":21.5}}]
-    puts [dict get $response status]
-    puts [dict get $response body]
-} finally {
-    fetch destroy
-}
-```
+`tcp_socket` (`CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`). `tcp_socket create sock ?-family ipv4|ipv6?` creates a socket. `connect host port ?-timeout ms?` resolves the name and connects within 15000 ms by default; the timeout is required here, so 0 and -1 are refused. `listen ?-address address? ?-port port? ?-backlog n?` binds and listens (port 0 picks a free one), and `accept client ?-timeout ms?` creates the object `client` for an accepted connection; its default timeout is 0, and with no connection waiting `accept` raises `ESP_ERR_TIMEOUT`. `local` and `peer` return dictionaries with the address and port. `read count` (timeout 0) and `write data` (1000 ms) pass bytes and on timeout return what they managed. `eof` tells that the peer has closed its side, and `close` releases the descriptor so the object can connect again.
 
-Constructor options are `-timeout` (10000 ms for network operations), `-max_body` (16384 bytes), `-max_headers` (4096 bytes), and `-ca` (server CA in PEM). HTTPS verifies the server using the supplied CA or ESP certificate bundle when enabled. Set the system clock before connecting over TLS.
+`udp_socket` (`CONFIG_DGX_TCL_EXTRA_UDP_SOCKET`). `udp_socket create sock ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast bool?` binds the socket at once; `local` returns its address and port. `send host port data ?-timeout ms?` (1000) sends one datagram and returns its size. `receive ?-max_size n? ?-timeout ms?` (2048 bytes, timeout 0) returns a dictionary with the address, the port and the data; an empty datagram gives empty data, and a timeout an empty value. A datagram larger than `-max_size` raises `ESP_ERR_INVALID_SIZE`.
 
-`request method url ?-body bytes? ?-headers list?` accepts `get`, `post`, `put`, `delete`, `head`, `patch` and `options`. Request headers are alternating names and values. Content length is derived from the binary body. The returned dictionary contains `status` (HTTP status code), `headers` (the response header block as bytes, one CRLF-terminated line per header, preserving repeated names), and `body` (binary bytes). Redirects and HTTP error status codes are returned to the script. Fixed-length, chunked and close-delimited bodies are supported. A response exceeding either configured limit raises `ESP_ERR_INVALID_SIZE`. Network work runs in the network worker, suspending the calling script during the request.
+### WebSocket client
 
-## I²S PCM output
+`websocket_client` (`CONFIG_DGX_TCL_EXTRA_WEBSOCKET_CLIENT`). `websocket_client create ws -uri ws://host/path ?-ca pem? ?-max_message bytes? ?-queue n? ?-timeout ms?` creates a client with a queue of 8 events and messages of up to 4096 bytes. `wss://` needs `-ca` or the ESP-IDF certificate bundle. `-timeout` (10000 ms) limits the connection and each send. `connect` connects, `connected` reports the state, and `disconnect` closes the connection; after a close, `connect` can be called again. `send data ?-type text|binary?` sends a whole message. A separate task receives, reassembles fragments and answers pings. `wait ?-timeout ms?` (0) returns a dictionary whose `event` is `open`, `close`, `message` (with `type`, `text` or `binary`, and `data`) or `error` (with `code`). `lost` counts lost events.
 
-Enable `CONFIG_DGX_TCL_EXTRA_I2S_TX` to add `i2s_tx`. Output is 16-bit stereo in standard Philips I²S format. Mono input is sent to both channels. The input format is unsigned 8-bit or signed little-endian 16-bit PCM, interleaved for stereo.
+### Modbus TCP client
+
+`modbus_tcp_client` (`CONFIG_DGX_TCL_EXTRA_MODBUS_TCP`) is a Modbus TCP client (master). `modbus_tcp_client create plc ?-family ipv4|ipv6?` creates it without connecting. `connect host ?-port 502? ?-timeout ms?` resolves the name and connects (5000 ms at most by default), `close` closes the connection and `connected` reports it.
 
 ```tcl
-i2s_tx create sound -bclk 7 -ws 8 -dout 9 -rate 16000
-sound write [binary format H* 0000ff7f0080] -bits 16 -channels 1
-sound play &voice
-sound destroy
+modbus_tcp_client create plc
+plc connect 192.168.1.20
+set levels [plc read_holding_registers 1 0 4]
+plc write_coil 1 8 true
+plc destroy
 ```
 
-Optional constructor parameters are `-mclk` (-1, the default, outputs no master clock), `-port` (-1 selects a free controller) and `-rate` (16000 Hz, 8000–192000 Hz). `write data ?-bits 8|16? ?-channels 1|2?` returns the number of input frames played. `play` takes a named immutable PCM reference lent by the application. The application embeds a PCM file in flash, defines a static `dgx_tcl_pcm_t` descriptor with data, size, rate, bits and channels, and calls `dgx_tcl_extra_pcm_add(&tcl, "&voice", &descriptor)` after interpreter initialization. The descriptor and data must remain valid during playback. The resource rate must match the configured output rate. `busy` reports an active playback and `stop` cancels it; the waiting `write` or `play` then raises `ESP_ERR_INVALID_STATE`, as it does when the object is destroyed during playback. `i2s_tx` and `pwm_audio` objects share one audio worker, so their playbacks run one after another: a second `play` waits until the first ends. The audio worker converts frames block by block and drains DMA before returning; the calling script suspends during playback.
-
-## PWM audio
-
-Enable `CONFIG_DGX_TCL_EXTRA_PWM_AUDIO` to add `pwm_audio`. A low-speed LEDC channel produces the eight-bit PWM carrier, and a GPTimer interrupt advances the samples. PCM resources are the same immutable references as for I²S.
-
-```tcl
-pwm_audio create audio -pin 6
-audio play &voice -factor 8 -linear true
-audio destroy
-```
-
-The constructor takes `-pin`, `-carrier` (250000 Hz), `-channel` and `-timer` (automatic by default). `write data ?-rate hz? ?-bits 8|16? ?-channels 1|2? ?-factor n? ?-linear bool?` defaults to 8000 Hz, unsigned eight-bit mono and eightfold linear interpolation. `play` uses the resource format and accepts the interpolation options. The interpolation factor is 1–8 and the output sample rate, the input rate times the factor, is limited to 64000 Hz and to half the carrier frequency. Stereo input is mixed to mono. Playback uses a bounded internal sample ring; an underrun raises `ESP_ERR_TIMEOUT`. `busy` and `stop` have the same behavior as in I²S. The GPIO carries PWM and requires suitable filtering and amplification for a speaker.
-
-## USB HID keyboard
-
-On USB OTG targets enable `CONFIG_DGX_TCL_EXTRA_USB_HID` and set `CONFIG_TINYUSB_HID_COUNT=1`. `usb_hid_keyboard` owns the TinyUSB device stack and presents one boot keyboard interface.
-
-```tcl
-usb_hid_keyboard create keyboard
-keyboard tap 4
-keyboard text "Hello\n"
-keyboard destroy
-```
-
-`ready` checks whether a report can be sent. `report keys ?-modifiers mask? ?-timeout ms?` sends up to six HID usage codes, with the modifier bitmask from the USB HID keyboard specification. `tap key` sends a press and release; `release` sends an empty report. `text` converts ASCII characters using the US keyboard layout. Reports wait cooperatively for the host, with a default timeout of 1000 ms (10000 ms for text). The timeout of `text` covers the whole string; each character takes two reports at the 10 ms polling interval, so pass a longer `-timeout` for text over a few hundred characters. Only one keyboard object can own the device.
+The requests are those of `modbus_rtu_client`, with the same limits, results and errors. The unit id is 0-255: a gateway uses it to pass the request to a device on a serial line, and a server addressed directly usually accepts 1 or 255. Over TCP every request is answered, address 0 included. Here there is a transaction number, so an answer that comes after its request has timed out is recognized and discarded. If the server closes the connection, the request fails with `ESP_ERR_INVALID_STATE` (`ESP_FAIL` on a reset or another socket error) and `connected` returns false; call `connect` again to go on. A request whose timeout expires in the middle of sending also closes the connection.
 
 ## BLE GATT server
 
-Enable `CONFIG_DGX_TCL_EXTRA_BLE_GATT`, `CONFIG_BT_ENABLED` and `CONFIG_BT_NIMBLE_ENABLED` on a BLE-capable target. Create the GATT services and characteristics before starting advertisements.
+`ble_server`, `ble_service` and `ble_characteristic` (`CONFIG_DGX_TCL_EXTRA_BLE_GATT`, chips with BLE) make a GATT server on the NimBLE stack. The option appears in the menu once `CONFIG_BT_ENABLED` and `CONFIG_BT_NIMBLE_ENABLED` are on.
 
 ```tcl
 ble_server create radio -device_name DGX
@@ -294,94 +447,16 @@ value set [binary format H* ff0000]
 radio start
 ```
 
-`ble_server start ?-timeout ms?` (5000) waits for advertising, `stop` stops the host, `advertising` and `connected` report state. Advertising resumes after disconnection. One server owns the NimBLE host. Leave enough internal RAM for `start`: when its allocations fail, the Bluetooth controller and NimBLE initialization of ESP-IDF 5.5 and 6.1 can halt the chip instead of returning an error. A characteristic accepts `-read`, `-write`, `-notify`, `-events`, `-max_size` (1 to 512 bytes, 512 by default) and an initial binary `-value`; it is readable, writable or both, `-notify` needs `-read` and `-events` needs `-write`. `get` and `set` read and replace its bytes, `notify` requests notification to subscribed clients. With `-events true` and a Tcl message ring, a derived class can implement `on_write count` and read the current value with `my get`. Services and characteristics are registered when the server starts; stop the server before adding new ones. The attributes use the ordinary unencrypted GATT read/write permissions.
+There can be one server, and it owns the NimBLE stack. Services and characteristics are registered when the server starts, so they are created before `start`; to add new ones, stop the server. `start ?-timeout ms?` (5000) waits until advertising begins, `stop` stops the stack, and `advertising` and `connected` return the state. After a client disconnects, advertising starts again.
 
-## Pulse counter
+A characteristic can be read (`-read`, true) and written (`-write`, true); either can be turned off. `-notify` requires `-read`, and `-events` requires `-write`. The value holds `-max_size` bytes, 1 to 512 (512), and `-value` gives the initial bytes. `get` and `set` read and replace the bytes, and `notify` notifies subscribed clients. With `-events true`, a subclass gets `on_write count` after a client writes and reads the value with `my get`. Reads and writes use plain GATT permissions without encryption.
 
-Enable `CONFIG_DGX_TCL_EXTRA_PCNT` on chips with PCNT. `pcnt create counter ?-low n? ?-high n? ?-accumulate bool? ?-filter ns?` creates a counter with limits -30000 and 30000 and accumulation across those limits enabled by default. `channel -edge pin ?-level pin? ?-positive hold|increase|decrease? ?-negative ...? ?-level_high keep|inverse|hold? ?-level_low ...?` configures one hardware channel. Add channels before `start`; `stop` disables counting, `count` reads the value and `clear` resets it. Two channels with opposite edge and level actions can decode a quadrature encoder.
+`start` needs spare internal memory. When it is short, the initialization of the Bluetooth controller and NimBLE in ESP-IDF 5.5 and 6.1 can stop the chip instead of returning an error.
 
-## RMT pulse transmitter
+## Examples
 
-Enable `CONFIG_DGX_TCL_EXTRA_RMT_TX`. `rmt_tx create tx -pin 17 ?-resolution hz? ?-invert bool? ?-idle bool?` creates a transmitter with a default resolution of 1 MHz. `send pulses ?-timeout ms?` takes a flat list of duration-in-ticks and level (0 or 1) pairs; durations are 1–32767. It waits cooperatively for transmission and returns the pulse count; `-timeout` is 1000 ms by default, -1 waits indefinitely, 0 is refused. `busy` reports an outstanding transmission.
+The [lessons for the ESP32-S3 N16R8](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/README.md) (in Russian) go from simple to complex: printing to the console, chip information, the RGB LED and a rainbow, the BOOT button, a touch pin, PSRAM, NVS, PWM, a potentiometer, a servo, sound over I²S and over PWM, a Wi-Fi scan, a web page, an NTP clock, a USB keyboard and the LED colour over BLE. The [lessons with a screen](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial_screen/README.md) (in Russian) draw an animation and an analog clock on a round display; they need ESP-IDF 5.5 or later.
 
-Enable `CONFIG_DGX_TCL_EXTRA_RMT_RX` for `rmt_rx create rx -pin 16 ?-resolution hz? ?-invert bool? ?-symbols count?` (1 MHz and 256 symbols by default). `receive ?-min_ns ns? ?-max_ns ns? ?-timeout ms?` waits for a complete pulse sequence, returning duration-in-ticks and level pairs, or an empty list on timeout. Each symbol holds two pulses, and the receiver ends a frame with a zero duration that takes room too, so `-symbols n` holds up to 2n − 1 pulses; a longer sequence raises `ESP_ERR_INVALID_SIZE`. A timeout of -1 waits indefinitely. `-max_ns`, the silence that ends a frame (20 ms by default), must fit the receiver's idle counter: at most 65535 ticks on ESP32 and ESP32-S2 and 32767 on later chips, so with the default a resolution above about 3.2 MHz on ESP32 and ESP32-S2, or 1.6 MHz on later chips, needs a lower `-max_ns`. `busy` reports an active reception. On ESP32 and ESP32-S2 the receiver keeps the whole frame in RMT memory: every 64 symbols of `-symbols` take the memory of one RMT channel (8 channels on ESP32, 4 on ESP32-S2), so `-symbols 64` leaves the other channels free. Chips with ping-pong reception use one block for any `-symbols`.
+## Test firmware
 
-## RS-485
-
-Enable `CONFIG_DGX_TCL_EXTRA_RS485` for `uart_rs485 create bus -port 1 -tx 17 -rx 16 -rts 18 -baud 115200`. The class uses the UART half-duplex mode and automatically drives the transceiver direction through RTS. Optional serial settings include `-bits`, `-parity`, `-stop`, `-rx_buffer`, `-tx_buffer` and `-invert_rts`. `write data ?-timeout ms?` sends a binary frame and waits for physical transmission to finish, including direction release. A timeout is reported after the frame drains. `read count ?-timeout ms?` returns up to the requested bytes, `available` returns the receive count and `flush` clears the receive buffer. Access the wire through an RS-485 transceiver.
-
-## Modbus RTU client
-
-Enable `CONFIG_DGX_TCL_EXTRA_MODBUS_RTU` for `modbus_rtu_client`, a Modbus RTU client (master) on an RS-485 line. The constructor takes the line settings of `uart_rs485` with fixed 512-byte driver buffers: `-port`, `-tx`, `-rx` and `-rts` are required, and `-baud` (19200), `-bits` (8), `-parity` (`even`), `-stop` (`one`) and `-invert_rts` are optional. The class owns the UART; another class cannot open the same port.
-
-```tcl
-modbus_rtu_client create meter -port 1 -tx 17 -rx 16 -rts 18 -baud 9600
-set power [meter read_input_registers 1 12 2]
-meter write_register 3 100 1500
-meter destroy
-```
-
-Every request names the server's unit address (1-247) and waits cooperatively for the answer, 1000 ms by default (`-timeout ms`, -1 waits indefinitely, 0 is refused).
-
-- `read_coils unit address count` and `read_discrete_inputs` return a list of 0 and 1, up to 2000 values.
-- `read_holding_registers unit address count` and `read_input_registers` return a list of registers from 0 to 65535, up to 125 values.
-- `write_coil unit address bool` and `write_register unit address value` write one value; a register takes -32768 to 65535 and keeps its low 16 bits.
-- `write_coils unit address list` and `write_registers unit address list` write up to 1968 coils or 123 registers.
-- `request unit function data` sends any other function with its binary request data and returns the data of the response without the function code.
-- `busy` reports a request in progress. One request runs at a time: another raises `ESP_ERR_INVALID_STATE`.
-
-Unit 0 broadcasts a write, or a `request`, to all servers: nothing answers, the command returns once the frame is sent, and the next request waits `-turnaround` ms (100) after the broadcast. The timeout of a request runs from the start of its transmission, so that wait does not count against it. Requests keep the 3.5-character silence between frames. A server's exception raises an error with `-errorcode {MODBUS name code}`, for example `MODBUS ILLEGAL_DATA_ADDRESS 2`. A missing answer raises `ESP_ERR_TIMEOUT`, a corrupted frame `ESP_ERR_INVALID_CRC`, a response that does not match the request `ESP_ERR_INVALID_RESPONSE`, and an answer to `request` longer than a Modbus frame `ESP_ERR_INVALID_SIZE`. After a timeout the line stays quiet for `-turnaround` ms, and an answer that arrives within that time is discarded before the next request. RTU frames carry no transaction number, so an answer later than that can be taken for the answer to the next request when it has the same unit, function and length; set `-turnaround` to at least the longest delay of the slowest server. The length of an answer to `request` with a function other than the eight above is found from the silence after it, about 12 character times plus 2 ms. The answer is read by polling the receive buffer from the waiting script, so other scripts and peripheral classes keep running.
-
-## TWAI (classic CAN)
-
-Enable `CONFIG_DGX_TCL_EXTRA_TWAI`. `twai create can -tx 21 -rx 22 ?-port n? ?-baud rate? ?-mode normal|noack|listen?` creates a CAN 2.0 controller. The class uses the classic TWAI driver and is not available on chips with a CAN FD controller, such as ESP32-C5. Supported bit rates are 50000, 100000, 125000, 250000, 500000 (default) and 1000000. `-tx_queue` and `-rx_queue` set the driver queue lengths (8 frames each). `start`, `stop` and `recover` control the controller and `status` returns a dictionary with `state`, the queued frame counts `tx_pending` and `rx_pending`, and the error counters `tx_errors` and `rx_errors`. `send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?` queues a frame (up to 8 bytes); `receive` returns a dictionary with `id`, `extended`, `remote`, `dlc`, `data` or an empty result on timeout. `destroy` waits up to 100 ms for a recovery in progress to finish; if the bus keeps the controller from recovering, the controller stays reserved until restart. A suitable CAN transceiver is required.
-
-## TCP sockets
-
-Enable `CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`. `tcp_socket create sock ?-family ipv4|ipv6?` creates a reusable socket. `connect host port ?-timeout ms?` resolves the host and connects; `listen ?-address address? ?-port port? ?-backlog n?` binds and listens (port 0 selects a free port). `accept client ?-timeout ms?` creates a connected socket. `local` and `peer` return address/port dictionaries. `read count` and `write data` accept `-timeout` and transfer binary bytes, returning a partial result on timeout. `eof` reports a peer closure; `close` releases the descriptor and permits reconnecting.
-
-Enable `CONFIG_DGX_TCL_EXTRA_UDP_SOCKET` for `udp_socket create sock ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast bool?`. The socket binds immediately; `local` returns the address and port. `send host port data ?-timeout ms?` sends one datagram and returns its size. `receive ?-max_size n? ?-timeout ms?` returns address, port and binary data as a dictionary. An empty datagram is a valid dictionary with empty data, while an expired wait produces an empty result. A truncated datagram raises `ESP_ERR_INVALID_SIZE`.
-
-## Modbus TCP client
-
-Enable `CONFIG_DGX_TCL_EXTRA_MODBUS_TCP` for `modbus_tcp_client`, a Modbus TCP client (master). `modbus_tcp_client create plc ?-family ipv4|ipv6?` creates it unconnected. `connect host ?-port 502? ?-timeout ms?` resolves the host and connects in the network worker (5000 ms by default), `close` drops the connection and `connected` reports it.
-
-```tcl
-modbus_tcp_client create plc
-plc connect 192.168.1.20
-set levels [plc read_holding_registers 1 0 4]
-plc write_coil 1 8 true
-plc destroy
-```
-
-The requests are those of `modbus_rtu_client`: `read_coils`, `read_discrete_inputs`, `read_holding_registers`, `read_input_registers`, `write_coil`, `write_register`, `write_coils`, `write_registers`, `request` and `busy`, with the same limits, results and errors. The unit identifier takes 0 to 255; gateways use it to reach a serial device, and a server addressed directly usually accepts 1 or 255. Every request is answered on TCP, unit 0 included. An answer that arrives after its request timed out is recognized by its transaction number and dropped. When the server closes the connection, the request raises `ESP_ERR_INVALID_STATE` (`ESP_FAIL` for a reset or another socket error) and `connected` becomes false; call `connect` again to continue. A request cut off in the middle of sending by its timeout also closes the connection.
-
-## Errors
-
-Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.
-
-```tcl
-try {
-    adc create adc1 -pin -1
-} trap {ESP_ERR ESP_ERR_INVALID_ARG} {message options} {
-    puts $message
-}
-```
-
-The component's test firmware in `test/firmware` builds against a local checkout of DGX beside this repository, with the sets each configuration turns on. Without jumpers it checks constructor arguments, memory, NVS and the network protocols against local peers; with GPIO16-17 and GPIO18-19 connected on an ESP32 it exchanges data on the buses. [test/firmware/README.md](test/firmware/README.md) lists the configurations.
-
-### WebSocket server
-
-Enable `CONFIG_DGX_TCL_EXTRA_HTTP_WS` and create `http_server` with `-ws_path /ws` to accept WebSocket connections at that path. `-ws_queue` bounds the number of pending events (8 by default); `-max_body` also limits the size of an assembled incoming message and of a message passed to `ws_send`. `ws_wait ?-timeout ms?` returns a dictionary with `event` (`open`, `message`, or `close`) and `client`. Message events include `type` (`text` or `binary`) and `data`. `ws_send client data ?-type text|binary?` pushes a message to the identified connection. A plain GET of the path without the upgrade gets 400 and opens no session. A text message that is not valid UTF-8 closes its connection. `ws_clients` lists active connection identifiers and `ws_lost` counts events dropped when the queue or memory is exhausted. Respond to pending HTTP requests before sending WebSocket messages.
-
-## WebSocket client
-
-Enable `CONFIG_DGX_TCL_EXTRA_WEBSOCKET_CLIENT`. `websocket_client create ws -uri ws://host/path ?-ca pem? ?-max_message bytes? ?-queue n? ?-timeout ms?` creates a client with a bounded message queue (8 events, 4096 bytes per message by default). For `wss://`, provide a trusted CA or enable the ESP-IDF certificate bundle. `connect` establishes the connection, `connected` reports its state, `disconnect` closes it, and `send data ?-type text|binary?` sends a complete message. The receiving task assembles fragmented messages and answers ping frames. `wait ?-timeout ms?` returns an event dictionary whose `event` is `open`, `close`, `message` with `type` (`text` or `binary`) and `data`, or `error` with `code`. The constructor's `-timeout` (10000 ms) bounds the connection and each send. `lost` counts dropped events. Reconnect explicitly with `connect` after closure.
-
-## MCPWM
-
-Enable `CONFIG_DGX_TCL_EXTRA_MCPWM`. `mcpwm create motor -pin 17 ?-pin_b 18? ?-group n? ?-frequency hz? ?-resolution hz? ?-center bool? ?-duty percent? ?-duty_b percent?` allocates a timer and one or two independently controlled outputs sharing its period. The default frequency is 1000 Hz and the counter resolution is 1 MHz. `-center` selects symmetric up/down counting. Outputs start low. `start` and `stop` enable the waveforms or hold both outputs low; `duty percent ?-output a|b?` sets a duty from 0 to 100. `frequency` returns the nominal frequency calculated from the configured counter resolution and period, and `running` reports whether the timer has been started.
-
-## I²S capture
-
-Enable `CONFIG_DGX_TCL_EXTRA_I2S_RX`. `i2s_rx create mic -bclk 21 -ws 22 -din 16 ?-mclk pin? ?-port n? ?-rate hz? ?-bits 16|32? ?-slot stereo|left|right? ?-role master|slave?` configures standard Philips I²S (16 kHz, stereo 16-bit, master by default). For microphones with 24-bit values in 32-bit slots, use `-bits 32` and the appropriate slot. `read frames ?-timeout ms?` captures PCM in the receiver's own task and returns whole frames as signed little-endian samples, interleaved for stereo. On timeout it returns the frames already received. `-1` waits indefinitely and `0` returns an empty value at once without starting capture. `busy` reports an outstanding capture and `stop` cancels it. Receivers do not wait for each other or for playback.
+[`test/firmware`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/tree/main/test/firmware) is only in the repository, not in the component package. It builds with a checkout of DGX in a directory named `esp32-component-dgx` next to this repository, and with the sets its configuration enables. Without jumper wires it checks constructor arguments, memory, NVS, and the network protocols against a peer running on the same board. On an ESP32 with GPIO16-17 and GPIO18-19 connected, it checks traffic on the wires: UART, SPI, I²C, PWM, addressable LEDs, PCNT and Modbus RTU. The configurations are described in [test/firmware/README.md](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/test/firmware/README.md) (in Russian).
