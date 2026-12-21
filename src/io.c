@@ -28,7 +28,9 @@ static void job_release(extra_io_job_t *job)
 static void run_job(extra_io_work_t *work)
 {
     extra_io_job_t *job = (extra_io_job_t *)work;
-    job->error = job->run(job);
+    /* A job whose script ended while it waited in the queue does not run:
+     * a bus transfer the script no longer waits for must not happen later. */
+    job->error = atomic_load(&job->cancelled) ? ESP_ERR_INVALID_STATE : job->run(job);
     job->release(job->object);
     atomic_store(&job->done, true);
     job_release(job);
