@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "esp_http_server.h"
+#include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
@@ -289,7 +290,8 @@ static esp_err_t handle_websocket(httpd_req_t *req)
         /* The handler takes control frames itself: ESP-IDF 5 leaves the
          * bytes of a PONG in the socket, and ESP-IDF 6 passes PONG to the
          * handler. Control frames may arrive between message fragments. */
-        if (frame.len > 125) return ESP_ERR_INVALID_SIZE;
+        /* RFC 6455: a control frame is never fragmented and carries at most 125 bytes. */
+        if (frame.len > 125 || !frame.final) return ESP_ERR_INVALID_SIZE;
         uint8_t payload[125];
         frame.payload = payload;
         if (frame.len && (err = httpd_ws_recv_frame(req, &frame, frame.len)) != ESP_OK) return err;
@@ -399,7 +401,9 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_new(dgx_tcl_call_t *call, int32
         max_body < 0 || request_timeout <= 0 || ws_queue <= 0 ||
         (ws_path.len && (ws_path.text[0] != '/' || memchr(ws_path.text, '\0', ws_path.len) ||
             memchr(ws_path.text, '*', ws_path.len) || memchr(ws_path.text, '?', ws_path.len)))) return extra_error(call, ESP_ERR_INVALID_ARG);
-#ifndef CONFIG_HTTPD_WS_SUPPORT
+#if !defined(CONFIG_HTTPD_WS_SUPPORT) || (ESP_IDF_VERSION_MAJOR >= 6 && !defined(CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT))
+    /* ESP-IDF 6 opens a session only through the post-handshake callback,
+     * which the option DGX_TCL_EXTRA_HTTP_WS turns on with WebSocket. */
     if (ws_path.len) return extra_error(call, ESP_ERR_NOT_SUPPORTED);
 #endif
     uint64_t ticks = (uint64_t)request_timeout * configTICK_RATE_HZ / 1000;

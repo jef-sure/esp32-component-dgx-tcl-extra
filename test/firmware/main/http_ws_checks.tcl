@@ -1,6 +1,7 @@
 http_server create ws_web -port 8083 -ws_path /ws
 tcp_socket create ws_peer
 tcp_socket create ws_plain
+tcp_socket create ws_closer
 try {
     ws_plain connect 127.0.0.1 8083
     ws_plain write "GET /ws HTTP/1.1\r\nHost: localhost\r\n\r\n"
@@ -21,9 +22,9 @@ try {
     if {[dict get $event event] ne "open"} {error "WebSocket open event"}
     set client [dict get $event client]
     if {[ws_web ws_clients] ne [list $client]} {error "WebSocket clients"}
-    # A PONG between the fragments must neither close the connection nor
-    # interrupt the message.
-    ws_peer write [binary format H* 02820102030401fd8a8001020304808201020304817d]
+    # A PONG with data between the fragments must neither close the connection
+    # nor interrupt the message.
+    ws_peer write [binary format H* 02820102030401fd8a8201020304696b808201020304817d]
     set event [ws_web ws_wait -timeout 1000]
     binary scan [dict get $event data] H* contents
     if {[dict get $event event] ne "message" || [dict get $event type] ne "binary" || $contents ne "00ff807f"} {error "WebSocket fragmented data"}
@@ -38,10 +39,29 @@ try {
     set event [ws_web ws_wait -timeout 1000]
     if {[dict get $event event] ne "close" || [ws_web ws_clients] ne {}} {error "WebSocket invalid UTF-8 text"}
     ws_peer close
+    # A client that closes with CLOSE 1000 gets an empty CLOSE and the session ends.
+    ws_closer connect 127.0.0.1 8083
+    ws_closer write "GET /ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    set headers {}
+    for {set i 0} {$i < 1024 && [string first "\r\n\r\n" $headers] < 0} {incr i} {
+        set byte [ws_closer read 1 -timeout 1000]
+        if {$byte eq {}} break
+        append headers $byte
+    }
+    if {![string match {HTTP/1.1 101*} $headers]} {error "WebSocket second handshake"}
+    set event [ws_web ws_wait -timeout 1000]
+    if {[dict get $event event] ne "open"} {error "WebSocket second open event"}
+    ws_closer write [binary format H* 88820102030402ea]
+    binary scan [ws_closer read 2 -timeout 1000] H* contents
+    if {$contents ne "8800"} {error "WebSocket CLOSE answer: $contents"}
+    set event [ws_web ws_wait -timeout 1000]
+    if {[dict get $event event] ne "close" || [ws_web ws_clients] ne {}} {error "WebSocket CLOSE event"}
+    ws_closer close
     if {![catch {ws_web ws_send $client stale}]} {error "WebSocket stale client"}
     if {[ws_web ws_lost] != 0} {error "WebSocket events lost"}
 } finally {
     ws_plain destroy
+    ws_closer destroy
     ws_peer destroy
     ws_web destroy
 }
