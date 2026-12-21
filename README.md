@@ -312,7 +312,7 @@ Enable `CONFIG_DGX_TCL_EXTRA_RS485` for `uart_rs485 create bus -port 1 -tx 17 -r
 
 ## TWAI (classic CAN)
 
-Enable `CONFIG_DGX_TCL_EXTRA_TWAI`. `twai create can -tx 21 -rx 22 ?-port n? ?-baud rate? ?-mode normal|noack|listen?` creates a CAN 2.0 controller. Supported bit rates are 50000, 100000, 125000, 250000, 500000 (default) and 1000000. `start`, `stop` and `recover` control the controller and `status` reports driver state, queue sizes and error counters. `send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?` queues a frame (up to 8 bytes); `receive` returns a dictionary with `id`, `extended`, `remote`, `dlc`, `data` or an empty result on timeout. `destroy` waits up to 100 ms for a recovery in progress to finish; if the bus keeps the controller from recovering, the controller stays reserved until restart. A suitable CAN transceiver is required.
+Enable `CONFIG_DGX_TCL_EXTRA_TWAI`. `twai create can -tx 21 -rx 22 ?-port n? ?-baud rate? ?-mode normal|noack|listen?` creates a CAN 2.0 controller. The class uses the classic TWAI driver and is not available on chips with a CAN FD controller, such as ESP32-C5. Supported bit rates are 50000, 100000, 125000, 250000, 500000 (default) and 1000000. `start`, `stop` and `recover` control the controller and `status` reports driver state, queue sizes and error counters. `send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?` queues a frame (up to 8 bytes); `receive` returns a dictionary with `id`, `extended`, `remote`, `dlc`, `data` or an empty result on timeout. `destroy` waits up to 100 ms for a recovery in progress to finish; if the bus keeps the controller from recovering, the controller stays reserved until restart. A suitable CAN transceiver is required.
 
 ## TCP sockets
 
