@@ -101,7 +101,8 @@ static esp_err_t run_send(extra_io_job_t *job)
         do {
             int sent = sendto(sock->fd, packet->data + packet->host_size + 1, packet->size, 0, address->ai_addr, address->ai_addrlen);
             if (sent >= 0) {err = (size_t)sent == packet->size ? ESP_OK : ESP_ERR_INVALID_SIZE; break;}
-            if (!extra_socket_would_block(errno)) break;
+            /* lwIP reports a full send path as ENOMEM or ENOBUFS, not EAGAIN. */
+            if (!extra_socket_would_block(errno) && errno != ENOMEM && errno != ENOBUFS) break;
             if (esp_timer_get_time() >= deadline) {err = ESP_ERR_TIMEOUT; break;}
             vTaskDelay(1);
         } while (!cancelled(job));
