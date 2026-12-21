@@ -25,6 +25,7 @@ typedef struct dgx_tcl_mdns dgx_tcl_mdns_t;
 typedef struct dgx_tcl_sntp dgx_tcl_sntp_t;
 typedef struct dgx_tcl_mqtt_client dgx_tcl_mqtt_client_t;
 typedef struct dgx_tcl_http_client dgx_tcl_http_client_t;
+typedef struct dgx_tcl_i2s_tx dgx_tcl_i2s_tx_t;
 
 void dgx_tcl_adc_free(dgx_tcl_adc_t *adc);
 void dgx_tcl_pwm_free(dgx_tcl_pwm_t *pwm);
@@ -43,3 +44,4 @@ void dgx_tcl_mdns_free(dgx_tcl_mdns_t *responder);
 void dgx_tcl_sntp_free(dgx_tcl_sntp_t *client);
 void dgx_tcl_mqtt_client_free(dgx_tcl_mqtt_client_t *client);
 void dgx_tcl_http_client_free(dgx_tcl_http_client_t *client);
+void dgx_tcl_i2s_tx_free(dgx_tcl_i2s_tx_t *output);

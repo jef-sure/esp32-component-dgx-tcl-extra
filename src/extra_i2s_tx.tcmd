@@ -1,0 +1,9 @@
+prefix dgx_tcl_i2s_tx_
+include extra_priv.h
+type i2s_tx {dgx_tcl_i2s_tx_t *} dgx_tcl_i2s_tx_free
+class i2s_tx i2s_tx
+constructor i2s_tx {-bclk int} {-ws int} {-dout int} {-mclk int -1} {-port int -1} {-rate int 16000}
+instance i2s_tx write {data bytes} {-bits int 16} {-channels int 1}
+instance i2s_tx play {sample value}
+instance i2s_tx busy
+instance i2s_tx stop

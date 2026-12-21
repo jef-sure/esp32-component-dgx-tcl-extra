@@ -56,4 +56,11 @@ config DGX_TCL_EXTRA_HTTP_CLIENT
     help
         Add the http_client TclOO class using the ESP-IDF HTTP client.
 
+config DGX_TCL_EXTRA_I2S_TX
+    bool "I2S PCM output"
+    depends on SOC_I2S_SUPPORTED
+    default n
+    help
+        Add the i2s_tx TclOO class and immutable PCM resources.
+
 endmenu

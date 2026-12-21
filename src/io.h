@@ -42,6 +42,8 @@ struct extra_io_job {
 extra_io_worker_t *extra_io_acquire(void);
 /* Network calls can take seconds; keep their work off the peripheral queue. */
 extra_io_worker_t *extra_io_acquire_network(void);
+/* Playback has its own queue so a long clip does not delay a bus transfer. */
+extra_io_worker_t *extra_io_acquire_audio(void);
 void extra_io_release(extra_io_worker_t *worker);
 void extra_io_enqueue(extra_io_worker_t *worker, extra_io_work_t *work);
 extra_io_job_t *extra_io_job_new(const uint8_t *input, size_t input_size, size_t output_size);

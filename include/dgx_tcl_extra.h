@@ -34,6 +34,20 @@ dgx_tcl_status_t dgx_tcl_extra_sntp_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_mqtt_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_HTTP_CLIENT is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_http_client_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_I2S_TX is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_i2s_tx_init(dgx_tcl_t *tcl);
+
+/* Immutable PCM: unsigned 8-bit or signed little-endian 16-bit samples,
+ * interleaved when channels is two. The descriptor and data must remain
+ * valid for the lifetime of the interpreter and any outstanding playback. */
+typedef struct {
+    const uint8_t *data;
+    size_t size;
+    uint32_t rate;
+    uint8_t bits;
+    uint8_t channels;
+} dgx_tcl_pcm_t;
+dgx_tcl_status_t dgx_tcl_extra_pcm_add(dgx_tcl_t *tcl, const char *name, const dgx_tcl_pcm_t *pcm);
 
 #ifdef __cplusplus
 }

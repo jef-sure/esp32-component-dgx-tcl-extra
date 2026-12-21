@@ -2,6 +2,13 @@
 #include "dgx_tcl.h"
 #include "dgx_tcl_freertos.h"
 #include "sdkconfig.h"
+#if defined(CONFIG_DGX_TCL_EXTRA_I2S_TX)
+#include "dgx_tcl_extra.h"
+static const uint8_t pcm_bytes[] = {0, 64, 128, 192, 255, 192, 128, 64};
+static const dgx_tcl_pcm_t pcm_sample = {
+    .data = pcm_bytes, .size = sizeof pcm_bytes, .rate = 16000, .bits = 8, .channels = 1,
+};
+#endif
 #ifdef DGX_EXTRA_LOOPBACK
 #include "loopback.h"
 #endif
@@ -28,6 +35,12 @@ void app_main(void)
     config.ring = &messages;
 #endif
     if (dgx_tcl_init(&tcl, &config) == DGX_TCL_OK) {
+#if defined(CONFIG_DGX_TCL_EXTRA_I2S_TX)
+        if (dgx_tcl_extra_pcm_add(&tcl, "&pcm_sample", &pcm_sample) != DGX_TCL_OK) {
+            dgx_tcl_deinit(&tcl);
+            return;
+        }
+#endif
         if (dgx_tcl_load(&tcl, TEST_ASSET, TEST_ASSET_SIZE, &module) == DGX_TCL_OK &&
             dgx_tcl_start(&tcl, &module, 0) == DGX_TCL_OK) {
             while (dgx_tcl_step_wait(&tcl, 1000, -1) != -1) {

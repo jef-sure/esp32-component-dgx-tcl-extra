@@ -243,6 +243,19 @@ Constructor options are `-timeout` (10000 ms for network operations), `-max_body
 
 `request method url ?-body bytes? ?-headers list?` accepts `get`, `post`, `put`, `delete`, `head`, `patch` and `options`. Request headers are alternating names and values. Content length is derived from the binary body. The returned dictionary contains `status` (HTTP status code), `headers` (the response header block as bytes, one CRLF-terminated line per header, preserving repeated names), and `body` (binary bytes). Redirects and HTTP error status codes are returned to the script. Fixed-length, chunked and close-delimited bodies are supported. A response exceeding either configured limit raises `ESP_ERR_INVALID_SIZE`. Network work runs in the network worker, suspending the calling script during the request.
 
+## I²S PCM output
+
+Enable `CONFIG_DGX_TCL_EXTRA_I2S_TX` to add `i2s_tx`. Output is 16-bit stereo in standard Philips I²S format. Mono input is sent to both channels. The input format is unsigned 8-bit or signed little-endian 16-bit PCM, interleaved for stereo.
+
+```tcl
+i2s_tx create sound -bclk 7 -ws 8 -dout 9 -rate 16000
+sound write [binary format H* 0000ff7f0080] -bits 16 -channels 1
+sound play &voice
+sound destroy
+```
+
+Optional constructor parameters are `-mclk` and `-port` (-1 selects automatically), and `-rate` (16000 Hz, 8000–192000 Hz). `write data ?-bits 8|16? ?-channels 1|2?` returns the number of input frames played. `play` takes a named immutable PCM reference lent by the application. The application embeds a PCM file in flash, defines a static `dgx_tcl_pcm_t` descriptor with data, size, rate, bits and channels, and calls `dgx_tcl_extra_pcm_add(&tcl, "&voice", &descriptor)` after interpreter initialization. The descriptor and data must remain valid during playback. The resource rate must match the configured output rate. `busy` reports an active playback and `stop` cancels it. The audio worker converts frames block by block and drains DMA before returning; the calling script suspends during playback.
+
 ## Errors
 
 Invalid options and argument types that are known at compile time are checked by `dgx_tclc`. Runtime errors, including errors from ESP-IDF drivers, propagate through the normal Tcl exception mechanism.
