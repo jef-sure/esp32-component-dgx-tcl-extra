@@ -3,6 +3,9 @@
 # assistants: instructions, plans and settings stay out of the repository
 /AGENTS.md
 /PLAN*
+.vscode/
+# local network parameters of the hardware tests
+.net
 
 # ESP-IDF
 build/
