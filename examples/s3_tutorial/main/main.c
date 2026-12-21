@@ -4,6 +4,10 @@
 #ifdef TUTORIAL_GPIO_EVENTS
 #include "driver/gpio.h"
 #endif
+#ifdef TUTORIAL_MELODY
+#include "dgx_tcl_extra.h"
+extern const dgx_tcl_pcm_t tutorial_melody16, tutorial_melody8;
+#endif
 
 void app_main(void)
 {
@@ -18,6 +22,11 @@ void app_main(void)
     config.queue = &events;
 #endif
     if (dgx_tcl_init(&tcl, &config) != DGX_TCL_OK) return;
+#ifdef TUTORIAL_MELODY
+    /* The scripts play the melody kept in flash by these names. */
+    if (dgx_tcl_extra_pcm_add(&tcl, "&melody16", &tutorial_melody16) != DGX_TCL_OK ||
+        dgx_tcl_extra_pcm_add(&tcl, "&melody8", &tutorial_melody8) != DGX_TCL_OK) return;
+#endif
     if (dgx_tcl_load(&tcl, dgx_asset_lesson, dgx_asset_lesson_size, &module) == DGX_TCL_OK &&
         dgx_tcl_start(&tcl, &module, 0) == DGX_TCL_OK) {
         /* A script may be waiting for a pin event with no time deadline.
