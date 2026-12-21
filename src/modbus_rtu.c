@@ -125,7 +125,8 @@ static esp_err_t step(modbus_link_t *link, modbus_request_t *request)
         if (request->received > total) return ESP_ERR_INVALID_SIZE;
         if (request->received == total) {
             if (now - request->mark >= client->silence) return finish_frame(client, request, total, now);
-            request->ending = true;
+            /* Only an answer read whole before the timeout outlives it. */
+            if (request->mark < request->deadline) request->ending = true;
         }
     } else if (size < 0) {
         /* The length of an arbitrary function is unknown: the frame ends with
