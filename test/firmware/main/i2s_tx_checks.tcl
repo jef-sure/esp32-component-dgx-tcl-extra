@@ -1,4 +1,5 @@
 check_invalid [catch {i2s_tx create bad_i2s -bclk 21 -ws 21 -dout 17} message options] $options
+check_invalid [catch {i2s_tx create bad_i2s -bclk 21 -ws 18} message options] $options
 check_invalid [catch {i2s_tx create bad_i2s -bclk 21 -ws 18 -dout 17 -rate 0} message options] $options
 i2s_tx create sound -bclk 21 -ws 18 -dout 17 -rate 16000
 try {

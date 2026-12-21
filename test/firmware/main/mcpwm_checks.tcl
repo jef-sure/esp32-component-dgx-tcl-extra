@@ -1,4 +1,5 @@
 check_invalid [catch {mcpwm create bad_mcpwm -pin -1} message options] $options
+check_invalid [catch {mcpwm create bad_mcpwm} message options] $options
 check_invalid [catch {mcpwm create bad_mcpwm -pin 17 -pin_b 17} message options] $options
 check_invalid [catch {mcpwm create bad_mcpwm -pin 17 -frequency 0} message options] $options
 foreach center {0 1} {

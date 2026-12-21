@@ -1,4 +1,5 @@
 check_invalid [catch {rmt_tx create invalid_rmt -pin -1} message options] $options
+check_invalid [catch {rmt_tx create invalid_rmt} message options] $options
 rmt_tx create pulses -pin 17
 try {
     check_invalid [catch {pulses send {10}} message options] $options

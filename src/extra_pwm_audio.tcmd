@@ -2,7 +2,7 @@ prefix dgx_tcl_pwm_audio_
 include extra_priv.h
 type pwm_audio {dgx_tcl_pwm_audio_t *} dgx_tcl_pwm_audio_free
 class pwm_audio pwm_audio
-constructor pwm_audio {-pin int} {-carrier int 250000} {-channel int -1} {-timer int -1}
+constructor pwm_audio {-pin int -1} {-carrier int 250000} {-channel int -1} {-timer int -1}
 instance pwm_audio write {data bytes} {-rate int 8000} {-bits int 8} {-channels int 1} {-factor int 8} {-linear bool 1}
 instance pwm_audio play {sample value} {-factor int 8} {-linear bool 1}
 instance pwm_audio busy

@@ -1,4 +1,5 @@
 check_invalid [catch {twai create bad_can -tx 21 -rx 21} message options] $options
+check_invalid [catch {twai create bad_can -rx 18} message options] $options
 twai create can -tx 21 -rx 18 -mode noack
 try {
     check_invalid [catch {can send 2048 a} message options] $options

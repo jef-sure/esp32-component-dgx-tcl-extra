@@ -2,6 +2,6 @@ prefix dgx_tcl_rmt_rx_
 include extra_priv.h
 type rmt_rx {dgx_tcl_rmt_rx_t *} dgx_tcl_rmt_rx_free
 class rmt_rx rmt_rx
-constructor rmt_rx {-pin int} {-resolution int 1000000} {-invert bool 0} {-symbols int 256}
+constructor rmt_rx {-pin int -1} {-resolution int 1000000} {-invert bool 0} {-symbols int 256}
 instance rmt_rx receive {-min_ns int 1000} {-max_ns int 20000000} {-timeout int 1000}
 instance rmt_rx busy

@@ -1,4 +1,5 @@
 check_invalid [catch {pwm_audio create bad_audio -pin -1} message options] $options
+check_invalid [catch {pwm_audio create bad_audio} message options] $options
 pwm_audio create tone -pin 17
 try {
     check_invalid [catch {tone write a -factor 0} message options] $options

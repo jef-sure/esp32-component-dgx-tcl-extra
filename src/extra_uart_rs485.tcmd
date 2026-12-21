@@ -2,7 +2,7 @@ prefix dgx_tcl_uart_rs485_
 include extra_priv.h
 type uart_rs485 {dgx_tcl_uart_rs485_t *} dgx_tcl_uart_rs485_free
 class uart_rs485 uart_rs485
-constructor uart_rs485 {-port int} {-tx int} {-rx int} {-rts int} {-baud int 115200} {-bits int 8} {-parity {enum none even odd} none} {-stop {enum one two} one} {-rx_buffer int 1024} {-tx_buffer int 1024} {-invert_rts bool 0}
+constructor uart_rs485 {-port int -1} {-tx int -1} {-rx int -1} {-rts int -1} {-baud int 115200} {-bits int 8} {-parity {enum none even odd} none} {-stop {enum one two} one} {-rx_buffer int 1024} {-tx_buffer int 1024} {-invert_rts bool 0}
 instance uart_rs485 write {data bytes} {-timeout int 1000}
 instance uart_rs485 read {count int} {-timeout int 0}
 instance uart_rs485 available

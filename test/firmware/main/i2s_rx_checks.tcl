@@ -1,4 +1,5 @@
 check_invalid [catch {i2s_rx create bad_input -bclk 21 -ws 21 -din 16} message options] $options
+check_invalid [catch {i2s_rx create bad_input -bclk 21 -ws 18} message options] $options
 check_invalid [catch {i2s_rx create bad_input -bclk 21 -ws 18 -din 16 -bits 8} message options] $options
 foreach bits {16 32} {
     foreach slot {stereo left right} {

@@ -1,4 +1,5 @@
 check_invalid [catch {uart_rs485 create bad_rs485 -port 1 -tx 17 -rx 16 -rts 17} message options] $options
+check_invalid [catch {uart_rs485 create bad_rs485 -tx 17 -rx 16 -rts 18} message options] $options
 uart_rs485 create bus485 -port 1 -tx 17 -rx 16 -rts 18 -baud 115200
 try {
     if {![catch {uart create conflicting_uart -port 1 -tx 17 -rx 16}]} {error "RS-485 UART ownership"}
