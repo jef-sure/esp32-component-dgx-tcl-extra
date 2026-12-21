@@ -3,15 +3,25 @@
 #include <string.h>
 
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "io.h"
 
+/* Network operations block for as long as a peer takes to answer. Several
+ * tasks take the network queue, so one slow connection does not hold up
+ * the operations of other objects unless all of them are busy. A device
+ * rarely keeps more than one or two connections busy at once; an event
+ * loop with non-blocking TLS would remove the limit, at the cost of a much
+ * larger body of code, and can replace the pool without changing the API. */
+enum { NETWORK_TASKS = 3, WAKE_MAX = 64 };
+
 struct extra_io_worker {
-    TaskHandle_t task;
+    SemaphoreHandle_t wake;
     extra_io_worker_t **slot;
     /* The slot of a worker that belongs to one object. */
     extra_io_worker_t *own;
     unsigned users;
+    unsigned tasks;
     extra_io_work_t *first;
     extra_io_work_t *last;
 };
@@ -43,37 +53,52 @@ static void io_task(void *arg)
     for (;;) {
         pthread_mutex_lock(&worker_lock);
         extra_io_work_t *work = worker->first;
-        bool stop = !worker->users;
         if (work) {
             worker->first = work->next;
             if (!worker->first) worker->last = NULL;
-        }
-        pthread_mutex_unlock(&worker_lock);
-        if (work) {
-            work->run(work);
-        } else if (stop) {
-            free(worker);
+        } else if (!worker->users) {
+            /* The last task to stop frees the worker. */
+            bool last = --worker->tasks == 0;
+            pthread_mutex_unlock(&worker_lock);
+            if (last) {
+                vSemaphoreDelete(worker->wake);
+                free(worker);
+            }
             vTaskDelete(NULL);
             return;
-        } else {
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         }
+        pthread_mutex_unlock(&worker_lock);
+        if (work) work->run(work);
+        else xSemaphoreTake(worker->wake, portMAX_DELAY);
     }
 }
 
-static extra_io_worker_t *acquire_worker(extra_io_worker_t **slot, const char *name, uint32_t stack)
+/* Called with worker_lock held: the tasks wait for it until the worker is set up. */
+static extra_io_worker_t *create_worker(extra_io_worker_t **slot, const char *name, uint32_t stack, unsigned count)
 {
-    pthread_mutex_lock(&worker_lock);
-    if (!*slot) {
-        extra_io_worker_t *worker = calloc(1, sizeof *worker);
-        if (worker) {
-            worker->slot = slot;
-            if (xTaskCreate(io_task, name, stack, worker, tskIDLE_PRIORITY + 1, &worker->task) == pdPASS)
-                *slot = worker;
-            else free(worker);
+    extra_io_worker_t *worker = calloc(1, sizeof *worker);
+    if (!worker) return NULL;
+    worker->wake = xSemaphoreCreateCounting(WAKE_MAX, 0);
+    if (worker->wake) {
+        for (unsigned i = 0; i < count; ++i) {
+            TaskHandle_t task;
+            if (xTaskCreate(io_task, name, stack, worker, tskIDLE_PRIORITY + 1, &task) == pdPASS) ++worker->tasks;
         }
     }
-    extra_io_worker_t *worker = *slot;
+    if (!worker->tasks) {
+        if (worker->wake) vSemaphoreDelete(worker->wake);
+        free(worker);
+        return NULL;
+    }
+    worker->slot = slot ? slot : &worker->own;
+    *worker->slot = worker;
+    return worker;
+}
+
+static extra_io_worker_t *acquire_worker(extra_io_worker_t **slot, const char *name, uint32_t stack, unsigned count)
+{
+    pthread_mutex_lock(&worker_lock);
+    extra_io_worker_t *worker = *slot ? *slot : create_worker(slot, name, stack, count);
     if (worker) worker->users++;
     pthread_mutex_unlock(&worker_lock);
     return worker;
@@ -81,35 +106,26 @@ static extra_io_worker_t *acquire_worker(extra_io_worker_t **slot, const char *n
 
 extra_io_worker_t *extra_io_acquire(void)
 {
-    return acquire_worker(&current_worker, "tcl_extra_io", 4096);
+    return acquire_worker(&current_worker, "tcl_extra_io", 4096, 1);
 }
 
 extra_io_worker_t *extra_io_acquire_network(void)
 {
     /* HTTPS and wss:// run the TLS handshake here; with 4096 bytes it
      * overflowed the stack on ESP32-S3 and left under 100 bytes on ESP32. */
-    return acquire_worker(&network_worker, "tcl_extra_net", 8192);
+    return acquire_worker(&network_worker, "tcl_extra_net", 8192, NETWORK_TASKS);
 }
 
 extra_io_worker_t *extra_io_acquire_audio(void)
 {
-    return acquire_worker(&audio_worker, "tcl_extra_audio", 4096);
+    return acquire_worker(&audio_worker, "tcl_extra_audio", 4096, 1);
 }
 
 extra_io_worker_t *extra_io_worker_new(const char *name, uint32_t stack)
 {
     pthread_mutex_lock(&worker_lock);
-    extra_io_worker_t *worker = calloc(1, sizeof *worker);
-    if (worker) {
-        worker->slot = &worker->own;
-        if (xTaskCreate(io_task, name, stack, worker, tskIDLE_PRIORITY + 1, &worker->task) == pdPASS) {
-            worker->own = worker;
-            worker->users = 1;
-        } else {
-            free(worker);
-            worker = NULL;
-        }
-    }
+    extra_io_worker_t *worker = create_worker(NULL, name, stack, 1);
+    if (worker) worker->users = 1;
     pthread_mutex_unlock(&worker_lock);
     return worker;
 }
@@ -119,7 +135,8 @@ void extra_io_release(extra_io_worker_t *worker)
     pthread_mutex_lock(&worker_lock);
     if (--worker->users == 0) {
         *worker->slot = NULL;
-        xTaskNotifyGive(worker->task);
+        /* Wake every task: each finishes the queue and stops. */
+        for (unsigned i = 0; i < worker->tasks; ++i) xSemaphoreGive(worker->wake);
     }
     pthread_mutex_unlock(&worker_lock);
 }
@@ -146,7 +163,7 @@ void extra_io_enqueue(extra_io_worker_t *worker, extra_io_work_t *work)
     if (worker->last) worker->last->next = work;
     else worker->first = work;
     worker->last = work;
-    xTaskNotifyGive(worker->task);
+    xSemaphoreGive(worker->wake);
     pthread_mutex_unlock(&worker_lock);
 }
 

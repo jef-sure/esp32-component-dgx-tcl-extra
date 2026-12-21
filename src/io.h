@@ -40,7 +40,10 @@ struct extra_io_job {
 /* A single worker for the live buses, created with the first bus and
  * stopped when the last bus (including its outstanding jobs) is gone. */
 extra_io_worker_t *extra_io_acquire(void);
-/* Network calls can take seconds; keep their work off the peripheral queue. */
+/* Network calls can take seconds; keep their work off the peripheral queue.
+ * Several tasks take the network queue, so work queued by one object may
+ * run at the same time as its earlier work: an object that queues more
+ * than one job or work item at a time must serialize them itself. */
 extra_io_worker_t *extra_io_acquire_network(void);
 /* Playback has its own queue so a long clip does not delay a bus transfer. */
 extra_io_worker_t *extra_io_acquire_audio(void);

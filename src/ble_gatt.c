@@ -44,6 +44,9 @@ struct dgx_tcl_ble_server {
     extra_io_worker_t *worker;
     dgx_tcl_t *tcl;
     pthread_mutex_t lock;
+    /* Start, stop and destruction run in the network worker, whose tasks
+     * may take them at the same time; this keeps them one at a time. */
+    pthread_mutex_t operation;
     SemaphoreHandle_t stopped;
     dgx_tcl_ble_service_t *services;
     struct ble_gatt_svc_def *definitions;
@@ -289,6 +292,7 @@ static void release_server(dgx_tcl_ble_server_t *server)
     clear_definitions(server);
     if (server->stopped) vSemaphoreDelete(server->stopped);
     pthread_mutex_destroy(&server->lock);
+    pthread_mutex_destroy(&server->operation);
     if (server->worker) extra_io_release(server->worker);
     pthread_mutex_lock(&global_lock);
     if (current_server == server) current_server = NULL;
@@ -299,7 +303,9 @@ static void release_server(dgx_tcl_ble_server_t *server)
 static void cleanup_server(extra_io_work_t *work)
 {
     dgx_tcl_ble_server_t *server = (dgx_tcl_ble_server_t *)work;
+    pthread_mutex_lock(&server->operation);
     if (stop_server(server) != ESP_OK) ESP_LOGE("tcl_ble", "stop failed");
+    pthread_mutex_unlock(&server->operation);
     release_server(server);
 }
 
@@ -341,6 +347,12 @@ dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_new(dgx_tcl_call_t *call, dgx_tcl_s
     }
     dgx_tcl_ble_server_t *server = calloc(1, sizeof *server);
     if (!server || pthread_mutex_init(&server->lock, NULL) != 0) {
+        free(server);
+        pthread_mutex_unlock(&global_lock);
+        return extra_error(call, ESP_ERR_NO_MEM);
+    }
+    if (pthread_mutex_init(&server->operation, NULL) != 0) {
+        pthread_mutex_destroy(&server->lock);
         free(server);
         pthread_mutex_unlock(&global_lock);
         return extra_error(call, ESP_ERR_NO_MEM);
@@ -443,7 +455,7 @@ static dgx_tcl_status_t submit(dgx_tcl_call_t *call, dgx_tcl_ble_server_t *serve
     return extra_io_submit(call, server->worker, job);
 }
 
-static esp_err_t run_start(extra_io_job_t *job)
+static esp_err_t start_server(extra_io_job_t *job)
 {
     dgx_tcl_ble_server_t *server = job->object;
     if (atomic_load(&job->cancelled) || atomic_load(&server->closing)) return ESP_ERR_INVALID_STATE;
@@ -482,7 +494,23 @@ static esp_err_t run_start(extra_io_job_t *job)
     return err == ESP_OK ? ESP_ERR_TIMEOUT : err;
 }
 
-static esp_err_t run_stop(extra_io_job_t *job) {return stop_server(job->object);}
+static esp_err_t run_start(extra_io_job_t *job)
+{
+    dgx_tcl_ble_server_t *server = job->object;
+    pthread_mutex_lock(&server->operation);
+    esp_err_t err = start_server(job);
+    pthread_mutex_unlock(&server->operation);
+    return err;
+}
+
+static esp_err_t run_stop(extra_io_job_t *job)
+{
+    dgx_tcl_ble_server_t *server = job->object;
+    pthread_mutex_lock(&server->operation);
+    esp_err_t err = stop_server(server);
+    pthread_mutex_unlock(&server->operation);
+    return err;
+}
 
 dgx_tcl_status_t dgx_tcl_ble_gatt_ble_server_start(dgx_tcl_call_t *call, dgx_tcl_ble_server_t *self, int32_t timeout)
 {
