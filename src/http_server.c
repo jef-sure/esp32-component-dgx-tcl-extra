@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "utf8_priv.h"
 #include "extra_http_server_tcl.h"
 
 typedef struct {
@@ -289,6 +290,8 @@ static esp_err_t handle_websocket(httpd_req_t *req)
     }
     session->receiving = !frame.final;
     if (frame.final) {
+        /* RFC 6455 requires closing a connection that sends invalid text. */
+        if (session->type == HTTPD_WS_TYPE_TEXT && !extra_valid_utf8(session->partial, session->size)) return ESP_ERR_INVALID_ARG;
         pthread_mutex_lock(&server->lock);
         ws_push(server, session->id, "message", session->type, session->partial, session->size);
         pthread_mutex_unlock(&server->lock);

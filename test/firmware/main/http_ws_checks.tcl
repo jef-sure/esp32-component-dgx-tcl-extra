@@ -28,9 +28,10 @@ try {
     ws_web ws_send $client [binary format H* 00ff807f] -type binary
     binary scan [ws_peer read 6 -timeout 1000] H* contents
     if {$contents ne "820400ff807f"} {error "WebSocket pushed data"}
-    ws_peer close
+    ws_peer write [binary format H* 818200000000c328]
     set event [ws_web ws_wait -timeout 1000]
-    if {[dict get $event event] ne "close" || [ws_web ws_clients] ne {}} {error "WebSocket close event"}
+    if {[dict get $event event] ne "close" || [ws_web ws_clients] ne {}} {error "WebSocket invalid UTF-8 text"}
+    ws_peer close
     if {![catch {ws_web ws_send $client stale}]} {error "WebSocket stale client"}
     if {[ws_web ws_lost] != 0} {error "WebSocket events lost"}
 } finally {
@@ -38,4 +39,4 @@ try {
     ws_peer destroy
     ws_web destroy
 }
-puts "HTTP WebSocket handshake, fragmentation, push and close checks passed"
+puts "HTTP WebSocket handshake, fragmentation, push, invalid text and close checks passed"

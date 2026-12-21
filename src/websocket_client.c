@@ -18,6 +18,7 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "io.h"
+#include "utf8_priv.h"
 #include "extra_websocket_client_tcl.h"
 
 enum { WS_CONT = 0, WS_TEXT = 1, WS_BINARY = 2, WS_CLOSE = 8, WS_PING = 9, WS_PONG = 10 };
@@ -214,28 +215,6 @@ static esp_err_t handshake(dgx_tcl_websocket_client_t *client)
     return err;
 }
 
-static bool valid_utf8(const uint8_t *data, size_t size)
-{
-    for (size_t i = 0; i < size;) {
-        uint8_t first = data[i++];
-        if (first < 0x80) continue;
-        unsigned count;
-        uint32_t cp, minimum;
-        if (first >= 0xc2 && first <= 0xdf) {count = 1; cp = first & 0x1f; minimum = 0x80;}
-        else if (first >= 0xe0 && first <= 0xef) {count = 2; cp = first & 0x0f; minimum = 0x800;}
-        else if (first >= 0xf0 && first <= 0xf4) {count = 3; cp = first & 7; minimum = 0x10000;}
-        else return false;
-        if (count > size - i) return false;
-        while (count--) {
-            uint8_t next = data[i++];
-            if ((next & 0xc0) != 0x80) return false;
-            cp = (cp << 6) | (next & 0x3f);
-        }
-        if (cp < minimum || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return false;
-    }
-    return true;
-}
-
 static esp_err_t read_frame(dgx_tcl_websocket_client_t *client)
 {
     int64_t deadline = deadline_for(client);
@@ -264,7 +243,7 @@ static esp_err_t read_frame(dgx_tcl_websocket_client_t *client)
             if (size >= 2) {
                 unsigned code = (payload[0] << 8) | payload[1];
                 if (code < 1000 || code >= 5000 || code == 1004 || code == 1005 || code == 1006 ||
-                    code == 1015 || (code >= 1016 && code < 3000) || !valid_utf8(payload + 2, size - 2)) return ESP_ERR_INVALID_RESPONSE;
+                    code == 1015 || (code >= 1016 && code < 3000) || !extra_valid_utf8(payload + 2, size - 2)) return ESP_ERR_INVALID_RESPONSE;
             }
             send_frame(client, WS_CLOSE, payload, size);
             close_transport(client);
@@ -283,7 +262,7 @@ static esp_err_t read_frame(dgx_tcl_websocket_client_t *client)
         client->partial_size += size;
     }
     if (fin) {
-        if (client->partial_type == WS_TEXT && !valid_utf8(client->partial, client->partial_size)) return ESP_ERR_INVALID_RESPONSE;
+        if (client->partial_type == WS_TEXT && !extra_valid_utf8(client->partial, client->partial_size)) return ESP_ERR_INVALID_RESPONSE;
         push_event(client, "message", client->partial_type, client->partial, client->partial_size);
         free(client->partial);
         client->partial = NULL;
@@ -476,7 +455,7 @@ dgx_tcl_status_t dgx_tcl_websocket_client_websocket_client_send(dgx_tcl_call_t *
         bytes = bin.data; size = bin.len;
     }
     if (size > (size_t)self->max_message) return extra_error(call, ESP_ERR_INVALID_SIZE);
-    if (type == DGX_TCL_WEBSOCKET_CLIENT_TYPE_TEXT && !valid_utf8(bytes, size)) return extra_error(call, ESP_ERR_INVALID_ARG);
+    if (type == DGX_TCL_WEBSOCKET_CLIENT_TYPE_TEXT && !extra_valid_utf8(bytes, size)) return extra_error(call, ESP_ERR_INVALID_ARG);
     return submit(call, self, run_send, bytes, size, type == DGX_TCL_WEBSOCKET_CLIENT_TYPE_TEXT ? WS_TEXT : WS_BINARY);
 }
 
