@@ -16,19 +16,19 @@ dependencies:
     # manager drops the whole dependency at a Kconfig condition it reaches.
     matches:
       - if: "idf_version < 5.5"
-      - if: "$CONFIG{DGX_TCL_EXTRA_LED_STRIP} == True"
+      - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_LED_STRIP} == 1"
   espressif/mdns:
     version: "^1.14.0"
     require: private
     matches:
       - if: "idf_version < 5.5"
-      - if: "$CONFIG{DGX_TCL_EXTRA_MDNS} == True"
+      - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_MDNS} == 1"
   espressif/mqtt:
     version: "^1.0.0"
     require: private
     rules:
       - if: "idf_version >=6.0"
-      - if: "$CONFIG{DGX_TCL_EXTRA_MQTT} == True"
+      - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_MQTT} == 1"
   espressif/esp_tinyusb:
     version: "^2.0.0"
     require: private
@@ -36,7 +36,7 @@ dependencies:
       - if: "target in [esp32s2, esp32s3, esp32p4, esp32h4, esp32s31]"
     matches:
       - if: "idf_version < 5.5"
-      - if: "$CONFIG{DGX_TCL_EXTRA_USB_HID} == True"
+      - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_TINYUSB} == 1"
 license: MIT
 files:
   exclude:

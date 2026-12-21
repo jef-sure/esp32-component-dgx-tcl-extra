@@ -11,8 +11,11 @@ endif()
 
 set(srcs)
 if(CONFIG_DGX_ENABLE_TCL)
-    set(srcs "src/adc.c" "src/pwm.c" "src/io.c" "src/i2c.c" "src/spi.c" "src/uart.c" "src/esp_info.c"
-        "src/nvs.c" "src/buffer.c")
+    set(srcs "src/pwm.c" "src/io.c" "src/i2c.c" "src/spi.c" "src/uart.c" "src/esp_info.c" "src/nvs.c" "src/buffer.c")
+    # the ESP32-H21 has no ADC driver in ESP-IDF yet
+    if(CONFIG_SOC_ADC_SUPPORTED)
+        list(APPEND srcs "src/adc.c")
+    endif()
     if(CONFIG_DGX_TCL_EXTRA_LED_STRIP)
         list(APPEND srcs "src/led_strip.c")
     endif()
@@ -119,7 +122,9 @@ idf_component_register(
 )
 
 if(CONFIG_DGX_ENABLE_TCL)
-    dgx_tcl_commands(src/extra_adc.tcmd INIT dgx_tcl_extra_adc_init)
+    if(CONFIG_SOC_ADC_SUPPORTED)
+        dgx_tcl_commands(src/extra_adc.tcmd INIT dgx_tcl_extra_adc_init)
+    endif()
     dgx_tcl_commands(src/extra_pwm.tcmd INIT dgx_tcl_extra_pwm_init)
     dgx_tcl_commands(src/extra_i2c.tcmd INIT dgx_tcl_extra_i2c_init)
     dgx_tcl_commands(src/extra_spi.tcmd INIT dgx_tcl_extra_spi_init)

@@ -79,7 +79,7 @@ backlight stop
 backlight destroy
 ```
 
-`adc` reads an ADC-capable GPIO. `-atten` accepts 0, 2.5, 6 or 12 dB (default 12). `read` returns the raw ADC value and `millivolts` uses IDF calibration (on ESP32, the nominal reference of 1100 mV is used if no eFuse calibration is available). Channels on the same ADC unit share its oneshot driver. A second ADC object on the same channel is refused.
+`adc` reads an ADC-capable GPIO. `-atten` accepts 0, 2.5, 6 or 12 dB (default 12). `read` returns the raw ADC value and `millivolts` uses IDF calibration (on ESP32, the nominal reference of 1100 mV is used if no eFuse calibration is available). Channels on the same ADC unit share its oneshot driver. A second ADC object on the same channel is refused. A chip whose ADC ESP-IDF does not drive yet, such as the ESP32-H21, has no `adc`.
 
 `pwm` uses LEDC in the low-speed group, with optional `-channel` and `-timer` (automatic by default), `-frequency` in Hz (1000), `-resolution` in bits (10), and initial `-duty` in percent (0). `duty` takes 0–100 percent, `frequency` reads the current frequency, and `stop ?-level bool?` holds the output low or high. Timers with matching settings can serve several channels. If other firmware components use LEDC, use explicitly available channel and timer numbers; the automatic allocator tracks channels and timers managed by this set.
 

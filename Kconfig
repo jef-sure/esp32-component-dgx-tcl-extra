@@ -155,3 +155,26 @@ config DGX_TCL_EXTRA_I2S_RX
     default n
 
 endmenu
+
+# The conditions of the dependencies in idf_component.yml read these. They have no prompt and no dependency and are
+# numbers, so every sdkconfig holds them, 0 included, as the component manager needs; the options above are missing on
+# a chip without the peripheral and in a program without the Tcl interpreter.
+config DGX_TCL_EXTRA_NEEDS_LED_STRIP
+    int
+    default 1 if DGX_TCL_EXTRA_LED_STRIP
+    default 0
+
+config DGX_TCL_EXTRA_NEEDS_MDNS
+    int
+    default 1 if DGX_TCL_EXTRA_MDNS
+    default 0
+
+config DGX_TCL_EXTRA_NEEDS_MQTT
+    int
+    default 1 if DGX_TCL_EXTRA_MQTT
+    default 0
+
+config DGX_TCL_EXTRA_NEEDS_TINYUSB
+    int
+    default 1 if DGX_TCL_EXTRA_USB_HID
+    default 0
