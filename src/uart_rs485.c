@@ -86,23 +86,6 @@ static esp_err_t run_write(extra_io_job_t *job)
     return ESP_OK;
 }
 
-static esp_err_t run_read(extra_io_job_t *job)
-{
-    dgx_tcl_uart_rs485_t *serial = job->object;
-    size_t read = 0;
-    int64_t deadline = job->timeout < 0 ? INT64_MAX : esp_timer_get_time() + (int64_t)job->timeout * 1000;
-    do {
-        if (cancelled(job)) return ESP_ERR_INVALID_STATE;
-        int64_t remaining = deadline - esp_timer_get_time();
-        int wait = remaining > 20000 ? 20 : remaining > 0 ? (int)((remaining + 999) / 1000) : 0;
-        int n = uart_read_bytes(serial->port, extra_io_output(job) + read, job->output_size - read, pdMS_TO_TICKS(wait));
-        if (n < 0) return ESP_FAIL;
-        read += n;
-    } while (read < job->output_size && esp_timer_get_time() < deadline);
-    job->output_size = read;
-    return ESP_OK;
-}
-
 static dgx_tcl_status_t write_result(dgx_tcl_call_t *call, extra_io_job_t *job)
 {
     return dgx_tcl_return_int(call, job->argument);
@@ -140,18 +123,61 @@ dgx_tcl_status_t dgx_tcl_uart_rs485_uart_rs485_write(dgx_tcl_call_t *call, dgx_t
     return submit(call, self, job);
 }
 
+/* Reads poll the driver's receive buffer from the script, so a silent line
+ * holds neither the shared bus worker nor the interpreter's task. */
+typedef struct {
+    dgx_tcl_uart_rs485_t *owner;
+    int64_t deadline;
+    size_t received;
+    uint8_t data[];
+} read_state_t;
+
+static void finish_read(dgx_tcl_call_t *call)
+{
+    read_state_t *state = (read_state_t *)call->state;
+    if (!state) return;
+    dgx_tcl_uart_rs485_t *serial = state->owner;
+    free(state);
+    call->state = 0;
+    atomic_store(&serial->busy, false);
+    release_serial(serial);
+}
+
 dgx_tcl_status_t dgx_tcl_uart_rs485_uart_rs485_read(dgx_tcl_call_t *call, dgx_tcl_uart_rs485_t *self, int32_t count, int32_t timeout)
 {
-    if (call->entry) return extra_io_resume(call);
-    if (count < 0 || timeout < -1) return extra_error(call, ESP_ERR_INVALID_ARG);
-    if (!count) return dgx_tcl_return_bytes(call, NULL, 0);
-    if (atomic_load(&self->busy)) return extra_error(call, ESP_ERR_INVALID_STATE);
-    if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("RS-485 read requires a script that can wait"));
-    extra_io_job_t *job = extra_io_job_new(NULL, 0, count);
-    if (!job) return extra_error(call, ESP_ERR_NO_MEM);
-    job->run = run_read;
-    job->timeout = timeout;
-    return submit(call, self, job);
+    if (call->entry == DGX_TCL_ENTRY_CANCEL) {
+        finish_read(call);
+        return DGX_TCL_OK;
+    }
+    if (!self) {
+        finish_read(call);
+        return extra_error(call, ESP_ERR_INVALID_STATE);
+    }
+    if (!call->entry) {
+        if (count < 0 || timeout < -1) return extra_error(call, ESP_ERR_INVALID_ARG);
+        if (!count) return dgx_tcl_return_bytes(call, NULL, 0);
+        if (atomic_load(&self->busy)) return extra_error(call, ESP_ERR_INVALID_STATE);
+        if (timeout && call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("RS-485 read requires a script that can wait"));
+        read_state_t *state = malloc(sizeof *state + (size_t)count);
+        if (!state) return extra_error(call, ESP_ERR_NO_MEM);
+        state->owner = self;
+        state->deadline = timeout < 0 ? INT64_MAX : esp_timer_get_time() + (int64_t)timeout * 1000;
+        state->received = 0;
+        atomic_store(&self->busy, true);
+        atomic_fetch_add(&self->refs, 1);
+        call->state = (uintptr_t)state;
+    }
+    read_state_t *state = (read_state_t *)call->state;
+    int n = uart_read_bytes(self->port, state->data + state->received, (size_t)count - state->received, 0);
+    if (n < 0) {
+        finish_read(call);
+        return extra_error(call, ESP_FAIL);
+    }
+    state->received += n;
+    if (state->received < (size_t)count && esp_timer_get_time() < state->deadline) return dgx_tcl_wait_ms(call, 1);
+    dgx_tcl_status_t status = dgx_tcl_return_bytes(call, state->data, state->received);
+    finish_read(call);
+    return status;
 }
 
 dgx_tcl_status_t dgx_tcl_uart_rs485_uart_rs485_available(dgx_tcl_call_t *call, dgx_tcl_uart_rs485_t *self)
