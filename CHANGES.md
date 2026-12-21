@@ -1,0 +1,33 @@
+# Changes
+
+## 0.1.0 - unreleased
+
+The first release: peripherals and network protocols of ESP32 chips as commands and classes of the Tcl interpreter of
+DGX 0.12.21 or a later 0.12. Each set is turned on in menuconfig and is built only when it is on; `dgx_tcl_need()` adds
+the sets a program's scripts call. A command that waits for hardware or for the network suspends its script only: other
+scripts and the program go on, and work that blocks runs in a task of the component.
+
+- Peripherals: `adc`, `pwm` with the Tcl class `servo` derived from it, `i2c_bus` and `i2c_device`, `spi_bus` and
+  `spi_device`, `uart`, `uart_rs485`, `led_strip`, `touch`, `pcnt`, `rmt_tx`, `rmt_rx`, `mcpwm`, `twai`; sound out of
+  `i2s_tx` and `pwm_audio`, which play PCM given as bytes or kept in flash and lent by the program, and sound in by
+  `i2s_rx`; `usb_hid_keyboard` on chips with USB OTG; a BLE GATT server of `ble_server`, `ble_service` and
+  `ble_characteristic` with NimBLE.
+- Memory and the chip: `nvs`, `buffer` in internal RAM or PSRAM, `esp info`.
+- Network: `wifi_station`, `http_server` with WebSocket endpoints, `http_client`, `websocket_client`, `mqtt_client`,
+  `tcp_socket`, `udp_socket`, `mdns`, `sntp`, `clock`, and the Modbus clients `modbus_rtu_client` and
+  `modbus_tcp_client`.
+- Binary data passes whole, NUL bytes and invalid UTF-8 included. Errors of ESP-IDF raise Tcl errors with
+  `-errorcode {ESP_ERR <name> <number>}`, Modbus exceptions `{MODBUS <name> <code>}`.
+- Network work runs in three tasks of 8 KB taking one queue, so an operation waiting for a slow peer holds up the
+  others only when three wait at once; each I2S receiver reads in a task of its own.
+- Examples: `examples/s3_tutorial`, lessons for the ESP32-S3 N16R8 (messages, the chip, the RGB LED, a button, touch,
+  PSRAM, NVS, PWM, a potentiometer, a servo, sound through I2S and through PWM, a Wi-Fi scan, a web page, an NTP
+  clock, a USB keyboard and RGB over BLE), and `examples/s3_tutorial_screen`, an animation and an analog clock on a
+  round display set up by jef-sure/boards, with Wi-Fi from a phone and the time by jef-sure/board-setup.
+- Built with ESP-IDF 5.5.4 and 6.1. Tried on an ESP32 with GPIO16-17 and GPIO18-19 connected (UART at 9600 to
+  921600 baud, SPI modes 0-3, I2C between its two controllers, PWM and servo pulses, WS2812 data read back by RMT,
+  PCNT counting RMT pulses across its limits, a Modbus RTU server written in Tcl over the two wires, an I2S receiver
+  independent of another, touch, NVS after a reset), on the local network (HTTP, mDNS, SNTP, MQTT, TCP, UDP,
+  WebSocket, Modbus TCP, HTTPS and wss:// to public servers), over BLE from a computer, as a USB keyboard, and with
+  the sound of the amplifier of a Guition JC3248W535. Not tried on hardware yet: TWAI, RS-485 with transceivers,
+  Modbus RTU with a real device, the measurement of ADC, the sound of `pwm_audio` and `mcpwm` waveforms.

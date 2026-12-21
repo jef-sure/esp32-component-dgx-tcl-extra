@@ -45,6 +45,7 @@ files:
     - "tcl/servo.tcl"
     - "README.md"
     - "README-ru.md"
+    - "CHANGES.md"
     - "LICENSE"
     - "examples/s3_tutorial/CMakeLists.txt"
     - "examples/s3_tutorial/README.md"
