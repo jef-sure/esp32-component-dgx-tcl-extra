@@ -79,7 +79,7 @@ config DGX_TCL_EXTRA_USB_HID
 
 config DGX_TCL_EXTRA_BLE_GATT
     bool "BLE GATT server"
-    depends on SOC_BLE_SUPPORTED
+    depends on SOC_BLE_SUPPORTED && BT_NIMBLE_ENABLED
     default n
     help
         Add BLE server, service and characteristic classes using NimBLE.
