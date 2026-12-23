@@ -44,7 +44,8 @@ static bool output_pin(int32_t pin)
 static bool valid_port(int32_t port)
 {
 #ifdef SOC_I2S_NUM
-    return port >= -1 && port < SOC_I2S_NUM;
+    /* SOC_I2S_NUM is unsigned: compared as it is, the -1 of auto would be over it */
+    return port >= -1 && port < (int32_t)SOC_I2S_NUM;
 #else
     /* IDF 6 uses -1 for auto and validates the controller number itself. */
     return port >= -1 && port <= 2;

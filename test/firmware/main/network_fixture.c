@@ -85,12 +85,20 @@ static esp_err_t exchange_http(int fd)
         if (n <= 0) return ESP_FAIL;
         sent += n;
     }
+    const bool head = peer.input_size >= 5 && !memcmp(peer.input, "HEAD ", 5);
+    bool quiet = false;
     while (peer.output_size < sizeof peer.output) {
         int n = recv(fd, peer.output + peer.output_size, sizeof peer.output - peer.output_size, 0);
-        if (n < 0) return ESP_FAIL;
+        if (n < 0) return quiet ? ESP_OK : ESP_FAIL;
         if (n == 0) return peer.output_size ? ESP_OK : ESP_FAIL;
         peer.output_size += n;
-        if (complete_http_message(false)) return ESP_OK;
+        if (!head && complete_http_message(false)) return ESP_OK;
+        if (head && !quiet && peer.output_size >= 4 && !memcmp(peer.output + peer.output_size - 4, "\r\n\r\n", 4)) {
+            /* the head of an answer to HEAD is all of it: a body that comes after it all the same is taken in 200 ms */
+            const struct timeval timeout = {.tv_usec = 200000};
+            if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout) != 0) return ESP_FAIL;
+            quiet = true;
+        }
     }
     return ESP_ERR_INVALID_SIZE;
 }

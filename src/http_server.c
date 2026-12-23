@@ -132,10 +132,43 @@ static const char *status_reason(int status)
     }
 }
 
+static bool bodiless(int status)
+{
+    return status == 204 || status == 304;
+}
+
+static esp_err_t send_all(httpd_req_t *req, const char *data, size_t size)
+{
+    while (size) {
+        const int sent = httpd_send(req, data, size);
+        if (sent <= 0) return ESP_ERR_HTTPD_RESP_SEND;
+        data += sent;
+        size -= sent;
+    }
+    return ESP_OK;
+}
+
+/* The head of an answer with the length of its body, alone: httpd_resp_send() sends the body with it. */
+static esp_err_t send_head(httpd_req_t *req, const request_t *request, const char *status)
+{
+    char length[32] = "";
+    if (!bodiless(request->status))
+        snprintf(length, sizeof length, "Content-Length: %u\r\n", (unsigned)request->response_size);
+    static const char format[] = "HTTP/1.1 %s\r\nContent-Type: %s\r\n%s\r\n";
+    const int len = snprintf(NULL, 0, format, status, request->type, length);
+    char *head = len < 0 ? NULL : malloc(len + 1);
+    if (!head) return ESP_ERR_NO_MEM;
+    snprintf(head, len + 1, format, status, request->type, length);
+    const esp_err_t err = send_all(req, head, len);
+    free(head);
+    return err;
+}
+
 static esp_err_t send_response(httpd_req_t *req, request_t *request)
 {
     char status[40];
     if (snprintf(status, sizeof status, "%d %s", (int)request->status, status_reason(request->status)) < 0) return ESP_FAIL;
+    if (request->method == HTTP_HEAD) return send_head(req, request, status);
     esp_err_t err = httpd_resp_set_status(req, status);
     if (err == ESP_OK) err = httpd_resp_set_type(req, request->type);
     if (err == ESP_OK) err = httpd_resp_send(req, request->response ? (const char *)request->response : "", request->response_size);

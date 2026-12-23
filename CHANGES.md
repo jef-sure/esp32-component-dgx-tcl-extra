@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.1 - Unreleased
+
+Fixed:
+
+- `i2s_tx create` and `i2s_rx create` without `-port`, or with `-port -1`, failed with `ESP_ERR_INVALID_ARG` on
+  ESP-IDF 5. They take the first free controller, as the reference says. With 0.1.0, name one: `-port 0`.
+- `http_server`: the answer to a HEAD request carried the body given to `respond`, which a client of a persistent
+  connection takes for the start of the next answer. It is now the head alone, with the `Content-Length` of that body.
+
 ## 0.1.0 - 2026-12-21
 
 The first release: peripherals and network protocols of ESP32 chips as commands and classes of the Tcl interpreter of
