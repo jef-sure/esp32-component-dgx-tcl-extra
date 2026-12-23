@@ -1,4 +1,4 @@
-set(scripts peripherals.tcl)
+set(scripts peripherals.tcl nvs_checks.tcl)
 set(keep pwm i2c_bus i2c_device spi_bus spi_device uart)
 if(CONFIG_SOC_ADC_SUPPORTED)
     list(APPEND scripts adc_checks.tcl)

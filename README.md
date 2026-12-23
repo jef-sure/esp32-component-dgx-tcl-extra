@@ -81,6 +81,25 @@ Scripts are compiled at build time by the CMake function `dgx_tcl_need()` of DGX
 
 This README tells how the component works and how to use it. Every option, default, return value and error of each method is listed in the [API reference](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/docs/reference-en.md).
 
+## On the computer
+
+The `linux` target of ESP-IDF builds the program for the computer, with the display in [a window of DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/host-window-en.md). These sets of the component are built there:
+
+- `uart`, `uart_rs485` and `modbus_rtu_client`, over a real serial port of the computer;
+- `nvs`, `buffer`, and the `clock` commands. The computer keeps its own time, so there is no `sntp`.
+
+The environment variable `DGX_UART<n>` names the serial port that stands for `-port n`: a USB adapter, or a pseudo-terminal of a program that plays the device.
+
+```sh
+DGX_UART1=/dev/ttyUSB0 build/program.elf
+```
+
+The script stays the same. Its pins are checked and go nowhere, and an RS-485 adapter must switch the direction of the line itself. Without the variable the port opens and stays silent, as on a board with no wires, and the log tells which variable to set. A port that is named and does not open raises an error in the constructor, for example `ESP_ERR_NOT_FOUND`. When the adapter is pulled out while the program runs, the log says so and the line falls silent.
+
+ESP-IDF gives the program a new empty flash at every run on this target, so `nvs` forgets its values at the end, unless the program keeps the flash. [jef-sure/boards](https://github.com/jef-sure/esp32-component-boards) does that for a program built for its host board.
+
+The other sets are not built for this target, and a script that calls one of them does not compile there.
+
 ## How the commands behave
 
 A few rules are the same for every class, so they are stated here once.

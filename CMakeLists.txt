@@ -1,5 +1,42 @@
+# The linux target of ESP-IDF, the program on the computer: the sets that need no peripheral of a chip, and the serial
+# ones on driver/uart.h of host/include, over a serial port of the computer.
 if(IDF_TARGET STREQUAL "linux")
-    idf_component_register()
+    set(srcs)
+    if(CONFIG_DGX_ENABLE_TCL)
+        set(srcs "src/uart.c" "src/nvs.c" "src/buffer.c" "host/uart_linux.c" "host/uart_speed.c")
+        if(CONFIG_DGX_TCL_EXTRA_CLOCK)
+            list(APPEND srcs "src/clock.c")
+        endif()
+        if(CONFIG_DGX_TCL_EXTRA_RS485)
+            list(APPEND srcs "src/uart_rs485.c" "src/io.c")
+        endif()
+        if(CONFIG_DGX_TCL_EXTRA_RS485 OR CONFIG_DGX_TCL_EXTRA_MODBUS_RTU)
+            list(APPEND srcs "src/rs485_line.c")
+        endif()
+        if(CONFIG_DGX_TCL_EXTRA_MODBUS_RTU)
+            list(APPEND srcs "src/modbus_rtu.c" "src/modbus.c")
+        endif()
+    endif()
+    idf_component_register(
+        SRCS ${srcs}
+        INCLUDE_DIRS "include"
+        PRIV_INCLUDE_DIRS "src" "host" "host/include"
+        PRIV_REQUIRES esp_timer nvs_flash
+    )
+    if(CONFIG_DGX_ENABLE_TCL)
+        dgx_tcl_commands(src/extra_uart.tcmd INIT dgx_tcl_extra_uart_init)
+        dgx_tcl_commands(src/extra_nvs.tcmd INIT dgx_tcl_extra_nvs_init)
+        dgx_tcl_commands(src/extra_buffer.tcmd INIT dgx_tcl_extra_buffer_init)
+        if(CONFIG_DGX_TCL_EXTRA_CLOCK)
+            dgx_tcl_commands(src/extra_clock.tcmd INIT dgx_tcl_extra_clock_init)
+        endif()
+        if(CONFIG_DGX_TCL_EXTRA_RS485)
+            dgx_tcl_commands(src/extra_uart_rs485.tcmd INIT dgx_tcl_extra_uart_rs485_init)
+        endif()
+        if(CONFIG_DGX_TCL_EXTRA_MODBUS_RTU)
+            dgx_tcl_commands(src/extra_modbus_rtu_client.tcmd INIT dgx_tcl_extra_modbus_rtu_client_init)
+        endif()
+    endif()
     return()
 endif()
 

@@ -24,6 +24,31 @@ jobs:
       - name: every class, method and option of src/extra_*.tcmd in docs/reference-*.md, with its default
         run: python3 tools/check_reference.py
 
+  linux:
+    name: the linux target on ESP-IDF ${{ matrix.idf }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: [release-v5.5, v6.1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: esp32-component-dgx-tcl-extra
+      - uses: actions/checkout@v4
+        with:
+          repository: jef-sure/esp32-component-dgx
+          path: esp32-component-dgx
+      - name: build test/linux and run it, with pseudo-terminals in place of serial ports
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: ${{ matrix.idf }}
+          target: linux
+          path: esp32-component-dgx-tcl-extra/test/linux
+          command: >-
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends pkg-config libsdl2-dev libbsd-dev > /dev/null &&
+            idf.py --preview build && python3 run.py build/dgx_tcl_extra_linux.elf
+
   chips:
     name: ${{ matrix.target }} on ESP-IDF ${{ matrix.idf }}
     runs-on: ubuntu-latest

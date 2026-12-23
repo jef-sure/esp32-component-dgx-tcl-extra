@@ -644,6 +644,8 @@ A UART port on the ESP-IDF UART driver. Received bytes go to a driver buffer; tr
 
 Always built.
 
+On the `linux` target the serial port is the one `DGX_UART<n>` names in the environment, and the pins are only checked; the constructor raises `ESP_ERR_NOT_FOUND`, `ESP_ERR_NOT_ALLOWED`, `ESP_ERR_INVALID_ARG` (not a serial port) or `ESP_FAIL` when it does not open.
+
 ### Constructor
 
 ```
@@ -736,6 +738,8 @@ Needs `-notify true` and a message ring in the interpreter's configuration. The 
 A UART in RS-485 half-duplex mode: the RTS pin switches the direction of an external transceiver, and the receiver ignores the bytes the port sends. The object does one operation at a time: a read, a write or a flush. Writes run in the shared peripheral task; reads poll the receive buffer from the paused script every millisecond.
 
 Option: `CONFIG_DGX_TCL_EXTRA_RS485`.
+
+On the `linux` target the port is chosen as for `uart`, and the adapter switches the direction of the line.
 
 ### Constructor
 
@@ -1855,7 +1859,7 @@ Withdraws a service added before.
 
 A command for the system time: reading it, formatting it and setting the time zone. It does not set the time; `sntp` or the program does.
 
-Option: `CONFIG_DGX_TCL_EXTRA_CLOCK` (also adds `sntp`).
+Option: `CONFIG_DGX_TCL_EXTRA_CLOCK` (also adds `sntp`, except on the `linux` target).
 
 ### clock seconds
 
