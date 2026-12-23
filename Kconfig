@@ -20,11 +20,12 @@ config DGX_TCL_EXTRA_TOUCH
 
 config DGX_TCL_EXTRA_WIFI
     bool "Wi-Fi station"
-    depends on SOC_WIFI_SUPPORTED
+    depends on SOC_WIFI_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the wifi_station TclOO class for scanning and connecting to
-        Wi-Fi networks on chips with a Wi-Fi radio.
+        Wi-Fi networks on chips with a Wi-Fi radio. On the linux target the
+        network of the computer stands for the Wi-Fi one.
 
 config DGX_TCL_EXTRA_HTTP_SERVER
     bool "HTTP server"

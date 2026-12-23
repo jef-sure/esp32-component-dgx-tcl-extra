@@ -87,6 +87,7 @@ The `linux` target of ESP-IDF builds the program for the computer, with the disp
 
 - `uart`, `uart_rs485` and `modbus_rtu_client`, over a real serial port of the computer;
 - `http_server`, `http_client`, `websocket_client`, `mqtt_client`, `tcp_socket`, `udp_socket` and `modbus_tcp_client`, over the network of the computer;
+- `wifi_station`, with the network of the computer in place of a Wi-Fi one;
 - `nvs`, `buffer`, `clock` and `sntp`. The computer keeps its own time, so `sntp` asks no server and is synchronized at once.
 
 The environment variable `DGX_UART<n>` names the serial port that stands for `-port n`: a USB adapter, or a pseudo-terminal of a program that plays the device.
@@ -99,9 +100,9 @@ The script stays the same. Its pins are checked and go nowhere, and an RS-485 ad
 
 ESP-IDF gives the program a new empty flash at every run on this target, so `nvs` forgets its values at the end, unless the program keeps the flash. [jef-sure/boards](https://github.com/jef-sure/esp32-component-boards) does that for a program built for its host board.
 
-The network needs no setting up: the computer is connected before the program starts. An ordinary user may not open a port below 1024, so give `http_server` another one, `-port 8080` for example. Two programs that serve HTTP on one computer need different `-port` and `-control_port`. Leave `CONFIG_LWIP_ENABLE` off, as ESP-IDF has it on this target: the network sets use the sockets of the system, and the HTTP server of ESP-IDF 5.5 and 6.1 does not compile there with lwIP.
+The network needs no setting up, and a script that begins with `wifi_station` runs as it is: `connect` succeeds at once with any name and password, `ip` is the address of the computer, and `scan` finds nothing. An ordinary user may not open a port below 1024, so give `http_server` another one, `-port 8080` for example. Two programs that serve HTTP on one computer need different `-port` and `-control_port`. Leave `CONFIG_LWIP_ENABLE` off, as ESP-IDF has it on this target: the network sets use the sockets of the system, and the HTTP server of ESP-IDF 5.5 and 6.1 does not compile there with lwIP.
 
-The other sets, `wifi_station` and `mdns` among them, are not built for this target, and a script that calls one of them does not compile there.
+The other sets, `mdns` among them, are not built for this target, and a script that calls one of them does not compile there.
 
 ## How the commands behave
 

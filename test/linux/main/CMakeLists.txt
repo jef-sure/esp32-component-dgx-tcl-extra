@@ -8,7 +8,7 @@ dgx_tcl_need(${shared}/uart_loopback.tcl ${shared}/uart_only.tcl)
 dgx_tcl_need(pair.tcl ${shared}/uart_loopback.tcl ${shared}/pair_modbus_rtu.tcl pair_rs485.tcl)
 dgx_tcl_need(port_errors.tcl)
 dgx_tcl_need(cut_wire.tcl)
-dgx_tcl_need(network.tcl ${shared}/tcp_socket_checks.tcl ${shared}/udp_socket_checks.tcl ${shared}/modbus_tcp_checks.tcl
+dgx_tcl_need(network.tcl ${shared}/wifi_checks.tcl wifi_computer.tcl ${shared}/tcp_socket_checks.tcl ${shared}/udp_socket_checks.tcl ${shared}/modbus_tcp_checks.tcl
     ${shared}/http_checks.tcl ${shared}/http_ws_checks.tcl ${shared}/http_client_checks.tcl ${shared}/websocket_client_checks.tcl)
 dgx_tcl_need(mqtt.tcl ${shared}/mqtt_checks.tcl ${shared}/mqtt_tcp_checks.tcl)
 dgx_tcl_need(outside.tcl)

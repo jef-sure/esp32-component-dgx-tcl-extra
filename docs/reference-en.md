@@ -1617,7 +1617,9 @@ Sends a report with all keys and modifiers released.
 
 The Wi-Fi station of the chip: scanning, connecting to a network and reading the IPv4 address. There can be one object at a time.
 
-Option: `CONFIG_DGX_TCL_EXTRA_WIFI`. Only on chips with a Wi-Fi radio (`SOC_WIFI_SUPPORTED`).
+Option: `CONFIG_DGX_TCL_EXTRA_WIFI`. Only on chips with a Wi-Fi radio (`SOC_WIFI_SUPPORTED`) and on the `linux` target.
+
+On the `linux` target the network of the computer stands for the Wi-Fi one. `connect` checks its arguments and succeeds at once with any name and password; `ip` is the address the computer reaches other networks from, or `127.0.0.1` when it reaches none; `scan` returns an empty list and `reason` 0. An object made with `-attach true` is connected from the start.
 
 ### Constructor
 
