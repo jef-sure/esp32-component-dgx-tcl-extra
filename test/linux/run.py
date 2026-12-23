@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Runs the program of test/linux with pseudo-terminals in place of wires: run.py build/dgx_tcl_extra_linux.elf"""
+"""Runs the program of test/linux with pseudo-terminals in place of wires, and as a client over the network: run.py build/dgx_tcl_extra_linux.elf"""
+import http.client
+import http.server
 import os
 import select
+import socket
+import ssl
+import struct
 import subprocess
 import sys
+import tempfile
 import threading
+import time
 import tty
 from concurrent.futures import ThreadPoolExecutor
 
@@ -83,15 +90,111 @@ def wired(program, test, last, to):
         ports.close()
 
 
+class Secure(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "6")
+        self.end_headers()
+        self.wfile.write(b"secure")
+
+    def log_message(self, *_):
+        pass
+
+
+def ask(method, path, body=None):
+    connection = http.client.HTTPConnection("127.0.0.1", 8090, timeout=20)
+    try:
+        connection.request(method, path, body)
+        answer = connection.getresponse()
+        return answer.status, answer.read()
+    finally:
+        connection.close()
+
+
+def big(slowly):
+    """Asks for a body the buffers of the system do not hold: reads it with pauses, or leaves it."""
+    with socket.socket() as client:
+        client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+        client.settimeout(20)
+        client.connect(("127.0.0.1", 8090))
+        client.sendall(b"GET /big HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        if not slowly:
+            client.recv(100)
+            client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            return None
+        text, pauses = b"", 4
+        while len(text.partition(b"\r\n\r\n")[2]) < 4000000 and (part := client.recv(65536)):
+            text += part
+            if pauses:
+                time.sleep(0.4)
+                pauses -= 1
+        return text.partition(b"\r\n\r\n")[2]
+
+
+def visit():
+    for _ in range(100):
+        try:
+            socket.create_connection(("127.0.0.1", 8090)).close()
+            break
+        except ConnectionRefusedError:
+            time.sleep(0.1)
+    if big(slowly=True) != b"0123456789" * 400000:
+        return "a slow client has not got the whole body"
+    for _ in range(5):
+        big(slowly=False)
+    with tempfile.TemporaryDirectory() as directory:
+        certificates = []
+        for name in "server", "other":
+            files = [os.path.join(directory, name + end) for end in (".key", ".pem")]
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                            "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+                            "-keyout", files[0], "-out", files[1]], check=True, stderr=subprocess.DEVNULL)
+            certificates.append(files)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Secure)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificates[0][1], certificates[0][0])
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.handle_error = lambda *_: None
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            for files, good in zip(certificates, ((200, b"secure"), None)):
+                with open(files[1], "rb") as file:
+                    answer = ask("POST", f"/fetch?{server.server_port}", file.read())
+                if good and answer != good or not good and answer[0] != 502:
+                    return f"HTTPS with the certificate {os.path.basename(files[1])}: {answer}"
+        finally:
+            server.shutdown()
+            server.server_close()
+    return None
+
+
+def outside(program):
+    with ThreadPoolExecutor(1) as pool:
+        ran = pool.submit(run, program, "outside", "OUTSIDE DONE")
+        try:
+            wrong = visit()
+        except Exception as error:  # the program may have ended; what it printed tells more
+            wrong = repr(error)
+        try:
+            ask("GET", "/end")
+        except OSError:
+            pass
+        good, text = ran.result()
+    return good and not wrong, text if not wrong else f"FAIL outside: {wrong}\n{text}"
+
+
 def main():
     program = os.path.abspath(sys.argv[1])
     tests = [
+        lambda: run(program, "mqtt", "MQTT destroy during connect checks passed"),  # the longest
         lambda: run(program, "unconnected", "Modbus RTU validation, timeout, broadcast, destroy and reopen checks passed"),
         lambda: run(program, "storage", "NVS persistence prepared for next boot"),
         lambda: wired(program, "uart_loopback", "ALL UART LOOPBACK TESTS PASSED", [0]),
         lambda: wired(program, "pair", "PAIR DONE", [1, 0]),
         lambda: run(program, "port_errors", "PORT ERRORS DONE", DGX_UART1="/dev/no-such-port", DGX_UART2=os.path.abspath(__file__)),
         lambda: cut_wire(program),
+        lambda: run(program, "network", "WebSocket client loopback checks passed"),
+        lambda: outside(program),
     ]
     good = True
     with ThreadPoolExecutor(3) as pool:

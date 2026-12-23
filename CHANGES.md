@@ -3,9 +3,10 @@
 ## Unreleased
 
 - The `linux` target of ESP-IDF, the program on the computer: `uart`, `uart_rs485` and `modbus_rtu_client` over the
-  serial port the environment variable `DGX_UART<n>` names, a USB adapter or a pseudo-terminal, and `nvs`, `buffer` and
-  the `clock` commands. The other sets are not built there. Before, the component was empty on this target and a script
-  that called any of its commands did not compile.
+  serial port the environment variable `DGX_UART<n>` names, a USB adapter or a pseudo-terminal;
+  `http_server`, `http_client`, `websocket_client`, `mqtt_client`, `tcp_socket`, `udp_socket` and `modbus_tcp_client`
+  over the network of the computer; and `nvs`, `buffer`, `clock` and `sntp`. The other sets are not built there. Before,
+  the component was empty on this target and a script that called any of its commands did not compile.
 
 ## 0.1.0 - 2026-12-21
 

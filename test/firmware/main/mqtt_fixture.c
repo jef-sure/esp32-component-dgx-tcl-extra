@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "mqtt_fixture_tcl.h"
+#include "uninterrupted.h"
 
 #define MQTT_TEST_PORT 18883
 #define TEST_TOPIC "dgx/test"
@@ -25,7 +26,7 @@ typedef struct {
 static bool transfer(int fd, uint8_t *data, size_t size, bool writing)
 {
     while (size) {
-        int n = writing ? send(fd, data, size, 0) : recv(fd, data, size, 0);
+        int n = UNINTERRUPTED(writing ? send(fd, data, size, 0) : recv(fd, data, size, 0));
         if (n <= 0) return false;
         data += n;
         size -= n;
@@ -113,7 +114,7 @@ static int exchange(int fd, packet_t *packet)
 
 static int accept_client(void)
 {
-    int fd = accept(listener, NULL, NULL);
+    int fd = UNINTERRUPTED(accept(listener, NULL, NULL));
     if (fd >= 0) {
         struct timeval timeout = {.tv_sec = 10};
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);

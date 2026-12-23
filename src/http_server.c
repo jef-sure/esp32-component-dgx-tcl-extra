@@ -12,6 +12,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#if CONFIG_IDF_TARGET_LINUX
+#include "http_session_linux.h"
+#endif
+#include "io.h"
 #include "utf8_priv.h"
 #include "extra_http_server_tcl.h"
 
@@ -433,6 +437,10 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_new(dgx_tcl_call_t *call, int32
     config.uri_match_fn = httpd_uri_match_wildcard;
     config.recv_wait_timeout = 1;
     config.send_wait_timeout = 1;
+#if CONFIG_IDF_TARGET_LINUX
+    config.task_priority = EXTRA_LINUX_TASK_PRIORITY;
+    config.open_fn = host_http_session;
+#endif
     esp_err_t err = esp_netif_init();
     if (err == ESP_OK || err == ESP_ERR_INVALID_STATE) err = httpd_start(&server->handle, &config);
 #ifdef CONFIG_HTTPD_WS_SUPPORT

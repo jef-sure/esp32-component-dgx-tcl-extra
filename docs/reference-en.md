@@ -1859,7 +1859,7 @@ Withdraws a service added before.
 
 A command for the system time: reading it, formatting it and setting the time zone. It does not set the time; `sntp` or the program does.
 
-Option: `CONFIG_DGX_TCL_EXTRA_CLOCK` (also adds `sntp`, except on the `linux` target).
+Option: `CONFIG_DGX_TCL_EXTRA_CLOCK` (also adds `sntp`).
 
 ### clock seconds
 
@@ -1899,6 +1899,8 @@ Sets the `TZ` environment variable to `zone`, a POSIX TZ string such as `CET-1CE
 ## sntp
 
 The SNTP client of ESP-IDF (`esp_netif_sntp`): sets the system clock from a time server. There can be one object, and the program must not have started SNTP itself.
+
+On the `linux` target the computer keeps its own time: no server is asked, and the clock is synchronized as soon as the object is made.
 
 Option: `CONFIG_DGX_TCL_EXTRA_CLOCK`.
 
@@ -1999,7 +2001,7 @@ mqtt_client new -uri uri ?-option value? ...
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `-uri` | text | required | Broker URI, `mqtt://` or `mqtts://`. |
-| `-client_id` | text | empty | Client identifier. Empty: ESP-MQTT makes one. |
+| `-client_id` | text | empty | Client identifier. Empty: ESP-MQTT makes one from the MAC address. On the `linux` target it has no address and gives every program the same one, and a broker drops the first of two clients with one identifier: give your own there. |
 | `-username` | text | empty | User name; empty for none. |
 | `-password` | text | empty | Password; empty for none. |
 | `-ca` | text | empty | CA certificate in PEM. Only with `mqtts://`. Empty: the ESP certificate bundle, when `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE` is on. |

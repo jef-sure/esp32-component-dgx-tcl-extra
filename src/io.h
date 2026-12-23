@@ -4,6 +4,12 @@
 #include <stdatomic.h>
 #include "extra_priv.h"
 
+/* On the linux target a call that blocks and a lock of the C library, that of
+ * malloc() for one, are not known to FreeRTOS: a task that waits in one keeps
+ * the tasks of lower priority from running. Every task of the component has
+ * this priority there, so they take turns. */
+#define EXTRA_LINUX_TASK_PRIORITY (tskIDLE_PRIORITY + 1)
+
 typedef struct extra_io_worker extra_io_worker_t;
 typedef struct extra_io_work extra_io_work_t;
 typedef struct extra_io_job extra_io_job_t;

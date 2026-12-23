@@ -28,7 +28,7 @@ config DGX_TCL_EXTRA_WIFI
 
 config DGX_TCL_EXTRA_HTTP_SERVER
     bool "HTTP server"
-    depends on !IDF_TARGET_LINUX
+    depends on !IDF_TARGET_LINUX || !LWIP_ENABLE
     default n
     help
         Add the http_server TclOO class using the ESP-IDF HTTP server.
@@ -45,19 +45,18 @@ config DGX_TCL_EXTRA_CLOCK
     default n
     help
         Add clock commands using the system time and an SNTP client. On the
-        linux target there are the clock commands alone: the computer keeps
-        its own time.
+        linux target the computer keeps its own time and no server is asked.
 
 config DGX_TCL_EXTRA_MQTT
     bool "MQTT client"
-    depends on !IDF_TARGET_LINUX
+    depends on !IDF_TARGET_LINUX || !LWIP_ENABLE
     default n
     help
         Add the mqtt_client TclOO class using ESP-MQTT.
 
 config DGX_TCL_EXTRA_HTTP_CLIENT
     bool "HTTP client"
-    depends on !IDF_TARGET_LINUX
+    depends on !IDF_TARGET_LINUX || !LWIP_ENABLE
     default n
     help
         Add the http_client TclOO class using the ESP-IDF HTTP client.
@@ -148,21 +147,21 @@ config DGX_TCL_EXTRA_TWAI
 
 config DGX_TCL_EXTRA_TCP_SOCKET
     bool "TCP socket"
-    depends on !IDF_TARGET_LINUX
+    depends on !IDF_TARGET_LINUX || !LWIP_ENABLE
     default n
     help
         Add the tcp_socket class: TCP client and server sockets.
 
 config DGX_TCL_EXTRA_MODBUS_TCP
     bool "Modbus TCP client"
-    depends on !IDF_TARGET_LINUX
+    depends on !IDF_TARGET_LINUX || !LWIP_ENABLE
     default n
     help
         Add the modbus_tcp_client class: a Modbus TCP client (master).
 
 config DGX_TCL_EXTRA_UDP_SOCKET
     bool "UDP socket"
-    depends on !IDF_TARGET_LINUX
+    depends on !IDF_TARGET_LINUX || !LWIP_ENABLE
     default n
     help
         Add the udp_socket class: UDP datagrams, broadcast included.
@@ -180,7 +179,7 @@ config DGX_TCL_EXTRA_HTTP_WS
 
 config DGX_TCL_EXTRA_WEBSOCKET_CLIENT
     bool "WebSocket client"
-    depends on !IDF_TARGET_LINUX
+    depends on !IDF_TARGET_LINUX || !LWIP_ENABLE
     default n
     help
         Add the websocket_client class for ws:// and wss:// servers.

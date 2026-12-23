@@ -15,8 +15,9 @@ void app_main(void)
 {
     const struct {const char *name; const uint8_t *data; size_t size;} modules[] = {
         MODULE(unconnected), MODULE(storage), MODULE(uart_loopback), MODULE(pair), MODULE(port_errors), MODULE(cut_wire),
+        MODULE(network), MODULE(mqtt), MODULE(outside),
     };
-    static dgx_tcl_memory_t memory = DGX_TCL_MEMORY_HEAP(256 * 1024);
+    static dgx_tcl_memory_t memory = DGX_TCL_MEMORY_HEAP(16 * 1024 * 1024);
     static dgx_tcl_t tcl;
     static dgx_tcl_unit_t module;
     static dgx_tcl_ring_t messages;

@@ -1,4 +1,5 @@
 #include <pthread.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -216,7 +217,7 @@ dgx_tcl_status_t dgx_tcl_mqtt_mqtt_client_new(dgx_tcl_call_t *call, dgx_tcl_str_
     if ((!tls && (uri.len <= 7 || strncmp(uri.text, "mqtt://", 7))) || !valid_text(uri) ||
         !valid_text(client_id) || !valid_text(username) || !valid_text(password) || !valid_text(ca) ||
         keepalive <= 0 || keepalive > UINT16_MAX || max_message <= 0 || queue <= 0 ||
-        (uint32_t)queue > SIZE_MAX / sizeof(mqtt_event_t *) || (ca.len && !tls)) return extra_error(call, ESP_ERR_INVALID_ARG);
+        (size_t)queue > SIZE_MAX / sizeof(mqtt_event_t *) || (ca.len && !tls)) return extra_error(call, ESP_ERR_INVALID_ARG);
     if (notify && !call->tcl->config.ring) return dgx_tcl_error(call, DGX_TCL_LIT("MQTT notifications need a Tcl message ring"));
 #ifndef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
     if (tls && !ca.len) return extra_error(call, ESP_ERR_NOT_SUPPORTED);
@@ -254,6 +255,9 @@ dgx_tcl_status_t dgx_tcl_mqtt_mqtt_client_new(dgx_tcl_call_t *call, dgx_tcl_str_
             .network.disable_auto_reconnect = !reconnect,
             .outbox.limit = (uint64_t)max_message * queue + 1024,
         };
+#if CONFIG_IDF_TARGET_LINUX
+        config.task.priority = EXTRA_LINUX_TASK_PRIORITY;
+#endif
 #ifdef CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
         if (tls && !client->ca) config.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
 #endif

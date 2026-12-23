@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "network_fixture_tcl.h"
+#include "uninterrupted.h"
 
 enum { IDLE, RUNNING, DONE };
 
@@ -81,12 +82,12 @@ static esp_err_t exchange_http(int fd)
     if (connect(fd, (struct sockaddr *)&address, sizeof address) != 0) return ESP_FAIL;
     size_t sent = 0;
     while (sent < peer.input_size) {
-        int n = send(fd, peer.input + sent, peer.input_size - sent, 0);
+        int n = UNINTERRUPTED(send(fd, peer.input + sent, peer.input_size - sent, 0));
         if (n <= 0) return ESP_FAIL;
         sent += n;
     }
     while (peer.output_size < sizeof peer.output) {
-        int n = recv(fd, peer.output + peer.output_size, sizeof peer.output - peer.output_size, 0);
+        int n = UNINTERRUPTED(recv(fd, peer.output + peer.output_size, sizeof peer.output - peer.output_size, 0));
         if (n < 0) return ESP_FAIL;
         if (n == 0) return peer.output_size ? ESP_OK : ESP_FAIL;
         peer.output_size += n;
@@ -136,7 +137,7 @@ dgx_tcl_status_t dgx_tcl_test_net_http_result(dgx_tcl_call_t *call)
 static esp_err_t serve_http(int fd)
 {
     while (peer.output_size < sizeof peer.output) {
-        int n = recv(fd, peer.output + peer.output_size, sizeof peer.output - peer.output_size, 0);
+        int n = UNINTERRUPTED(recv(fd, peer.output + peer.output_size, sizeof peer.output - peer.output_size, 0));
         if (n <= 0) return ESP_FAIL;
         peer.output_size += n;
         if (complete_http_message(true)) break;
@@ -145,7 +146,7 @@ static esp_err_t serve_http(int fd)
     if (peer.delay) vTaskDelay(pdMS_TO_TICKS(peer.delay));
     size_t sent = 0;
     while (sent < peer.input_size) {
-        int n = send(fd, peer.input + sent, peer.input_size - sent, 0);
+        int n = UNINTERRUPTED(send(fd, peer.input + sent, peer.input_size - sent, 0));
         if (n <= 0) return ESP_FAIL;
         sent += n;
     }
@@ -154,7 +155,7 @@ static esp_err_t serve_http(int fd)
 
 static void http_server_task(void *arg)
 {
-    int fd = accept(peer.socket, NULL, NULL);
+    int fd = UNINTERRUPTED(accept(peer.socket, NULL, NULL));
     peer.error = ESP_FAIL;
     if (fd >= 0) {
         if (socket_timeout(fd, 5)) peer.error = serve_http(fd);
@@ -199,7 +200,7 @@ static esp_err_t exchange_ntp(int fd)
     uint8_t request[48];
     struct sockaddr_in client;
     socklen_t address_size = sizeof client;
-    int n = recvfrom(fd, request, sizeof request, 0, (struct sockaddr *)&client, &address_size);
+    int n = UNINTERRUPTED(recvfrom(fd, request, sizeof request, 0, (struct sockaddr *)&client, &address_size));
     if (n != sizeof request) return ESP_ERR_TIMEOUT;
     uint8_t response[48] = {0};
     response[0] = 0x24; /* Version 4, server mode. */

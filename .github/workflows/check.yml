@@ -39,7 +39,7 @@ jobs:
         with:
           repository: jef-sure/esp32-component-dgx
           path: esp32-component-dgx
-      - name: build test/linux and run it, with pseudo-terminals in place of serial ports
+      - name: build test/linux and run it, with pseudo-terminals in place of serial ports and over the loopback interface
         uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: ${{ matrix.idf }}

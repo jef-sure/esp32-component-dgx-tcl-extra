@@ -1,6 +1,6 @@
 # The component on the computer
 
-A program for the `linux` target of ESP-IDF and `run.py`, which runs its scripts with pseudo-terminals in place of serial ports: a loopback, UART 1 and UART 2 connected to each other (RS-485 and Modbus RTU), a port that is not there, one whose other end goes away and one nobody reads. The scripts of the wired checks are those of `test/firmware`. DGX is taken from a checkout beside this one; SDL2 and `pkg-config` must be installed.
+A program for the `linux` target of ESP-IDF and `run.py`, which runs its scripts. Pseudo-terminals stand in for serial ports: a loopback, UART 1 and UART 2 connected to each other (RS-485 and Modbus RTU), a port that is not there, one whose other end goes away and one nobody reads. The network checks talk to themselves over the loopback interface, and `run.py` is a client that reads slowly, one that leaves in the middle of an answer, and a server of HTTPS. Most of the scripts are those of `test/firmware`. DGX is taken from a checkout beside this one; SDL2 and `pkg-config` must be installed, and `openssl` for `run.py`. The checks use the TCP ports 1502, 8080 to 8090, 18883 and 18884.
 
 ```sh
 idf.py --preview build
