@@ -12,5 +12,11 @@ dgx_tcl_need(network.tcl ${shared}/wifi_checks.tcl wifi_computer.tcl ${shared}/t
     ${shared}/http_checks.tcl ${shared}/http_ws_checks.tcl ${shared}/http_client_checks.tcl ${shared}/websocket_client_checks.tcl)
 dgx_tcl_need(mqtt.tcl ${shared}/mqtt_checks.tcl ${shared}/mqtt_tcp_checks.tcl)
 dgx_tcl_need(outside.tcl)
+dgx_tcl_need(${shared}/peripherals.tcl ${shared}/adc_checks.tcl ${shared}/touch_checks.tcl ${shared}/pcnt_checks.tcl ${shared}/rmt_tx_checks.tcl
+    ${shared}/rmt_rx_checks.tcl ${shared}/mcpwm_checks.tcl ${shared}/twai_checks.tcl ${shared}/usb_hid_keyboard_checks.tcl ${shared}/mdns_checks.tcl
+    ${shared}/i2s_tx_checks.tcl ${shared}/i2s_rx_checks.tcl ${shared}/pwm_audio_checks.tcl ${shared}/ble_gatt_checks.tcl ${shared}/ble_client_checks.tcl)
+dgx_tcl_need(silence.tcl)
+dgx_tcl_need(sound_i2s.tcl)
+dgx_tcl_need(sound_pwm.tcl)
 dgx_tcl_commands(${shared}/network_fixture.tcmd INIT network_fixture_init)
 dgx_tcl_commands(${shared}/mqtt_fixture.tcmd INIT mqtt_fixture_init)

@@ -183,6 +183,20 @@ def outside(program):
     return good and not wrong, text if not wrong else f"FAIL outside: {wrong}\n{text}"
 
 
+def sound(program, test, last, channels, wanted):
+    """What SDL would play goes to a file: the samples wanted, one after another."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = os.path.join(directory, "played")
+        good, text = run(program, test, last, SDL_AUDIODRIVER="disk", SDL_DISKAUDIOFILE=path)
+        if not good:
+            return good, text
+        with open(path, "rb") as file:
+            played = file.read()
+    if struct.pack(f"<{len(wanted) * channels}h", *(s for s in wanted for _ in range(channels))) in played:
+        return good, text
+    return False, f"FAIL {test}: the samples are not in the {len(played)} bytes played\n{text}"
+
+
 def main():
     program = os.path.abspath(sys.argv[1])
     tests = [
@@ -195,6 +209,13 @@ def main():
         lambda: cut_wire(program),
         lambda: run(program, "network", "WebSocket client loopback checks passed"),
         lambda: outside(program),
+        lambda: run(program, "peripherals", "BLE client constructor, argument and scan checks passed", SDL_AUDIODRIVER="dummy"),
+        lambda: run(program, "silence", "SILENCE DONE"),
+        lambda: sound(program, "sound_i2s", "SOUND I2S DONE", 2, range(1, 8001)),
+        lambda: sound(program, "sound_pwm", "SOUND PWM DONE", 1, [(50 + i % 150 - 128) * 256 for i in range(4000) for _ in range(8)]),
+        # no audio device: silence that lasts as long
+        lambda: run(program, "sound_i2s", "SOUND I2S DONE", SDL_AUDIODRIVER="none"),
+        lambda: run(program, "sound_pwm", "SOUND PWM DONE", SDL_AUDIODRIVER="none"),
     ]
     good = True
     with ThreadPoolExecutor(3) as pool:

@@ -83,12 +83,21 @@ This README tells how the component works and how to use it. Every option, defau
 
 ## On the computer
 
-The `linux` target of ESP-IDF builds the program for the computer, with the display in [a window of DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/host-window-en.md). These sets of the component are built there:
+The `linux` target of ESP-IDF, 5.5 or later here, builds the program for the computer, with the display in [a window of DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/host-window-en.md). The whole component is built there, and a script calls it as on a board. The serial port, the network and the sound are real:
 
-- `uart`, `uart_rs485` and `modbus_rtu_client`, over a real serial port of the computer;
+- `uart`, `uart_rs485` and `modbus_rtu_client`, over a serial port of the computer;
 - `http_server`, `http_client`, `websocket_client`, `mqtt_client`, `tcp_socket`, `udp_socket` and `modbus_tcp_client`, over the network of the computer;
 - `wifi_station`, with the network of the computer in place of a Wi-Fi one;
+- `i2s_tx` and `pwm_audio`, through its default audio device;
 - `nvs`, `buffer`, `clock` and `sntp`. The computer keeps its own time, so `sntp` asks no server and is synchronized at once.
+
+The other sets behave as on a board with nothing connected to its pins. They check their arguments and raise the same errors as on a chip, and when an object is created the log tells what it is not connected to:
+
+- `pwm`, `servo`, `mcpwm`, `led_strip`, `rmt_tx` and the writes of `spi_device` accept everything, and nothing comes of it;
+- `adc` reads 0, `touch` 1000, `pcnt` counts 0 and `spi_device` receives zeros; `i2c_bus` finds no devices;
+- `rmt_rx` and `twai` receive nothing and wait for their timeout; `i2s_rx` records silence;
+- `ble_client` finds nobody, nobody connects to `ble_server`, and `usb_hid_keyboard` is never ready;
+- `mdns` does not announce the name.
 
 The environment variable `DGX_UART<n>` names the serial port that stands for `-port n`: a USB adapter, or a pseudo-terminal of a program that plays the device.
 
@@ -102,7 +111,7 @@ ESP-IDF gives the program a new empty flash at every run on this target, so `nvs
 
 The network needs no setting up, and a script that begins with `wifi_station` runs as it is: `connect` succeeds at once with any name and password, `ip` is the address of the computer, and `scan` finds nothing. An ordinary user may not open a port below 1024, so give `http_server` another one, `-port 8080` for example. Two programs that serve HTTP on one computer need different `-port` and `-control_port`. Leave `CONFIG_LWIP_ENABLE` off, as ESP-IDF has it on this target: the network sets use the sockets of the system, and the HTTP server of ESP-IDF 5.5 and 6.1 does not compile there with lwIP.
 
-The other sets, `mdns` among them, are not built for this target, and a script that calls one of them does not compile there.
+The sound needs no setting up either. On a computer without an audio device, a server for example, it is silent and lasts as long, so the script goes on at the same pace. The variable `SDL_AUDIODRIVER=dummy` turns it off.
 
 ## How the commands behave
 

@@ -79,7 +79,8 @@ static bool complete_http_message(bool request)
 static esp_err_t exchange_http(int fd)
 {
     struct sockaddr_in address = local_address(peer.port);
-    if (connect(fd, (struct sockaddr *)&address, sizeof address) != 0) return ESP_FAIL;
+    /* Interrupted, it goes on by itself: the call after it waits for the end, or finds the connection made. */
+    if (UNINTERRUPTED(connect(fd, (struct sockaddr *)&address, sizeof address)) != 0 && errno != EISCONN) return ESP_FAIL;
     size_t sent = 0;
     while (sent < peer.input_size) {
         int n = UNINTERRUPTED(send(fd, peer.input + sent, peer.input_size - sent, 0));

@@ -41,7 +41,7 @@ dgx_tcl_status_t dgx_tcl_esp_info(dgx_tcl_call_t *call)
         {"psram_bytes", psram_size},
         {"heap_internal_total", heap_caps_get_total_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)},
         {"heap_internal_free", heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)},
-        {"psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)},
+        {"psram_free", psram_size ? heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : 0},
     };
     if (dgx_tcl_append_str(call, DGX_TCL_LIT("chip")) != DGX_TCL_OK ||
         dgx_tcl_append_str(call, DGX_TCL_LIT(CONFIG_IDF_TARGET)) != DGX_TCL_OK ||

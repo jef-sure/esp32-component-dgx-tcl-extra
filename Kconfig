@@ -1,9 +1,12 @@
 menu "DGX Tcl Modules"
     depends on DGX_ENABLE_TCL
 
+# On the linux target the sets for the peripherals of a chip behave as on a board with nothing connected to its pins:
+# outputs are accepted, inputs give silence. I2S and PWM audio sound on the computer.
+
 config DGX_TCL_EXTRA_LED_STRIP
     bool "Addressable RGB LED strips"
-    depends on SOC_RMT_SUPPORTED
+    depends on SOC_RMT_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the led_strip TclOO class using the ESP-IDF led_strip driver
@@ -12,7 +15,7 @@ config DGX_TCL_EXTRA_LED_STRIP
 
 config DGX_TCL_EXTRA_TOUCH
     bool "Capacitive touch inputs"
-    depends on SOC_TOUCH_SENSOR_SUPPORTED
+    depends on SOC_TOUCH_SENSOR_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the touch TclOO class using the ESP-IDF touch sensor driver
@@ -36,7 +39,6 @@ config DGX_TCL_EXTRA_HTTP_SERVER
 
 config DGX_TCL_EXTRA_MDNS
     bool "mDNS responder"
-    depends on !IDF_TARGET_LINUX
     default n
     help
         Add the mdns TclOO class for local hostname and service discovery.
@@ -64,21 +66,21 @@ config DGX_TCL_EXTRA_HTTP_CLIENT
 
 config DGX_TCL_EXTRA_I2S_TX
     bool "I2S PCM output"
-    depends on SOC_I2S_SUPPORTED
+    depends on SOC_I2S_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the i2s_tx TclOO class and immutable PCM resources.
 
 config DGX_TCL_EXTRA_PWM_AUDIO
     bool "PWM audio output"
-    depends on SOC_GPTIMER_SUPPORTED && SOC_LEDC_SUPPORTED
+    depends on (SOC_GPTIMER_SUPPORTED && SOC_LEDC_SUPPORTED) || IDF_TARGET_LINUX
     default n
     help
         Add the pwm_audio TclOO class with timer-paced PCM playback.
 
 config DGX_TCL_EXTRA_USB_HID
     bool "USB HID keyboard"
-    depends on SOC_USB_OTG_SUPPORTED
+    depends on SOC_USB_OTG_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the usb_hid_keyboard class, a boot-protocol keyboard on
@@ -86,14 +88,14 @@ config DGX_TCL_EXTRA_USB_HID
 
 config DGX_TCL_EXTRA_BLE_GATT
     bool "BLE GATT server"
-    depends on SOC_BLE_SUPPORTED && BT_NIMBLE_ENABLED
+    depends on (SOC_BLE_SUPPORTED && BT_NIMBLE_ENABLED) || IDF_TARGET_LINUX
     default n
     help
         Add BLE server, service and characteristic classes using NimBLE.
 
 config DGX_TCL_EXTRA_BLE_CLIENT
     bool "BLE GATT client"
-    depends on SOC_BLE_SUPPORTED && BT_NIMBLE_ENABLED && BT_NIMBLE_ROLE_CENTRAL && BT_NIMBLE_ROLE_OBSERVER
+    depends on (SOC_BLE_SUPPORTED && BT_NIMBLE_ENABLED && BT_NIMBLE_ROLE_CENTRAL && BT_NIMBLE_ROLE_OBSERVER) || IDF_TARGET_LINUX
     default n
     help
         Add the ble_client class: scan, connect to a GATT server, read,
@@ -102,14 +104,14 @@ config DGX_TCL_EXTRA_BLE_CLIENT
 
 config DGX_TCL_EXTRA_PCNT
     bool "Pulse counter"
-    depends on SOC_PCNT_SUPPORTED
+    depends on SOC_PCNT_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the pcnt TclOO class for pulse and quadrature counting.
 
 config DGX_TCL_EXTRA_RMT_TX
     bool "RMT pulse transmitter"
-    depends on SOC_RMT_SUPPORTED
+    depends on SOC_RMT_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the rmt_tx class, which sends a list of pulses given as
@@ -117,7 +119,7 @@ config DGX_TCL_EXTRA_RMT_TX
 
 config DGX_TCL_EXTRA_RMT_RX
     bool "RMT pulse receiver"
-    depends on SOC_RMT_SUPPORTED
+    depends on SOC_RMT_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the rmt_rx class, which receives a sequence of pulses as
@@ -140,7 +142,7 @@ config DGX_TCL_EXTRA_MODBUS_RTU
 config DGX_TCL_EXTRA_TWAI
     bool "TWAI classic CAN"
     # The classic driver is not built for controllers with CAN FD
-    depends on SOC_TWAI_SUPPORTED && !SOC_TWAI_SUPPORT_FD && !SOC_TWAI_FD_SUPPORTED
+    depends on (SOC_TWAI_SUPPORTED && !SOC_TWAI_SUPPORT_FD && !SOC_TWAI_FD_SUPPORTED) || IDF_TARGET_LINUX
     default n
     help
         Add the twai class, a CAN 2.0 controller on the classic TWAI
@@ -187,14 +189,14 @@ config DGX_TCL_EXTRA_WEBSOCKET_CLIENT
 
 config DGX_TCL_EXTRA_MCPWM
     bool "MCPWM waveform generator"
-    depends on SOC_MCPWM_SUPPORTED
+    depends on SOC_MCPWM_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the mcpwm class: one MCPWM timer with one or two PWM outputs.
 
 config DGX_TCL_EXTRA_I2S_RX
     bool "I2S PCM capture"
-    depends on SOC_I2S_SUPPORTED
+    depends on SOC_I2S_SUPPORTED || IDF_TARGET_LINUX
     default n
     help
         Add the i2s_rx class, which receives PCM in the standard I2S
@@ -204,15 +206,16 @@ endmenu
 
 # The conditions of the dependencies in idf_component.yml read these. They have no prompt and no dependency and are
 # numbers, so every sdkconfig holds them, 0 included, as the component manager needs; the options above are missing on
-# a chip without the peripheral and in a program without the Tcl interpreter.
+# a chip without the peripheral and in a program without the Tcl interpreter. Of these components the linux target
+# needs only mqtt.
 config DGX_TCL_EXTRA_NEEDS_LED_STRIP
     int
-    default 1 if DGX_TCL_EXTRA_LED_STRIP
+    default 1 if DGX_TCL_EXTRA_LED_STRIP && !IDF_TARGET_LINUX
     default 0
 
 config DGX_TCL_EXTRA_NEEDS_MDNS
     int
-    default 1 if DGX_TCL_EXTRA_MDNS
+    default 1 if DGX_TCL_EXTRA_MDNS && !IDF_TARGET_LINUX
     default 0
 
 config DGX_TCL_EXTRA_NEEDS_MQTT
@@ -222,5 +225,5 @@ config DGX_TCL_EXTRA_NEEDS_MQTT
 
 config DGX_TCL_EXTRA_NEEDS_TINYUSB
     int
-    default 1 if DGX_TCL_EXTRA_USB_HID
+    default 1 if DGX_TCL_EXTRA_USB_HID && !IDF_TARGET_LINUX
     default 0

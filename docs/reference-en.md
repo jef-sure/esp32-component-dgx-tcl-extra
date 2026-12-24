@@ -40,6 +40,8 @@ A command that returns information about the chip, its memory and its flash.
 
 Always built.
 
+On the `linux` target `chip` is `linux`, `mac` is the address of the first network interface of the computer, `flash_bytes` the size of the file ESP-IDF keeps the flash in, and `cpu_mhz` the highest clock of the processor. There is no PSRAM, and the sizes of the heap are numbers of ESP-IDF that never change.
+
 ```
 esp info
 ```
@@ -277,6 +279,8 @@ One analog input read through the ESP-IDF oneshot ADC driver. All `adc` objects 
 
 Always built on chips with an ADC driver (`CONFIG_SOC_ADC_SUPPORTED`). The ESP32-H21 has none, so it has no `adc`.
 
+On the `linux` target every input reads 0, and `millivolts` returns 0.
+
 ### Constructor
 
 ```
@@ -328,6 +332,8 @@ Takes one sample and converts it to millivolts with the ESP-IDF calibration. The
 One PWM output on an LEDC channel in the low-speed group. Channels with the same frequency and resolution share an LEDC timer.
 
 Always built.
+
+On the `linux` target the signal goes nowhere; the frequency and the duty are checked as on a chip with an 80 MHz clock of LEDC.
 
 ### Constructor
 
@@ -443,6 +449,8 @@ An I²C master bus on the ESP-IDF `i2c_master` driver. Devices on the bus are `i
 
 Always built.
 
+On the `linux` target the bus has no devices: `probe` returns 0 for every address.
+
 ### Constructor
 
 ```
@@ -482,6 +490,8 @@ Checks whether a device acknowledges `address` (integer, 0 to 0x7f). `-timeout` 
 A device with a 7-bit address on an `i2c_bus`. The device keeps its bus alive until the device is destroyed.
 
 Always built.
+
+On the `linux` target nobody answers, and every transfer raises the error of a missing device, `ESP_ERR_INVALID_STATE`.
 
 ### Constructor
 
@@ -579,6 +589,8 @@ Errors:
 A device on an `spi_bus`. The device keeps its bus alive until it is destroyed. Transfers run in the shared peripheral task; the calling script pauses until the transfer ends. There is no timeout.
 
 Always built.
+
+On the `linux` target what is written goes nowhere, and what is read is zeros.
 
 ### Constructor
 
@@ -825,6 +837,8 @@ An addressable RGB or RGBW LED strip driven by the Espressif `led_strip` driver 
 
 Option: `CONFIG_DGX_TCL_EXTRA_LED_STRIP`. Chips with RMT (`SOC_RMT_SUPPORTED`). Needs the `espressif/led_strip` component, which the component manager adds when the option is enabled.
 
+On the `linux` target the commands work and light nothing.
+
 ### Constructor
 
 ```
@@ -904,6 +918,8 @@ Option: `CONFIG_DGX_TCL_EXTRA_TOUCH`. Chips with touch sensor channels (`SOC_TOU
 
 All `touch` objects share one touch controller. The controller scans every open channel continuously; creating or destroying an object stops the scan briefly to add or remove its channel. Sensors of the first and third generation (ESP32, ESP32-P4) use the driver's filter.
 
+On the `linux` target nobody touches the pin: `read` always returns 1000.
+
 ### Constructor
 
 ```
@@ -937,6 +953,8 @@ Reads the latest value of the channel from the continuous scan. The value is the
 A pulse counter unit (PCNT) with one or more channels. Each channel counts edges on one GPIO, optionally controlled by the level of a second GPIO, which makes quadrature decoding possible.
 
 Option: `CONFIG_DGX_TCL_EXTRA_PCNT`. Chips with PCNT (`SOC_PCNT_SUPPORTED`).
+
+On the `linux` target no pulses come, and `count` stays 0.
 
 ### Constructor
 
@@ -1023,6 +1041,8 @@ An RMT transmit channel that sends a sequence of pulses, each given as a duratio
 
 Option: `CONFIG_DGX_TCL_EXTRA_RMT_TX`. Chips with RMT (`SOC_RMT_SUPPORTED`).
 
+On the `linux` target the pulses go nowhere, and `send` lasts as long as they would.
+
 ### Constructor
 
 ```
@@ -1069,6 +1089,8 @@ obj busy
 An RMT receive channel that captures one frame of pulses as durations and levels.
 
 Option: `CONFIG_DGX_TCL_EXTRA_RMT_RX`. Chips with RMT (`SOC_RMT_SUPPORTED`).
+
+On the `linux` target no pulses come, and `receive` waits for its timeout.
 
 ### Constructor
 
@@ -1119,6 +1141,8 @@ obj busy
 One MCPWM timer with one operator and one or two PWM outputs. The outputs share the period and have separate duty cycles.
 
 Option: `CONFIG_DGX_TCL_EXTRA_MCPWM`. Chips with MCPWM (`SOC_MCPWM_SUPPORTED`).
+
+On the `linux` target the signals go nowhere.
 
 ### Constructor
 
@@ -1197,6 +1221,8 @@ obj running
 A CAN 2.0 controller on the classic ESP-IDF TWAI driver. A CAN transceiver connects it to the bus. All frames are accepted (no acceptance filter).
 
 Option: `CONFIG_DGX_TCL_EXTRA_TWAI`. Chips with TWAI (`SOC_TWAI_SUPPORTED`) whose controllers do not support CAN FD; chips with a CAN FD controller, such as the ESP32-C5, do not have the option.
+
+On the `linux` target the controller is alone on its bus. `receive` waits for its timeout. In the mode `normal` nobody acknowledges a frame, so frames stay in the queue until it is full; in the mode `noack` they are sent.
 
 ### Constructor
 
@@ -1337,6 +1363,8 @@ Option: `CONFIG_DGX_TCL_EXTRA_I2S_TX`. Chips with I2S (`SOC_I2S_SUPPORTED`).
 
 Playback runs in the sound task, which `i2s_tx` and `pwm_audio` objects share: a playback on another object waits in its queue until the current one ends.
 
+On the `linux` target the sound comes out of the computer, through the default audio device of SDL, and the pins are only checked. Without an audio device it is silent and lasts as long.
+
 ### Constructor
 
 ```
@@ -1409,6 +1437,8 @@ Sound output without a codec: an LEDC channel makes an 8-bit PWM carrier on a GP
 Option: `CONFIG_DGX_TCL_EXTRA_PWM_AUDIO`. Chips with GPTimer and LEDC (`SOC_GPTIMER_SUPPORTED`, `SOC_LEDC_SUPPORTED`).
 
 The LEDC channel and timer come from the same pool as those of the `pwm` class. Playback runs in the sound task shared with `i2s_tx`.
+
+On the `linux` target the sound comes out of the computer as for `i2s_tx`.
 
 ### Constructor
 
@@ -1483,6 +1513,8 @@ Option: `CONFIG_DGX_TCL_EXTRA_I2S_RX`. Chips with I2S (`SOC_I2S_SUPPORTED`).
 
 Each `i2s_rx` object reads in a task of its own, so receivers do not wait for each other or for playback.
 
+On the `linux` target the input is silent: a master gets zeros at the rate of the samples, a slave has no clock and waits for its timeout.
+
 ### Constructor
 
 ```
@@ -1546,6 +1578,8 @@ The chip as a USB keyboard (boot protocol) through TinyUSB. Only one object can 
 Option: `CONFIG_DGX_TCL_EXTRA_USB_HID`. Chips with USB OTG (`SOC_USB_OTG_SUPPORTED`). Needs `CONFIG_TINYUSB_HID_COUNT=1`; any other value stops the build. The `espressif/esp_tinyusb` component is added by the component manager when the option is enabled.
 
 Key codes and the modifier mask are those of the USB HID specification (usage page 7). The modifier bits are: 0x01 left Ctrl, 0x02 left Shift, 0x04 left Alt, 0x08 left GUI, 0x10 right Ctrl, 0x20 right Shift, 0x40 right Alt, 0x80 right GUI.
+
+On the `linux` target no computer is connected to the keyboard: `ready` is false, and every send ends with `ESP_ERR_TIMEOUT`. `CONFIG_TINYUSB_HID_COUNT` is not needed there.
 
 ### Constructor
 
@@ -1617,7 +1651,7 @@ Sends a report with all keys and modifiers released.
 
 The Wi-Fi station of the chip: scanning, connecting to a network and reading the IPv4 address. There can be one object at a time.
 
-Option: `CONFIG_DGX_TCL_EXTRA_WIFI`. Only on chips with a Wi-Fi radio (`SOC_WIFI_SUPPORTED`) and on the `linux` target.
+Option: `CONFIG_DGX_TCL_EXTRA_WIFI`. On chips with a Wi-Fi radio (`SOC_WIFI_SUPPORTED`) and on the `linux` target.
 
 On the `linux` target the network of the computer stands for the Wi-Fi one. `connect` checks its arguments and succeeds at once with any name and password; `ip` is the address the computer reaches other networks from, or `127.0.0.1` when it reaches none; `scan` returns an empty list and `reason` 0. An object made with `-attach true` is connected from the start.
 
@@ -1812,6 +1846,8 @@ obj ws_lost
 The mDNS responder of the Espressif mDNS component: announces the host name and services on the local network. There can be one object, and the program must not have started mDNS itself.
 
 Option: `CONFIG_DGX_TCL_EXTRA_MDNS`. The component manager adds `espressif/mdns` when the option is on, and always on ESP-IDF 5.4.
+
+On the `linux` target the arguments are checked and nothing is announced: other computers do not find the program by this name.
 
 ### Constructor
 
@@ -2717,6 +2753,8 @@ A BLE GATT server on the NimBLE stack. It owns the stack: it initializes NimBLE 
 
 Option: `CONFIG_DGX_TCL_EXTRA_BLE_GATT`. Requires a chip with BLE (`SOC_BLE_SUPPORTED`) and NimBLE enabled (`CONFIG_BT_ENABLED`, `CONFIG_BT_NIMBLE_ENABLED`).
 
+On the `linux` target there is no radio: the server starts and `advertising` is true, but nobody sees it or connects. NimBLE is not needed there.
+
 ### Constructor
 
 ```
@@ -2910,6 +2948,8 @@ Option: `CONFIG_DGX_TCL_EXTRA_BLE_CLIENT`. Requires a chip with BLE (`SOC_BLE_SU
 Every method that talks to the radio runs in a network worker task, pauses only its script and takes one operation at a time: a second one while the first runs fails with `ESP_ERR_INVALID_STATE`. Each fails with the plain error `BLE operation requires a script that can wait` in a light context.
 
 A characteristic is named by two UUIDs as text: its service's and its own. A 16-bit UUID is written `0xfff0` or `fff0`, a 128-bit one `6e400001-b5a3-f393-e0a9-e50e24dcca9e`. A UUID in the results is written the same way, the 16-bit ones with `0x`.
+
+On the `linux` target there is no radio: `scan` lasts its time and finds nobody, and `connect` ends with `ESP_ERR_TIMEOUT`. NimBLE is not needed there.
 
 ### Constructor
 

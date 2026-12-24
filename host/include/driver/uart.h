@@ -21,10 +21,6 @@
 extern "C" {
 #endif
 
-#ifndef GPIO_NUM_MAX
-#define GPIO_NUM_MAX 64
-#endif
-
 typedef int uart_port_t;
 #define UART_NUM_MAX 6 /* as many as the chip that has the most */
 #define UART_HW_FIFO_LEN(port) 128
