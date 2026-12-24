@@ -43,7 +43,8 @@ static bool valid_pin(int32_t pin, bool output)
 static bool valid_port(int32_t port)
 {
 #ifdef SOC_I2S_NUM
-    return port >= -1 && port < SOC_I2S_NUM;
+    /* SOC_I2S_NUM is unsigned: compared as it is, the -1 of auto would be over it */
+    return port >= -1 && port < (int32_t)SOC_I2S_NUM;
 #else
     return port >= -1 && port <= 2;
 #endif

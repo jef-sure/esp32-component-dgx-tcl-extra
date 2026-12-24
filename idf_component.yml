@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "0.1.1"
 description: "Peripheral and network extensions for the Tcl interpreter of DGX"
 url: https://github.com/jef-sure/esp32-component-dgx-tcl-extra
 repository: https://github.com/jef-sure/esp32-component-dgx-tcl-extra.git

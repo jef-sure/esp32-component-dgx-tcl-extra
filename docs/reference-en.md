@@ -1789,7 +1789,7 @@ Takes the request that the server holds and that has not been returned yet.
 obj respond id ?-status code? ?-type mime? ?-body bytes?
 ```
 
-Answers the request `id`. `-status` (200), 200 to 599; the reason phrase is filled in for 200, 201, 204, 400, 401, 403, 404, 405, 408, 500 and 503 and left empty for other codes. `-type` (`text/plain`) is the Content-Type, non-empty, without CR, LF or NUL. `-body` (empty) is the response body.
+Answers the request `id`. `-status` (200), 200 to 599; the reason phrase is filled in for 200, 201, 204, 400, 401, 403, 404, 405, 408, 500 and 503 and left empty for other codes. `-type` (`text/plain`) is the Content-Type, non-empty, without CR, LF or NUL. `-body` (empty) is the response body. A HEAD request is answered with the head alone: its Content-Length is the length of `-body`, and the body is not sent.
 
 **Returns:** empty, once the server task has sent the response.
 **Waits:** yes, until the response is sent. No timeout option. Not allowed in a light context.

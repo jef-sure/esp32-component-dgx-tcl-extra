@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.1.1 - Unreleased
+
+Added:
 
 - The `linux` target of ESP-IDF, the program on the computer: `uart`, `uart_rs485` and `modbus_rtu_client` over the
   serial port the environment variable `DGX_UART<n>` names, a USB adapter or a pseudo-terminal;
@@ -9,6 +11,13 @@
   `pwm_audio`, which sound through its audio device; and `nvs`, `buffer`, `clock` and `sntp`. The other sets behave as
   on a board with nothing connected to its pins: arguments are checked, outputs are accepted, inputs give silence.
   Before, the component was empty on this target and a script that called any of its commands did not compile.
+
+Fixed:
+
+- `i2s_tx create` and `i2s_rx create` without `-port`, or with `-port -1`, failed with `ESP_ERR_INVALID_ARG` on
+  ESP-IDF 5. They take the first free controller, as the reference says. With 0.1.0, name one: `-port 0`.
+- `http_server`: the answer to a HEAD request carried the body given to `respond`, which a client of a persistent
+  connection takes for the start of the next answer. It is now the head alone, with the `Content-Length` of that body.
 
 ## 0.1.0 - 2026-12-21
 

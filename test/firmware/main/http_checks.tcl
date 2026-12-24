@@ -31,6 +31,21 @@ try {
         if {$contents ne $expected} {error "HTTP response body"}
     }
     puts "HTTP POST and binary response passed (20 requests)"
+    # HEAD: the head alone, with the length of the body GET would get
+    foreach {status length} {200 "Content-Length: 5\r\n" 204 {}} {
+        net_fixture http_start 8080 "HEAD / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        set request [web wait -timeout 3000]
+        web respond [dict get $request id] -status $status -body hello
+        for {set i 0} {$i < 300} {incr i} {
+            set response [net_fixture http_result]
+            if {$response ne {}} break
+            after 10
+        }
+        if {![string match "HTTP/1.1 $status *\r\n\r\n" $response] || [string match *hello* $response] ||
+            [string match *Content-Length* $response] != ($length ne {}) || ![string match "*$length*" $response]} {
+            error "HTTP response to HEAD: $response"
+        }
+    }
 } finally {
     web destroy
 }
