@@ -13,6 +13,8 @@ sensor write [binary format H* 2400]
 set bytes [sensor read 6]
 ```
 
+Scripts run about as fast as in Lua 5.5.1. By the geometric mean of eleven programs written in both languages, a Tcl program takes 90% of the time of the Lua one on a CYD (ESP32), 94% on an ESP32-S3 and 87% on an ESP32-P4. The programs, the time of each and the memory they take are in [Tcl beside Lua](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/benchmarks-en.md#tcl-beside-lua) of DGX.
+
 ## Quick start
 
 The component is in the [Espressif component registry](https://components.espressif.com/components/jef-sure/dgx-tcl-extra). It needs ESP-IDF 5.4 or later and DGX 0.12.24 or a later 0.12, which the component manager brings in. A project from scratch where a script fades an LED in and out:
