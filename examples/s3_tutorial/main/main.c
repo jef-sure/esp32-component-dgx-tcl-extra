@@ -4,9 +4,15 @@
 #ifdef TUTORIAL_GPIO_EVENTS
 #include "driver/gpio.h"
 #endif
-#ifdef TUTORIAL_MELODY
+#ifdef TUTORIAL_SOUNDS
 #include "dgx_tcl_extra.h"
-extern const dgx_tcl_pcm_t tutorial_melody16, tutorial_melody8;
+#include "tutorial_sounds.h"
+static const dgx_tcl_sounds_blob_t sounds = {tutorial_sounds, tutorial_sounds_size};
+#endif
+#ifdef TUTORIAL_PACK
+#include "dgx_romfs.h"
+#include "dgx_tcl_romfs.h"
+static dgx_romfs_t res;
 #endif
 
 void app_main(void)
@@ -28,10 +34,14 @@ void app_main(void)
     config.ring = &messages;
 #endif
     if (dgx_tcl_init(&tcl, &config) != DGX_TCL_OK) return;
-#ifdef TUTORIAL_MELODY
-    /* The scripts play the melody kept in flash by these names. */
-    if (dgx_tcl_extra_pcm_add(&tcl, "&melody16", &tutorial_melody16) != DGX_TCL_OK ||
-        dgx_tcl_extra_pcm_add(&tcl, "&melody8", &tutorial_melody8) != DGX_TCL_OK) return;
+#ifdef TUTORIAL_SOUNDS
+    /* The script opens the sounds built into the program by this name. */
+    if (dgx_tcl_extra_sounds_add(&tcl, "&sounds", &sounds) != DGX_TCL_OK) return;
+#endif
+#ifdef TUTORIAL_PACK
+    /* The script names the files of the partition res by this name and a path. */
+    ESP_ERROR_CHECK(dgx_romfs_open_partition("res", &res));
+    if (dgx_tcl_ref_add(&tcl, "&res", &dgx_tcl_romfs_pack_type, &res) != DGX_TCL_OK) return;
 #endif
     if (dgx_tcl_load(&tcl, dgx_asset_lesson, dgx_asset_lesson_size, &module) == DGX_TCL_OK &&
         dgx_tcl_start(&tcl, &module, 0) == DGX_TCL_OK) {

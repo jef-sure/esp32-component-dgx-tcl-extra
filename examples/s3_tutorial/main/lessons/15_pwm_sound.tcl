@@ -1,4 +1,4 @@
-# Plays the 8 kHz melody as PWM on GPIO17. A 1 kOhm resistor and a 10 nF
+# Plays sounds/melody.wav of the partition res, 8 kHz, as PWM on GPIO17. A 1 kOhm resistor and a 10 nF
 # capacitor to ground filter the carrier; take the sound from the capacitor
 # through 1 uF to an amplifier. BOOT switches between stepped samples and
 # linear interpolation to 64 kHz; the RGB LED shows the mode, blue for
@@ -41,6 +41,6 @@ after 0 {
 }
 show_mode
 while {1} {
-    speaker play &melody8 -factor 8 -linear $smooth
+    speaker play &res sounds/melody.wav -factor 8 -linear $smooth
     after 1500
 }

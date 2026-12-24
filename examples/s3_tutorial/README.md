@@ -42,8 +42,8 @@ They are for an ESP32-S3 N16R8, a board with 16 MB of flash and 8 MB of octal PS
 | [`10_pwm`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/10_pwm.tcl) | Changes the brightness of an LED on GPIO6, through a resistor. |
 | [`11_potentiometer`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/11_potentiometer.tcl) | Changes the colour by the voltage on a potentiometer's wiper (GPIO5). |
 | [`13_servo`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/13_servo.tcl) | Moves a servo (GPIO7) by the voltage on GPIO5. Uses the `servo` class, derived from `pwm`; the pulse limits are set in the constructor. |
-| [`14_i2s_sound`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/14_i2s_sound.tcl) | Plays a melody from flash through an I²S amplifier when BOOT is pressed. MAX98357: BCLK - GPIO1, LRC - GPIO2, DIN - GPIO39, 5 V supply. On a Guition JC3248W535 with its built-in amplifier, set BCLK 42, WS 2, DOUT 41 at the start of the script. |
-| [`15_pwm_sound`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/15_pwm_sound.tcl) | Plays the same melody as PWM on GPIO17, with a 1.5 s pause. BOOT switches between stepped 8 kHz output and linear interpolation to 64 kHz; the RGB LED shows the mode (blue and green). Filter: 1 kΩ from GPIO17, 10 nF to ground, and from the capacitor through 1 µF to the amplifier input. |
+| [`14_i2s_sound`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/14_i2s_sound.tcl) | Plays a tune written as notes, over and over, through an I²S amplifier; BOOT strikes a bell over it. MAX98357: BCLK - GPIO1, LRC - GPIO2, DIN - GPIO39, 5 V supply. On a Guition JC3248W535 with its built-in amplifier, set BCLK 42, WS 2, DOUT 41 at the start of the script. |
+| [`15_pwm_sound`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/15_pwm_sound.tcl) | Plays a melody from a WAV file as PWM on GPIO17, with a 1.5 s pause. BOOT switches between stepped 8 kHz output and linear interpolation to 64 kHz; the RGB LED shows the mode (blue and green). Filter: 1 kΩ from GPIO17, 10 nF to ground, and from the capacitor through 1 µF to the amplifier input. |
 | [`16_wifi_scan`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/16_wifi_scan.tcl) | Scans Wi-Fi now and then and prints SSID, RSSI, channel and security type. |
 | [`17_web_rgb`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/17_web_rgb.tcl) | Sets the colour of the on-board RGB LED from a browser, at the board's IP address and at `dgx-rgb.local`. Set the Wi-Fi network in the script before building. |
 | [`18_ntp_clock`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/examples/s3_tutorial/main/lessons/18_ntp_clock.tcl) | Sets the system clock by SNTP and prints the local time to the serial port. Set the Wi-Fi network and the time zone in the script before building. |
@@ -56,7 +56,7 @@ The set follows the lessons of the [ESP32-S3 N16R8 tutorial](https://duino.ru/bl
 
 ## Building
 
-Activate ESP-IDF and run the command in this example's directory. The build turns on the options a lesson needs: `DGX_TCL_EXTRA_LED_STRIP` for the RGB examples, `DGX_TCL_EXTRA_TOUCH` for the touch pin (ESP-IDF 5.5 or later), `DGX_TCL_EXTRA_WIFI` for the Wi-Fi scan, `DGX_TCL_EXTRA_I2S_TX` or `DGX_TCL_EXTRA_PWM_AUDIO` for sound, `DGX_TCL_EXTRA_USB_HID` for the USB keyboard, and `DGX_TCL_EXTRA_BLE_GATT` with NimBLE for Bluetooth.
+Activate ESP-IDF and run the command in this example's directory. The build turns on the options a lesson needs: `DGX_TCL_EXTRA_LED_STRIP` for the RGB examples, `DGX_TCL_EXTRA_TOUCH` for the touch pin (ESP-IDF 5.5 or later), `DGX_TCL_EXTRA_WIFI` for the Wi-Fi scan, `DGX_TCL_EXTRA_I2S_TX` with `DGX_TCL_EXTRA_SYNTH` or `DGX_TCL_EXTRA_PWM_AUDIO` for sound, `DGX_TCL_EXTRA_USB_HID` for the USB keyboard, and `DGX_TCL_EXTRA_BLE_GATT` with NimBLE for Bluetooth.
 
 ```sh
 idf.py -B build-rgb -D IDF_TARGET=esp32s3 -D DGX_TUTORIAL_LESSON=03_rgb build
@@ -68,6 +68,12 @@ For another lesson, give its name and a build directory of its own. If a checkou
 idf.py -B build-rgb -p PORT flash monitor
 ```
 
-The melody of lessons 14 and 15 is made at build time by `main/make_melody.py`: four notes with decay, 2.2 s, at 16 kHz and 16 bits for I²S and at 8 kHz and 8 bits for PWM. `main.c` gives them to the interpreter as the PCM resources `&melody16` and `&melody8` in flash.
+The sounds of lesson 14 lie in the folder `main/sounds`: `bell.wav` is a recording, and `tune.mml` is text with the notes, from which [jef-sure/fm-synthesizer](https://components.espressif.com/components/jef-sure/fm-synthesizer) computes the sound while it plays. The build puts the folder into the firmware, and the script calls the sounds by the names of the files. The language of the notes is described in [Music by notes](https://github.com/jef-sure/esp32-component-fm-synthesizer/blob/main/docs/music-en.md).
+
+The melody of lesson 15, `res/sounds/melody.wav`, is not in the program: the folder `res` is written to a flash partition of its own as [a pack of files](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/romfs-en.md). Replace the file with a recording of your own (PCM, 8 or 16 bits, 8000 Hz) and write that partition alone, without the program (`build-pwm-sound` is the build directory of the lesson). The port goes into the variable `ESPPORT`: `idf.py` does not pass `-p` to such a command, and with several boards connected esptool would choose one of them itself.
+
+```sh
+ESPPORT=PORT idf.py -B build-pwm-sound res-flash monitor
+```
 
 The scripts are in `main/lessons/`, the settings in `sdkconfig.defaults`. The examples were written for DGX Tcl from scratch.

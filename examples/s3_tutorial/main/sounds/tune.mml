@@ -1,0 +1,29 @@
+; Twelve bars in G at half a second a beat, 24 seconds, then round again without a stop.
+#synth fm
+@1 musicbox = fm mod(mult 4 level 30 decay 900 sustain 0 release 700 percussive) car(attack 2 decay 5000 sustain 6 release 1200 percussive)
+@2 harp = fm mod(mult 2 level 32 decay 500 sustain 0 release 300 feedback 2 percussive) car(attack 1 decay 2500 sustain 4 release 600 percussive)
+@3 bass = fm mod(mult 1 level 24 decay 700 sustain 4 release 300) car(attack 6 decay 4000 sustain 8 release 400 percussive)
+
+A $ t120 @musicbox v12 l8 o5    ; the melody
+A d4gf+g4b4   agf+4e2
+A e4gedce4    d4.f+a2
+A b4gab4>d4<  af+d4f+2
+A g4egage4    f+4a4d2
+A e4bag4e4    >c4<bag4e4
+A ab>c4<f+ad4 g2d4r4
+
+B $ @harp v7 l8 o4              ; the chords, note by note
+B gb>d<bgb>d<b     egbgegbg
+B cegecege         df+af+df+af+
+B gb>d<bgb>d<b     <b>df+d<b>df+d
+B cegecege         df+a>c<af+df+
+B egbgegbg         cegecege
+B <a>cec<d>f+af+   gb>d<bgb>d<b
+
+C $ @bass v11 l2 o3             ; and under them
+C gd  eb
+C cg  da
+C gd  <b>f+
+C cg  dd
+C eb  cg
+C <a>d gd

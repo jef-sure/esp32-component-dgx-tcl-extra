@@ -5,15 +5,15 @@ endif()
 if(DGX_TUTORIAL_LESSON STREQUAL "20_ble_rgb")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE TUTORIAL_MESSAGES=1)
 endif()
-if(DGX_TUTORIAL_LESSON MATCHES "^(14_i2s_sound|15_pwm_sound)$")
-    # The melody of the sound lessons is synthesized at build time and kept in flash.
-    idf_build_get_property(python PYTHON)
-    set(melody "${CMAKE_CURRENT_BINARY_DIR}/melody.c")
-    add_custom_command(OUTPUT "${melody}"
-        COMMAND "${python}" "${CMAKE_CURRENT_LIST_DIR}/make_melody.py" "${melody}"
-        DEPENDS "${CMAKE_CURRENT_LIST_DIR}/make_melody.py" VERBATIM)
-    target_sources(${COMPONENT_LIB} PRIVATE "${melody}")
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE TUTORIAL_MELODY=1)
+if(DGX_TUTORIAL_LESSON STREQUAL "14_i2s_sound")
+    # The bell and the tune of the folder sounds, built into the program.
+    fm_synth_sounds(sounds PREFIX TUTORIAL)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE TUTORIAL_SOUNDS=1)
+endif()
+if(DGX_TUTORIAL_LESSON STREQUAL "15_pwm_sound")
+    # The folder res goes into the partition of the same name, which "idf.py res-flash" writes alone.
+    dgx_romfs_create_partition_image(res ../res FLASH_IN_PROJECT)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE TUTORIAL_PACK=1)
 endif()
 # Give every selected script the same asset name without duplicating main.c.
 configure_file("${CMAKE_CURRENT_LIST_DIR}/lessons/${DGX_TUTORIAL_LESSON}.tcl" "${CMAKE_CURRENT_BINARY_DIR}/lesson.tcl" COPYONLY)

@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.2 - Unreleased
+
+Changed:
+
+- The sound lessons of `examples/s3_tutorial`: lesson 14 plays a tune written as notes through `mixer`, with a bell over
+  it on BOOT, and lesson 15 a WAV file of a pack of files, which `idf.py res-flash` replaces without the program.
+- The manifest has tags and the links to the documentation and the issues, for the search of the registry.
+
 ## 0.1.1 - 2026-12-24
 
 Added:

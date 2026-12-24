@@ -2,6 +2,41 @@ version: "0.1.1"
 description: "Peripheral and network extensions for the Tcl interpreter of DGX"
 url: https://github.com/jef-sure/esp32-component-dgx-tcl-extra
 repository: https://github.com/jef-sure/esp32-component-dgx-tcl-extra.git
+documentation: https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/README.md
+issues: https://github.com/jef-sure/esp32-component-dgx-tcl-extra/issues
+tags:
+  - tcl
+  - scripting
+  - interpreter
+  - dgx
+  - peripherals
+  - network
+  - adc
+  - pwm
+  - servo
+  - i2c
+  - spi
+  - uart
+  - rs485
+  - i2s
+  - audio
+  - rmt
+  - pcnt
+  - mcpwm
+  - twai
+  - can
+  - led-strip
+  - touch
+  - usb-hid
+  - nvs
+  - wifi
+  - http
+  - websocket
+  - mqtt
+  - modbus
+  - mdns
+  - sntp
+  - ble
 dependencies:
   idf:
     version: ">=5.4.0"
@@ -67,6 +102,8 @@ files:
     - "examples/s3_tutorial/CMakeLists.txt"
     - "examples/s3_tutorial/README.md"
     - "examples/s3_tutorial/README-ru.md"
+    - "examples/s3_tutorial/partitions.csv"
+    - "examples/s3_tutorial/res/sounds/melody.wav"
     - "examples/s3_tutorial/sdkconfig.defaults"
     - "examples/s3_tutorial/sdkconfig.rgb.defaults"
     - "examples/s3_tutorial/sdkconfig.touch.defaults"
@@ -80,7 +117,8 @@ files:
     - "examples/s3_tutorial/main/CMakeLists.txt"
     - "examples/s3_tutorial/main/idf_component.yml"
     - "examples/s3_tutorial/main/main.c"
-    - "examples/s3_tutorial/main/make_melody.py"
+    - "examples/s3_tutorial/main/sounds/bell.wav"
+    - "examples/s3_tutorial/main/sounds/tune.mml"
     - "examples/s3_tutorial/main/lessons/*.tcl"
     - "examples/s3_tutorial_screen/CMakeLists.txt"
     - "examples/s3_tutorial_screen/CMakePresets.json"
