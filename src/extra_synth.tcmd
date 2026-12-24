@@ -1,0 +1,20 @@
+prefix dgx_tcl_synth_
+include extra_priv.h
+type sounds {dgx_tcl_sounds_t *} dgx_tcl_sounds_free
+type mixer {dgx_tcl_mixer_t *} dgx_tcl_mixer_free
+class sounds sounds
+constructor sounds {source value} {path any {}}
+instance sounds sounds
+instance sounds musics
+class mixer mixer
+constructor mixer {-sounds sounds} {-output value {}} {-voices int 4} {-rate int 16000} {-factor int 4} {-linear bool 1}
+instance mixer play {sound any} {-volume int 255} {-pan int 0}
+instance mixer stop {sound any {}}
+instance mixer music {music any} {-fade int 0}
+instance mixer playing
+instance mixer busy
+instance mixer volume {value int}
+instance mixer effects_volume {value int}
+instance mixer music_volume {value int}
+instance mixer music_level {percent int} {-time int 0}
+instance mixer wait {-timeout int -1}

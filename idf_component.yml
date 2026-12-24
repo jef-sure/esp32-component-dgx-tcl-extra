@@ -6,7 +6,7 @@ dependencies:
   idf:
     version: ">=5.4.0"
   jef-sure/dgx:
-    version: "^0.12.21"
+    version: "^0.12.24"
     require: public
   espressif/led_strip:
     version: "^3.0.3"
@@ -23,6 +23,12 @@ dependencies:
     matches:
       - if: "idf_version < 5.5"
       - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_MDNS} == 1"
+  jef-sure/fm-synthesizer:
+    version: "^0.1.1"
+    require: private
+    matches:
+      - if: "idf_version < 5.5"
+      - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_FM_SYNTH} == 1"
   espressif/mqtt:
     version: "^1.0.0"
     require: private

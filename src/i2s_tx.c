@@ -1,11 +1,12 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
 #include "esp_log.h"
+#include "audio.h"
 #include "io.h"
-#include "pcm.h"
 #include "extra_i2s_tx_tcl.h"
 
 enum { DMA_FRAMES = 128, DMA_BUFFERS = 4 };
@@ -17,6 +18,9 @@ struct dgx_tcl_i2s_tx {
     atomic_uint refs;
     atomic_bool busy;
     atomic_bool stopping;
+    atomic_bool closed; /* the script destroyed it */
+    atomic_uint stops;  /* the stops, the destruction one of them: a stream ends when there is one more */
+    unsigned stream_stops; /* as many as there were when the stream began; the mixer's task alone has it */
 };
 
 static void release_output(dgx_tcl_i2s_tx_t *output)
@@ -32,6 +36,8 @@ static void release_output(dgx_tcl_i2s_tx_t *output)
 
 void dgx_tcl_i2s_tx_free(dgx_tcl_i2s_tx_t *output)
 {
+    atomic_store(&output->closed, true);
+    atomic_fetch_add(&output->stops, 1);
     atomic_store(&output->stopping, true);
     release_output(output);
 }
@@ -64,6 +70,8 @@ dgx_tcl_status_t dgx_tcl_i2s_tx_i2s_tx_new(dgx_tcl_call_t *call, int32_t bclk, i
     atomic_init(&output->refs, 1);
     atomic_init(&output->busy, false);
     atomic_init(&output->stopping, false);
+    atomic_init(&output->closed, false);
+    atomic_init(&output->stops, 0);
     output->rate = rate;
     i2s_chan_config_t channel = I2S_CHANNEL_DEFAULT_CONFIG(port < 0 ? I2S_NUM_AUTO : port, I2S_ROLE_MASTER);
     channel.dma_desc_num = DMA_BUFFERS;
@@ -165,8 +173,13 @@ static dgx_tcl_status_t play_result(dgx_tcl_call_t *call, extra_io_job_t *job)
 
 static dgx_tcl_status_t start_play(dgx_tcl_call_t *call, dgx_tcl_i2s_tx_t *output, const dgx_tcl_pcm_t *pcm, bool copy)
 {
-    if (!extra_pcm_valid(pcm) || pcm->rate != output->rate || extra_pcm_frames(pcm) > INT32_MAX)
-        return extra_error(call, ESP_ERR_INVALID_ARG);
+    if (!extra_pcm_valid(pcm) || extra_pcm_frames(pcm) > INT32_MAX) return extra_error(call, ESP_ERR_INVALID_ARG);
+    if (pcm->rate != output->rate) {
+        char message[64];
+        snprintf(message, sizeof message, "the samples are of %u Hz, the output of %u Hz", (unsigned)pcm->rate,
+            (unsigned)output->rate);
+        return dgx_tcl_error_code(call, message, "ESP_ERR", "ESP_ERR_INVALID_ARG", ESP_ERR_INVALID_ARG);
+    }
     if (!pcm->size) return dgx_tcl_return_int(call, 0);
     if (atomic_load(&output->busy)) return extra_error(call, ESP_ERR_INVALID_STATE);
     if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("I2S playback requires a script that can wait"));
@@ -198,9 +211,22 @@ dgx_tcl_status_t dgx_tcl_i2s_tx_i2s_tx_write(dgx_tcl_call_t *call, dgx_tcl_i2s_t
     return start_play(call, self, &pcm, true);
 }
 
-dgx_tcl_status_t dgx_tcl_i2s_tx_i2s_tx_play(dgx_tcl_call_t *call, dgx_tcl_i2s_tx_t *self, dgx_tcl_value_t sample)
+dgx_tcl_status_t dgx_tcl_i2s_tx_i2s_tx_play(dgx_tcl_call_t *call, dgx_tcl_i2s_tx_t *self, dgx_tcl_value_t sample,
+    dgx_tcl_str_t path)
 {
     if (call->entry) return extra_io_resume(call);
+    if (path.len) {
+        /* a WAV file of a pack: its samples are copied for the job only when the pack is not mapped */
+        const dgx_romfs_t *pack;
+        if (extra_pack_of(call, sample, &pack) != DGX_TCL_OK) return DGX_TCL_ERROR;
+        dgx_tcl_pcm_t pcm;
+        uint8_t *copy;
+        esp_err_t err = extra_wav_open(pack, path.text, &pcm, &copy);
+        if (err != ESP_OK) return extra_error(call, err);
+        dgx_tcl_status_t status = start_play(call, self, &pcm, copy != NULL);
+        free(copy);
+        return status;
+    }
     void *pcm;
     if (dgx_tcl_value_ref(call, sample, &dgx_tcl_pcm_type, &pcm) != DGX_TCL_OK) return DGX_TCL_ERROR;
     return start_play(call, self, pcm, false);
@@ -214,7 +240,85 @@ dgx_tcl_status_t dgx_tcl_i2s_tx_i2s_tx_busy(dgx_tcl_call_t *call, dgx_tcl_i2s_tx
 dgx_tcl_status_t dgx_tcl_i2s_tx_i2s_tx_stop(dgx_tcl_call_t *call, dgx_tcl_i2s_tx_t *self)
 {
     atomic_store(&self->stopping, true);
+    atomic_fetch_add(&self->stops, 1);
     return DGX_TCL_OK;
+}
+
+/* ---- a stream for the mixer: stereo frames at the output's rate, while the output is held */
+
+static unsigned stream_stops(void *object)
+{
+    return atomic_load(&((dgx_tcl_i2s_tx_t *)object)->stops);
+}
+
+static bool stream_closed(void *object)
+{
+    return atomic_load(&((dgx_tcl_i2s_tx_t *)object)->closed);
+}
+
+static bool stream_stopped(const dgx_tcl_i2s_tx_t *output)
+{
+    return atomic_load(&output->stops) != output->stream_stops;
+}
+
+static esp_err_t stream_begin(void *object, unsigned stops)
+{
+    dgx_tcl_i2s_tx_t *output = object;
+    output->stream_stops = stops;
+    if (stream_stopped(output)) return ESP_ERR_NOT_FINISHED;
+    int16_t block[DMA_FRAMES * 2] = {0};
+    for (unsigned i = 0; i < DMA_BUFFERS; ++i) {
+        size_t loaded = 0;
+        esp_err_t err = i2s_channel_preload_data(output->channel, block, sizeof block, &loaded);
+        if (err != ESP_OK) return err;
+        if (loaded != sizeof block) return ESP_ERR_INVALID_SIZE;
+    }
+    return i2s_channel_enable(output->channel);
+}
+
+static esp_err_t stream_write(void *object, const int16_t *samples, size_t frames)
+{
+    dgx_tcl_i2s_tx_t *output = object;
+    if (stream_stopped(output)) return ESP_ERR_NOT_FINISHED;
+    const size_t size = frames * 2 * sizeof *samples;
+    size_t written = 0;
+    esp_err_t err = i2s_channel_write(output->channel, samples, size, &written, 1000);
+    return err != ESP_OK ? err : written == size ? ESP_OK : ESP_ERR_TIMEOUT;
+}
+
+static void stream_end(void *object)
+{
+    dgx_tcl_i2s_tx_t *output = object;
+    /* silence through every descriptor, so the last samples have gone out before the clocks stop; what a stopped output
+     * still has is dropped: the next begin fills every descriptor anew */
+    int16_t block[DMA_FRAMES * 2] = {0};
+    for (unsigned i = 0; i < DMA_BUFFERS && !stream_stopped(output); ++i) {
+        size_t written;
+        if (i2s_channel_write(output->channel, block, sizeof block, &written, 100) != ESP_OK) break;
+    }
+    i2s_channel_disable(output->channel);
+}
+
+static void stream_release(void *object)
+{
+    dgx_tcl_i2s_tx_t *output = object;
+    atomic_store(&output->busy, false);
+    release_output(output);
+}
+
+esp_err_t extra_i2s_tx_hold(dgx_tcl_i2s_tx_t *output, extra_audio_sink_t *sink)
+{
+    bool idle = false;
+    if (atomic_load(&output->closed) || !atomic_compare_exchange_strong(&output->busy, &idle, true))
+        return ESP_ERR_INVALID_STATE;
+    atomic_fetch_add(&output->refs, 1);
+    *sink = (extra_audio_sink_t){
+        .output = output, .rate = output->rate, .channels = 2,
+        .latency = EXTRA_AUDIO_DRIVER_FRAMES(output->rate, DMA_FRAMES * DMA_BUFFERS),
+        .stops = stream_stops, .closed = stream_closed,
+        .begin = stream_begin, .write = stream_write, .end = stream_end, .release = stream_release,
+    };
+    return ESP_OK;
 }
 
 dgx_tcl_status_t dgx_tcl_extra_i2s_tx_init(dgx_tcl_t *tcl)

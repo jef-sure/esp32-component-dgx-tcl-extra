@@ -1,0 +1,3 @@
+; three short notes, about half a second: a music that ends
+@1 = fm car(decay 200 sustain 0 release 50 percussive)
+A t240 @1 v12 l16 o5 c e g

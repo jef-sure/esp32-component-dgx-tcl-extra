@@ -12,6 +12,9 @@ static const dgx_tcl_pcm_t pcm_sample = {
 #ifdef DGX_EXTRA_LOOPBACK
 #include "loopback.h"
 #endif
+#ifdef DGX_EXTRA_ROMFS_TEST
+#include "test_pack.h"
+#endif
 #if defined(DGX_EXTRA_UART_LOOPBACK)
 #define TEST_ASSET dgx_asset_uart_loopback
 #define TEST_ASSET_SIZE dgx_asset_uart_loopback_size
@@ -43,6 +46,12 @@ void app_main(void)
     if (dgx_tcl_init(&tcl, &config) == DGX_TCL_OK) {
 #if defined(CONFIG_DGX_TCL_EXTRA_I2S_TX) || defined(CONFIG_DGX_TCL_EXTRA_PWM_AUDIO)
         if (dgx_tcl_extra_pcm_add(&tcl, "&pcm_sample", &pcm_sample) != DGX_TCL_OK) {
+            dgx_tcl_deinit(&tcl);
+            return;
+        }
+#endif
+#ifdef DGX_EXTRA_ROMFS_TEST
+        if (!test_pack_add(&tcl)) {
             dgx_tcl_deinit(&tcl);
             return;
         }

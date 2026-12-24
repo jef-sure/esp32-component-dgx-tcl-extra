@@ -17,6 +17,7 @@
 #endif
 #include "io.h"
 #include "utf8_priv.h"
+#include "pack.h"
 #include "extra_http_server_tcl.h"
 
 typedef struct {
@@ -34,6 +35,8 @@ typedef struct {
     char *type;
     uint8_t *response;
     size_t response_size;
+    const dgx_romfs_t *pack; /* the body is a file of this pack, not response */
+    dgx_romfs_file_t file;
     esp_err_t error;
 } request_t;
 
@@ -157,7 +160,7 @@ static esp_err_t send_head(httpd_req_t *req, const request_t *request, const cha
 {
     char length[32] = "";
     if (!bodiless(request->status))
-        snprintf(length, sizeof length, "Content-Length: %u\r\n", (unsigned)request->response_size);
+        snprintf(length, sizeof length, "Content-Length: %u\r\n", (unsigned)(request->pack ? request->file.size : request->response_size));
     static const char format[] = "HTTP/1.1 %s\r\nContent-Type: %s\r\n%s\r\n";
     const int len = snprintf(NULL, 0, format, status, request->type, length);
     char *head = len < 0 ? NULL : malloc(len + 1);
@@ -168,15 +171,58 @@ static esp_err_t send_head(httpd_req_t *req, const request_t *request, const cha
     return err;
 }
 
+/* A file of a pack that is not mapped, in pieces read as they go. A piece that cannot be read ends the connection, and
+ * the client sees that the body is shorter than the head says. */
+static esp_err_t send_pieces(httpd_req_t *req, const request_t *request, const char *status)
+{
+    enum { PIECE = 1024 };
+    char *piece = malloc(PIECE);
+    if (!piece) return ESP_ERR_NO_MEM;
+    esp_err_t err = send_head(req, request, status);
+    for (uint32_t at = 0; err == ESP_OK && at < request->file.size;) {
+        const uint32_t n = request->file.size - at < PIECE ? request->file.size - at : PIECE;
+        err = dgx_romfs_read(request->pack, &request->file, at, piece, n);
+        if (err == ESP_OK) err = send_all(req, piece, n);
+        at += n;
+    }
+    free(piece);
+    return err;
+}
+
 static esp_err_t send_response(httpd_req_t *req, request_t *request)
 {
     char status[40];
     if (snprintf(status, sizeof status, "%d %s", (int)request->status, status_reason(request->status)) < 0) return ESP_FAIL;
     if (request->method == HTTP_HEAD) return send_head(req, request, status);
+    const char *body = request->response ? (const char *)request->response : "";
+    size_t size = request->response_size;
+    if (request->pack) {
+        body = dgx_romfs_data(request->pack, &request->file);
+        size = request->file.size;
+        if (!body) return send_pieces(req, request, status);
+    }
     esp_err_t err = httpd_resp_set_status(req, status);
     if (err == ESP_OK) err = httpd_resp_set_type(req, request->type);
-    if (err == ESP_OK) err = httpd_resp_send(req, request->response ? (const char *)request->response : "", request->response_size);
+    if (err == ESP_OK) err = httpd_resp_send(req, body, size);
     return err;
+}
+
+/* The type of a file by the end of its name. */
+static const char *type_of(const char *path, size_t len)
+{
+    static const struct {
+        const char *end, *type;
+    } types[] = {
+        {".html", "text/html"}, {".htm", "text/html"}, {".css", "text/css"}, {".js", "text/javascript"},
+        {".json", "application/json"}, {".txt", "text/plain"}, {".svg", "image/svg+xml"}, {".png", "image/png"},
+        {".jpg", "image/jpeg"}, {".jpeg", "image/jpeg"}, {".gif", "image/gif"}, {".ico", "image/x-icon"},
+        {".wav", "audio/wav"}, {".gz", "application/gzip"},
+    };
+    for (size_t i = 0; i < sizeof types / sizeof types[0]; ++i) {
+        const size_t n = strlen(types[i].end);
+        if (len > n && !strncasecmp(path + len - n, types[i].end, n)) return types[i].type;
+    }
+    return "application/octet-stream";
 }
 
 static bool server_closing(dgx_tcl_http_server_t *server)
@@ -552,7 +598,7 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_wait(dgx_tcl_call_t *call, dgx_
 }
 
 dgx_tcl_status_t dgx_tcl_http_server_http_server_respond(dgx_tcl_call_t *call, dgx_tcl_http_server_t *self, int32_t id,
-    int32_t status, dgx_tcl_str_t type, dgx_tcl_bytes_t body)
+    int32_t status, dgx_tcl_str_t type, dgx_tcl_bytes_t body, dgx_tcl_value_t pack_value, dgx_tcl_str_t file)
 {
     request_t *request = (request_t *)call->state;
     if (call->entry == DGX_TCL_ENTRY_CANCEL) {
@@ -561,10 +607,27 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_respond(dgx_tcl_call_t *call, d
         return DGX_TCL_OK;
     }
     if (!call->entry) {
-        if (status < 200 || status > 599 || !type.len || body.len > INT32_MAX ||
+        if (status < 200 || status > 599 || body.len > INT32_MAX || (file.len && (body.len || bodiless(status))) ||
             memchr(type.text, '\0', type.len) || memchr(type.text, '\r', type.len) || memchr(type.text, '\n', type.len))
             return extra_error(call, ESP_ERR_INVALID_ARG);
         if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("HTTP response requires a script that can wait"));
+        /* the body a file of a pack, found before the request is taken: a wrong path is the script's error */
+        const dgx_romfs_t *pack = NULL;
+        dgx_romfs_file_t found = {0};
+        dgx_tcl_str_t pack_name;
+        if (dgx_tcl_value_str(call, pack_value, &pack_name) != DGX_TCL_OK) return DGX_TCL_ERROR;
+        if (!file.len && pack_name.len) return extra_error(call, ESP_ERR_INVALID_ARG);
+        if (file.len) {
+            if (extra_pack_of(call, pack_value, &pack) != DGX_TCL_OK) return DGX_TCL_ERROR;
+            esp_err_t err = dgx_romfs_find(pack, file.text, &found);
+            if (err == ESP_OK && found.is_dir) err = ESP_ERR_INVALID_ARG;
+            if (err != ESP_OK) return extra_error(call, err);
+        }
+        if (!type.len) {
+            const char *named = file.len ? type_of(file.text, file.len) : "text/plain";
+            type.text = named;
+            type.len = strlen(named);
+        }
         pthread_mutex_lock(&self->lock);
         request = self->pending;
         if (!request || request->id != id || !request->delivered || request->answered) {
@@ -583,6 +646,8 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_respond(dgx_tcl_call_t *call, d
         request->type = type_copy;
         request->response = body_copy;
         request->response_size = body.len;
+        request->pack = pack;
+        request->file = found;
         request->status = status;
         request->answered = true;
         atomic_fetch_add(&request->refs, 1);

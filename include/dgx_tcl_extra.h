@@ -75,6 +75,9 @@ dgx_tcl_status_t dgx_tcl_extra_modbus_rtu_client_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_MODBUS_TCP is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_modbus_tcp_client_init(dgx_tcl_t *tcl);
 
+/* Available when CONFIG_DGX_TCL_EXTRA_SYNTH is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_synth_init(dgx_tcl_t *tcl);
+
 /* Immutable PCM: unsigned 8-bit or signed little-endian 16-bit samples,
  * interleaved when channels is two. The descriptor and data must remain
  * valid for the lifetime of the interpreter and any outstanding playback. */
@@ -87,6 +90,16 @@ typedef struct {
 } dgx_tcl_pcm_t;
 /* Available when CONFIG_DGX_TCL_EXTRA_I2S_TX or CONFIG_DGX_TCL_EXTRA_PWM_AUDIO is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_pcm_add(dgx_tcl_t *tcl, const char *name, const dgx_tcl_pcm_t *pcm);
+
+/* A file of sounds and music of jef-sure/fm-synthesizer built into the firmware, as fm_synth_sounds() of its CMake
+ * makes it: clock_sounds and clock_sounds_size of clock_sounds.h. The descriptor and the file must remain valid for the
+ * lifetime of the interpreter; a script opens it with "sounds create bank &clock". */
+typedef struct {
+    const void *data;
+    size_t size;
+} dgx_tcl_sounds_blob_t;
+/* Available when CONFIG_DGX_TCL_EXTRA_SYNTH is enabled. DGX_TCL_ERROR when the file is no file of sounds. */
+dgx_tcl_status_t dgx_tcl_extra_sounds_add(dgx_tcl_t *tcl, const char *name, const dgx_tcl_sounds_blob_t *blob);
 
 #ifdef __cplusplus
 }

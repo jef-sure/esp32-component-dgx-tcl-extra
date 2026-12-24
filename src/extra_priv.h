@@ -87,3 +87,8 @@ void dgx_tcl_modbus_tcp_client_free(dgx_tcl_modbus_tcp_client_t *client);
 
 typedef struct dgx_tcl_ble_client dgx_tcl_ble_client_t;
 void dgx_tcl_ble_client_free(dgx_tcl_ble_client_t *client);
+
+typedef struct dgx_tcl_sounds dgx_tcl_sounds_t;
+typedef struct dgx_tcl_mixer dgx_tcl_mixer_t;
+void dgx_tcl_sounds_free(dgx_tcl_sounds_t *sounds);
+void dgx_tcl_mixer_free(dgx_tcl_mixer_t *mixer);

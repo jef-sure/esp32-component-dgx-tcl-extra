@@ -8,6 +8,7 @@
 #include "dgx_tcl_extra.h"
 #include "dgx_tcl_freertos.h"
 #include "esp_private/partition_linux.h"
+#include "test_pack.h"
 
 #define MODULE(name) {#name, dgx_asset_##name, dgx_asset_##name##_size}
 
@@ -20,7 +21,7 @@ void app_main(void)
     const struct {const char *name; const uint8_t *data; size_t size;} modules[] = {
         MODULE(unconnected), MODULE(storage), MODULE(uart_loopback), MODULE(pair), MODULE(port_errors), MODULE(cut_wire),
         MODULE(network), MODULE(mqtt), MODULE(outside), MODULE(peripherals), MODULE(silence), MODULE(sound_i2s),
-        MODULE(sound_pwm),
+        MODULE(sound_pwm), MODULE(pack), MODULE(mixer), MODULE(mixer_i2s), MODULE(mixer_pwm),
     };
     static dgx_tcl_memory_t memory = DGX_TCL_MEMORY_HEAP(16 * 1024 * 1024);
     static dgx_tcl_t tcl;
@@ -30,7 +31,7 @@ void app_main(void)
     dgx_tcl_config_t config = dgx_tcl_config_default(&memory);
     if (!test || dgx_tcl_ring_init(&messages, 2048) != DGX_TCL_OK) exit(2);
     config.ring = &messages;
-    if (dgx_tcl_init(&tcl, &config) != DGX_TCL_OK || dgx_tcl_extra_pcm_add(&tcl, "&pcm_sample", &pcm_sample) != DGX_TCL_OK) exit(2);
+    if (dgx_tcl_init(&tcl, &config) != DGX_TCL_OK || dgx_tcl_extra_pcm_add(&tcl, "&pcm_sample", &pcm_sample) != DGX_TCL_OK || !test_pack_add(&tcl)) exit(2);
     for (size_t i = 0; i < sizeof modules / sizeof *modules; ++i) {
         if (strcmp(modules[i].name, test)) continue;
         if (dgx_tcl_load(&tcl, modules[i].data, modules[i].size, &module) != DGX_TCL_OK ||

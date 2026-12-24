@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import tty
+import wave
 from concurrent.futures import ThreadPoolExecutor
 
 LIMIT = 60
@@ -48,7 +49,8 @@ class Ports:
 
 def run(program, test, last, **variables):
     environment = {k: v for k, v in os.environ.items() if not k.startswith("DGX_UART")}
-    environment |= {"TEST": test, "SDL_VIDEODRIVER": "dummy", **variables}
+    environment |= {"TEST": test, "SDL_VIDEODRIVER": "dummy",
+                    "DGX_ROMFS_DIR": os.path.join(os.path.dirname(program), "dgx_romfs"), **variables}
     try:
         done = subprocess.run([program], env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
         text, code = done.stdout.decode(errors="replace"), done.returncode
@@ -183,18 +185,43 @@ def outside(program):
     return good and not wrong, text if not wrong else f"FAIL outside: {wrong}\n{text}"
 
 
-def sound(program, test, last, channels, wanted):
-    """What SDL would play goes to a file: the samples wanted, one after another."""
+def record(program, test, last):
+    """What SDL would play goes to a file."""
     with tempfile.TemporaryDirectory() as directory:
         path = os.path.join(directory, "played")
         good, text = run(program, test, last, SDL_AUDIODRIVER="disk", SDL_DISKAUDIOFILE=path)
         if not good:
-            return good, text
+            return good, text, b""
         with open(path, "rb") as file:
-            played = file.read()
+            return good, text, file.read()
+
+
+def sound(program, test, last, channels, wanted):
+    """The samples wanted, one after another."""
+    good, text, played = record(program, test, last)
+    if not good:
+        return good, text
     if struct.pack(f"<{len(wanted) * channels}h", *(s for s in wanted for _ in range(channels))) in played:
         return good, text
     return False, f"FAIL {test}: the samples are not in the {len(played)} bytes played\n{text}"
+
+
+def beep(program, test, last):
+    """The sound beep.wav out of the mixer, each sample twice: whole, as loud as it is, with silence around it."""
+    good, text, played = record(program, test, last)
+    if not good:
+        return good, text
+    with wave.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../firmware/main/sounds/beep.wav")) as file:
+        wanted = struct.unpack(f"<{file.getnframes()}h", file.readframes(file.getnframes()))
+    samples = struct.unpack(f"<{len(played) // 2}h", played)
+    left, right = samples[::2], samples[1::2]
+    first = next((i for i, value in enumerate(left) if abs(value) > 512), 0)
+    for start in range(max(first - 4, 0), first + 1):
+        heard = (0,) * start + wanted + (0,) * (len(left) - start - len(wanted))
+        # the file of sounds keeps 8 bits of a sample or fewer, and PWM sounds 8
+        if left == right and len(heard) == len(left) and all(abs(a - b) <= 768 for a, b in zip(heard, left)):
+            return good, text
+    return False, f"FAIL {test}: the beep is not in the {len(played)} bytes played\n{text}"
 
 
 def main():
@@ -211,9 +238,14 @@ def main():
         lambda: outside(program),
         lambda: run(program, "peripherals", "BLE client constructor, argument and scan checks passed", SDL_AUDIODRIVER="dummy"),
         lambda: run(program, "silence", "SILENCE DONE"),
+        lambda: run(program, "pack", "HTTP file of a pack checks passed", SDL_AUDIODRIVER="dummy"),
+        lambda: run(program, "mixer", "Sounds and mixer checks passed", SDL_AUDIODRIVER="dummy"),
         lambda: sound(program, "sound_i2s", "SOUND I2S DONE", 2, range(1, 8001)),
         lambda: sound(program, "sound_pwm", "SOUND PWM DONE", 1, [(50 + i % 150 - 128) * 256 for i in range(4000) for _ in range(8)]),
+        lambda: beep(program, "mixer_i2s", "MIXER I2S DONE"),
+        lambda: beep(program, "mixer_pwm", "MIXER PWM DONE"),
         # no audio device: silence that lasts as long
+        lambda: run(program, "mixer_i2s", "MIXER I2S DONE", SDL_AUDIODRIVER="none"),
         lambda: run(program, "sound_i2s", "SOUND I2S DONE", SDL_AUDIODRIVER="none"),
         lambda: run(program, "sound_pwm", "SOUND PWM DONE", SDL_AUDIODRIVER="none"),
     ]

@@ -78,6 +78,17 @@ config DGX_TCL_EXTRA_PWM_AUDIO
     help
         Add the pwm_audio TclOO class with timer-paced PCM playback.
 
+config DGX_TCL_EXTRA_SYNTH
+    bool "Sounds and music by notes (jef-sure/fm-synthesizer)"
+    depends on DGX_TCL_EXTRA_I2S_TX || DGX_TCL_EXTRA_PWM_AUDIO
+    default n
+    help
+        Add the sounds and mixer TclOO classes: recorded sounds and music by
+        notes of jef-sure/fm-synthesizer, mixed in a task of their own and
+        played through an i2s_tx or a pwm_audio object. Brings in
+        jef-sure/fm-synthesizer, whose fm_synth_use() in the program's CMake
+        chooses the synthesizers the firmware carries.
+
 config DGX_TCL_EXTRA_USB_HID
     bool "USB HID keyboard"
     depends on SOC_USB_OTG_SUPPORTED || IDF_TARGET_LINUX
@@ -221,6 +232,11 @@ config DGX_TCL_EXTRA_NEEDS_MDNS
 config DGX_TCL_EXTRA_NEEDS_MQTT
     int
     default 1 if DGX_TCL_EXTRA_MQTT
+    default 0
+
+config DGX_TCL_EXTRA_NEEDS_FM_SYNTH
+    int
+    default 1 if DGX_TCL_EXTRA_SYNTH
     default 0
 
 config DGX_TCL_EXTRA_NEEDS_TINYUSB

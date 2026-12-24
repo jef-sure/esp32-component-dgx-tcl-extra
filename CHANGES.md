@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.1 - Unreleased
+## 0.1.1 - 2026-12-24
 
 Added:
 
@@ -11,6 +11,18 @@ Added:
   `pwm_audio`, which sound through its audio device; and `nvs`, `buffer`, `clock` and `sntp`. The other sets behave as
   on a board with nothing connected to its pins: arguments are checked, outputs are accepted, inputs give silence.
   Before, the component was empty on this target and a script that called any of its commands did not compile.
+- `mixer` and `sounds` (`CONFIG_DGX_TCL_EXTRA_SYNTH`): recorded sounds and songs written as notes, of
+  [jef-sure/fm-synthesizer](https://github.com/jef-sure/esp32-component-fm-synthesizer), several sounds at once over a
+  song, through an `i2s_tx` or a `pwm_audio`. The program lends the sounds built into it with
+  `dgx_tcl_extra_sounds_add()`; they may also lie in a pack of files.
+- `play` of `i2s_tx` and `pwm_audio` takes a WAV file of a pack of files that the program lends to the scripts:
+  `sound play &res sounds/bell.wav`.
+- `http_server respond` sends a file of a pack, `-pack &res -file www/index.html`, with the type by its name. An empty
+  `-type`, the default now, is `text/plain` for a `-body` as before.
+
+Changed:
+
+- DGX 0.12.24 or a later 0.12 is needed, for the packs of files.
 
 Fixed:
 

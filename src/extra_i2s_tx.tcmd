@@ -4,6 +4,6 @@ type i2s_tx {dgx_tcl_i2s_tx_t *} dgx_tcl_i2s_tx_free
 class i2s_tx i2s_tx
 constructor i2s_tx {-bclk int -1} {-ws int -1} {-dout int -1} {-mclk int -1} {-port int -1} {-rate int 16000}
 instance i2s_tx write {data bytes} {-bits int 16} {-channels int 1}
-instance i2s_tx play {sample value}
+instance i2s_tx play {sample value} {path any {}}
 instance i2s_tx busy
 instance i2s_tx stop

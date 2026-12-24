@@ -15,7 +15,7 @@ set bytes [sensor read 6]
 
 ## Quick start
 
-The component is in the [Espressif component registry](https://components.espressif.com/components/jef-sure/dgx-tcl-extra). It needs ESP-IDF 5.4 or later and DGX 0.12.21 or a later 0.12, which the component manager brings in. A project from scratch where a script fades an LED in and out:
+The component is in the [Espressif component registry](https://components.espressif.com/components/jef-sure/dgx-tcl-extra). It needs ESP-IDF 5.4 or later and DGX 0.12.24 or a later 0.12, which the component manager brings in. A project from scratch where a script fades an LED in and out:
 
 ```sh
 idf.py create-project fade && cd fade
@@ -75,7 +75,7 @@ The monitor shows `Tcl on esp32`. While the script waits in `after`, the `app_ma
 
 Each command set has its own option in menuconfig, under "DGX Tcl Modules", and is built only when enabled. With no options set, the firmware has chip information, NVS, buffers, ADC, PWM with the servo class, I²C, SPI and UART. Everything else, from addressable LEDs to BLE, is enabled by a `CONFIG_DGX_TCL_EXTRA_*` option named at the start of its section below. A set that needs a peripheral the chip lacks does not appear in the menu.
 
-Some sets need Espressif components: the LEDs need `led_strip`, mDNS needs `mdns`, the USB keyboard `esp_tinyusb`, and MQTT on ESP-IDF 6 needs `mqtt`, which moved out of the SDK there. There is no need to add them by hand. In this component's manifest each of these dependencies has a condition on the option of its set, and the component manager adds it only when the set is enabled. The manager of ESP-IDF 5.4 cannot read options in such conditions yet, so on 5.4 these components are always added, even when the set is off.
+Some sets need other components: the LEDs need `led_strip`, mDNS needs `mdns`, the USB keyboard `esp_tinyusb`, the mixer `jef-sure/fm-synthesizer`, and MQTT on ESP-IDF 6 needs `mqtt`, which moved out of the SDK there. There is no need to add them by hand. In this component's manifest each of these dependencies has a condition on the option of its set, and the component manager adds it only when the set is enabled. The manager of ESP-IDF 5.4 cannot read options in such conditions yet, so on 5.4 these components are always added, even when the set is off.
 
 Scripts are compiled at build time by the CMake function `dgx_tcl_need()` of DGX; how to embed a script in the firmware and run it from `main.c` is told in [the first steps with Tcl in DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-start-en.md). The compiler sees which commands the scripts call, and `dgx_tcl_init()` adds only those sets to the interpreter. The usual DGX `KEEP` rules apply to modules loaded at run time and to command and object names a script computes. If no scripts are compiled into the firmware, the program adds the sets it needs itself after `dgx_tcl_init()`, with the `dgx_tcl_extra_*_init()` functions from `dgx_tcl_extra.h`.
 
@@ -88,7 +88,7 @@ The `linux` target of ESP-IDF, 5.5 or later here, builds the program for the com
 - `uart`, `uart_rs485` and `modbus_rtu_client`, over a serial port of the computer;
 - `http_server`, `http_client`, `websocket_client`, `mqtt_client`, `tcp_socket`, `udp_socket` and `modbus_tcp_client`, over the network of the computer;
 - `wifi_station`, with the network of the computer in place of a Wi-Fi one;
-- `i2s_tx` and `pwm_audio`, through its default audio device;
+- `i2s_tx`, `pwm_audio` and the `mixer` that plays through them, through its default audio device;
 - `nvs`, `buffer`, `clock` and `sntp`. The computer keeps its own time, so `sntp` asks no server and is synchronized at once.
 
 The other sets behave as on a board with nothing connected to its pins. They check their arguments and raise the same errors as on a chip, and when an object is created the log tells what it is not connected to:
@@ -113,6 +113,8 @@ The network needs no setting up, and a script that begins with `wifi_station` ru
 
 The sound needs no setting up either. On a computer without an audio device, a server for example, it is silent and lasts as long, so the script goes on at the same pace. The variable `SDL_AUDIODRIVER=dummy` turns it off.
 
+A pack of files, which a chip has in a partition, is read there from a file that the build makes; `DGX_ROMFS_DIR=build/dgx_romfs` tells the program where it lies.
+
 ## How the commands behave
 
 A few rules are the same for every class, so they are stated here once.
@@ -121,7 +123,7 @@ Objects are made with `create name` or `new` and removed with `destroy`; Tcl cla
 
 Data going to hardware or the network and coming back is Tcl bytes, for example from `binary format`. NUL bytes and invalid UTF-8 pass unchanged.
 
-While a command waits, its script is paused and the other scripts and the program keep running. The waiting happens in tasks of the component: one shared by I²C, SPI, RS-485, the RMT transmitter and addressable LEDs; one for sound; three network tasks with 8 KB of stack each, taking jobs from one queue; and one per I²S receiver. With three network tasks, a slow peer holds up other network operations only when three of them wait at once. The `-timeout ms` option limits the wait: `0` means "check and return at once" and `-1` means "wait without a limit" where the method allows it. Each method has its own default, given in its description. Most methods that wait for something that may never come, such as an event, a message or a datagram, do not wait by default: their timeout is 0, so a loop that waits for them must pass one.
+While a command waits, its script is paused and the other scripts and the program keep running. The waiting happens in tasks of the component: one shared by I²C, SPI, RS-485, the RMT transmitter and addressable LEDs; one for `i2s_tx` and `pwm_audio`; one per `mixer`; three network tasks with 8 KB of stack each, taking jobs from one queue; and one per I²S receiver. With three network tasks, a slow peer holds up other network operations only when three of them wait at once. The `-timeout ms` option limits the wait: `0` means "check and return at once" and `-1` means "wait without a limit" where the method allows it. Each method has its own default, given in its description. Most methods that wait for something that may never come, such as an event, a message or a datagram, do not wait by default: their timeout is 0, so a loop that waits for them must pass one.
 
 Wrong options and value types known at build time are reported by the `dgx_tclc` compiler. Errors at run time, ESP-IDF driver errors included, are raised as Tcl errors with `-errorcode {ESP_ERR name number}`, and Modbus device exceptions with `{MODBUS name code}`:
 
@@ -351,6 +353,21 @@ Besides the pins, the constructor takes `-mclk` (-1, no MCLK output), `-port` (-
 
 There is no reason to keep a long sound in the interpreter's memory, so `play` plays a resource straight from flash. The program embeds a PCM file in the firmware, describes it with a static `dgx_tcl_pcm_t` (data, size, rate, bits, channels) and, after initializing Tcl, registers it under a name: `dgx_tcl_extra_pcm_add(&tcl, "&voice", &descriptor)`. The descriptor and the data must stay valid as long as the interpreter lives and the sound plays, and the resource's rate must match the output rate.
 
+A sound can also lie in a [pack of files](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/romfs-en.md), a directory that the build writes to a flash partition of its own and that can be replaced without the firmware. The program opens the pack and lends it to the scripts, and `play` takes the pack and the path of a WAV file in it. The file is PCM, 8 or 16 bits, mono or stereo, at the rate of the output, and it is played from flash without a copy in memory:
+
+```c
+#include "dgx_romfs.h"
+#include "dgx_tcl_romfs.h"
+
+static dgx_romfs_t res;
+if (dgx_romfs_open_partition("res", &res) == ESP_OK)
+    dgx_tcl_ref_add(&tcl, "&res", &dgx_tcl_romfs_pack_type, &res);
+```
+
+```tcl
+sound play &res sounds/bell.wav
+```
+
 `busy` tells whether a sound is playing and `stop` cuts it off. A cut-off `write` or `play` fails with `ESP_ERR_INVALID_STATE`, as it does on `destroy` during playback. `i2s_tx` and `pwm_audio` share one sound task, so sounds of different objects play in turn: `play` on a second object waits for the first to finish. A second `write` or `play` on the same object while it plays fails at once with `ESP_ERR_INVALID_STATE`. The task converts frames in blocks and returns control to the script when DMA has played the last one.
 
 ### Sound over PWM
@@ -363,7 +380,49 @@ audio play &voice -factor 4 -linear true
 audio destroy
 ```
 
-The constructor takes `-pin`, the carrier frequency `-carrier` (250000 Hz), and `-channel` and `-timer` (picked automatically). `write data ?-rate hz? ?-bits 8|16? ?-channels 1|2? ?-factor n? ?-linear bool?` treats the data as 8-bit unsigned mono at 8000 Hz by default and interpolates it linearly eight times; `play` takes the format from the resource and accepts the same `-factor` and `-linear`. The factor is 1-8, and the output sample rate, input rate × factor, is at most 64000 Hz and at most half the carrier frequency. So the 16000 Hz resource of the I²S example plays with `-factor 4`; with eight times interpolation it would raise `ESP_ERR_INVALID_ARG`. Stereo is mixed to mono. Samples pass through a bounded ring in internal memory; if it runs empty, playback fails with `ESP_ERR_TIMEOUT`. `busy` and `stop` work as in `i2s_tx`.
+The constructor takes `-pin`, the carrier frequency `-carrier` (250000 Hz), and `-channel` and `-timer` (picked automatically). `write data ?-rate hz? ?-bits 8|16? ?-channels 1|2? ?-factor n? ?-linear bool?` treats the data as 8-bit unsigned mono at 8000 Hz by default and interpolates it linearly eight times; `play` takes the format from the resource and accepts the same `-factor` and `-linear`. The factor is 1-8, and the output sample rate, input rate × factor, is at most 64000 Hz and at most half the carrier frequency. So the 16000 Hz resource of the I²S example plays with `-factor 4`; with eight times interpolation it would raise `ESP_ERR_INVALID_ARG`. Stereo is mixed to mono. Samples pass through a bounded ring in internal memory; if it runs empty, playback fails with `ESP_ERR_TIMEOUT`. `busy` and `stop` work as in `i2s_tx`, and `play &res sounds/bell.wav` plays a WAV file of a pack in the same way.
+
+### Mixer: sounds over music
+
+`write` and `play` occupy an output until the sound ends, so a click of a button cannot sound during a melody. `mixer` (`CONFIG_DGX_TCL_EXTRA_SYNTH`) adds up several sounds and a song and sends them to an `i2s_tx` or a `pwm_audio` as one stream. The sounds and the songs come from [jef-sure/fm-synthesizer](https://github.com/jef-sure/esp32-component-fm-synthesizer): sounds are recordings stored as 4-bit ADPCM, and songs are notes in a text file, from which the synthesizer computes the samples while the song plays. Its README shows such a song and compares the sizes: 7.6 seconds of music take 280 bytes as notes and 84 KB as ADPCM.
+
+The sounds and the songs are files of one folder, here `tick.wav`, `bell.wav` and `morning.mml` in `main/sounds`. A CMake function of fm-synthesizer, called in `main/CMakeLists.txt`, puts the folder into the firmware:
+
+```cmake
+fm_synth_sounds(sounds PREFIX CLOCK)   # after idf_component_register()
+```
+
+The program lends the result to the scripts:
+
+```c
+#include "clock_sounds.h"      /* made by the build */
+#include "dgx_tcl_extra.h"
+
+static const dgx_tcl_sounds_blob_t clock_blob = {clock_sounds, clock_sounds_size};
+dgx_tcl_extra_sounds_add(&tcl, "&clock", &clock_blob);
+```
+
+The script calls the sounds and the songs by the names of their files:
+
+```tcl
+i2s_tx create speaker -bclk 7 -ws 8 -dout 9 -rate 22050
+sounds create bank &clock
+mixer create mix -sounds bank -output speaker
+mix music morning
+for {set i 0} {$i < 10} {incr i} {mix play tick; after 1000}
+mix music_level 30 -time 200     ;# the song quieter under the bell
+mix play bell
+after 3000
+mix music "" -fade 1000
+mix wait
+mix destroy
+```
+
+`play sound ?-volume n? ?-pan n?` and `music song ?-fade ms?` return at once; `wait` waits until everything has sounded to its end. A song with a loop point repeats until it is stopped or replaced, and `wait` waits for that too, so without a `-timeout` it would never return. `-voices` (4) is how many sounds play at once; when all the voices are taken, the oldest sound stops. The song has its own place, and sounds do not displace it. `volume`, `effects_volume` and `music_volume` set the common volume, that of the sounds and that of the music, from 0 to 255.
+
+The output belongs to the mixer while the mixer lives, and its own `write` and `play` fail with `ESP_ERR_INVALID_STATE`. An `i2s_tx` plays in stereo at its own `-rate`. For a `pwm_audio`, which plays in mono, the constructor of the mixer takes `-rate` (16000), `-factor` (4) and `-linear` (true), with the same limits as in `pwm_audio write`. Each mixer has a task with a stack of 4 KB.
+
+The firmware has only the FM synthesizer unless `fm_synth_use(chip nes fm)` in `main/CMakeLists.txt` names others. The file of sounds can also lie in a pack, `sounds create bank &res sounds/clock.bin`; the [command-line tool](https://github.com/jef-sure/esp32-component-fm-synthesizer/blob/main/docs/api-en.md#the-command-line) of fm-synthesizer makes it from the folder.
 
 ### I²S input
 
@@ -420,6 +479,18 @@ while {1} {
 ```
 
 The options are `-port` (80), the largest body `-max_body` (4096 bytes), the UDP control port `-control_port` (32768), and the time the script has to answer, `-request_timeout` (10000 ms). `wait ?-timeout ms?` (by default -1, without a limit) returns a request dictionary: the `id`, the `method`, the `path`, the `query` string (still URL-encoded) and the binary `body`; if no request comes by the deadline, an empty value. `respond id ?-status code? ?-type mime? ?-body data?` (200, `text/plain`) answers and waits until the answer is sent. Answering a request that has expired or was already answered raises an error.
+
+The pages of a site need not be in the scripts. `respond` sends a file of a [pack](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/romfs-en.md), lent to the scripts as in the section "Sound over I²S", straight from flash and chooses the type by the extension of the file:
+
+```tcl
+set path [dict get $req path]
+if {$path eq "/"} {set path /index.html}
+if {[catch {web respond [dict get $req id] -pack &res -file www$path}]} {
+    catch {web respond [dict get $req id] -status 404 -body {Not found}}
+}
+```
+
+The `catch` is needed because the path comes from the client: one that names no file, a directory or `..` raises an error, and so does a client that has left before the answer.
 
 #### WebSocket
 

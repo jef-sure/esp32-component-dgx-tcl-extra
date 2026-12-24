@@ -29,7 +29,7 @@ Each class is a TclOO class: an object is made with `create name` or `new` and r
 ## Contents
 
 - Chip, memory and storage: [`esp info`](#esp-info), [`nvs`](#nvs), [`buffer`](#buffer)
-- Peripherals: [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`i2s_rx`](#i2s_rx), [`usb_hid_keyboard`](#usb_hid_keyboard)
+- Peripherals: [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`i2s_rx`](#i2s_rx), [`usb_hid_keyboard`](#usb_hid_keyboard)
 - Network: [`wifi_station`](#wifi_station), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
 - Bluetooth: [`ble_server`](#ble_server), [`ble_service`](#ble_service), [`ble_characteristic`](#ble_characteristic), [`ble_client`](#ble_client)
 
@@ -1357,11 +1357,11 @@ dgx_tcl_extra_pcm_add(&tcl, "&voice", &voice);
 
 ## i2s_tx
 
-An I2S output in the standard (Philips) format, 16-bit stereo, master role. It plays PCM from Tcl bytes (`write`) or from a PCM resource (`play`). Mono input goes to both channels; 8-bit input is widened to 16 bits.
+An I2S output in the standard (Philips) format, 16-bit stereo, master role. It plays PCM from Tcl bytes (`write`) or from a PCM resource or a WAV file (`play`). Mono input goes to both channels; 8-bit input is widened to 16 bits.
 
 Option: `CONFIG_DGX_TCL_EXTRA_I2S_TX`. Chips with I2S (`SOC_I2S_SUPPORTED`).
 
-Playback runs in the sound task, which `i2s_tx` and `pwm_audio` objects share: a playback on another object waits in its queue until the current one ends.
+Playback runs in the sound task, which `i2s_tx` and `pwm_audio` objects share: a playback on another object waits in its queue until the current one ends. While a [`mixer`](#mixer) holds the object, `busy` is true and `write` and `play` fail with `ESP_ERR_INVALID_STATE`.
 
 On the `linux` target the sound comes out of the computer, through the default audio device of SDL, and the pins are only checked. Without an audio device it is silent and lasts as long.
 
@@ -1404,13 +1404,16 @@ Plays `data` at the object's `-rate`. `-bits` (default 16) and `-channels` (defa
 
 ```
 obj play sample
+obj play pack path
 ```
 
-Plays a PCM resource. `sample` is its reference name, for example `&voice`. The resource's rate must equal the object's `-rate`. A resource of size 0 returns 0 at once.
+Plays a PCM resource or a WAV file. `sample` is the reference name of the resource, for example `&voice`. The rate of the resource or of the file must equal the object's `-rate`. A sound with no samples returns 0 at once.
+
+`path` names a WAV file in a pack of files that the program lends to the scripts, for example `obj play &res sounds/bell.wav`; how a pack is made and lent is told in [the romfs set of DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-c-api-en.md#the-romfs-set). The file is PCM, 8-bit unsigned or 16-bit signed, mono or stereo. It is played where it lies in flash. From a pack that is not mapped into memory, such as a file on an SD card, the whole file is first read into the heap.
 
 **Returns:** the number of frames played, an integer.
 **Waits:** as `write`.
-**Errors:** a Tcl error when `sample` is not a PCM resource; `ESP_ERR_INVALID_ARG` when its rate differs from `-rate`; otherwise as `write`.
+**Errors:** a Tcl error when `sample` is not a PCM resource or `pack` is not a pack; `ESP_ERR_INVALID_ARG` with both rates in the message when the rate differs from `-rate`; with `path`, `ESP_ERR_NOT_FOUND` when the pack has no such file, `ESP_ERR_NOT_SUPPORTED` when it is not a WAV file of the formats above, and `ESP_ERR_INVALID_ARG` when it is a directory; otherwise as `write`.
 
 ### busy
 
@@ -1426,7 +1429,7 @@ obj busy
 obj stop
 ```
 
-Cuts off the current playback. The `write` or `play` that was waiting fails with `ESP_ERR_INVALID_STATE`. When nothing plays, it has no effect on the next playback.
+Cuts off the current playback. The `write` or `play` that was waiting fails with `ESP_ERR_INVALID_STATE`. When nothing plays, it has no effect on the next playback. When a `mixer` holds the object, its sounds and music are cut off; the mixer remains usable.
 
 **Returns:** empty. **Waits:** no.
 
@@ -1436,7 +1439,7 @@ Sound output without a codec: an LEDC channel makes an 8-bit PWM carrier on a GP
 
 Option: `CONFIG_DGX_TCL_EXTRA_PWM_AUDIO`. Chips with GPTimer and LEDC (`SOC_GPTIMER_SUPPORTED`, `SOC_LEDC_SUPPORTED`).
 
-The LEDC channel and timer come from the same pool as those of the `pwm` class. Playback runs in the sound task shared with `i2s_tx`.
+The LEDC channel and timer come from the same pool as those of the `pwm` class. Playback runs in the sound task shared with `i2s_tx`. While a [`mixer`](#mixer) holds the object, `busy` is true and `write` and `play` fail with `ESP_ERR_INVALID_STATE`.
 
 On the `linux` target the sound comes out of the computer as for `i2s_tx`.
 
@@ -1479,13 +1482,16 @@ Plays `data`. `-rate` (default 8000), `-bits` (default 8) and `-channels` (defau
 
 ```
 obj play sample ?-factor n? ?-linear bool?
+obj play pack path ?-factor n? ?-linear bool?
 ```
 
-Plays a PCM resource, `sample` being its reference name. The format and rate come from the resource; `-factor` and `-linear` work as in `write`, with the same limits on the output rate. A resource of size 0 returns 0 at once.
+Plays a PCM resource, `sample` being its reference name, or a WAV file. The format and rate come from the resource or from the file; `-factor` and `-linear` work as in `write`, with the same limits on the output rate. A sound with no samples returns 0 at once.
+
+`path` names a WAV file in a pack of files that the program lends to the scripts, for example `obj play &res sounds/bell.wav`; how a pack is made and lent is told in [the romfs set of DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-c-api-en.md#the-romfs-set). The file is PCM, 8-bit unsigned or 16-bit signed, mono or stereo. It is played where it lies in flash. From a pack that is not mapped into memory, such as a file on an SD card, the whole file is first read into the heap.
 
 **Returns:** the number of frames played, an integer.
 **Waits:** as `write`.
-**Errors:** a Tcl error when `sample` is not a PCM resource; otherwise as `write`.
+**Errors:** a Tcl error when `sample` is not a PCM resource or `pack` is not a pack; with `path`, `ESP_ERR_NOT_FOUND` when the pack has no such file, `ESP_ERR_NOT_SUPPORTED` when it is not a WAV file of the formats above, and `ESP_ERR_INVALID_ARG` when it is a directory; otherwise as `write`.
 
 ### busy
 
@@ -1501,9 +1507,201 @@ obj busy
 obj stop
 ```
 
-Cuts off the current playback; the waiting `write` or `play` fails with `ESP_ERR_INVALID_STATE`. When nothing plays, it has no effect on the next playback.
+Cuts off the current playback; the waiting `write` or `play` fails with `ESP_ERR_INVALID_STATE`. When nothing plays, it has no effect on the next playback. When a `mixer` holds the object, its sounds and music are cut off; the mixer remains usable.
 
 **Returns:** empty. **Waits:** no.
+
+## sounds
+
+A file of recorded sounds and songs made by [jef-sure/fm-synthesizer](https://github.com/jef-sure/esp32-component-fm-synthesizer) from a folder: `*.wav` are sounds, `*.mml` are songs written as notes. A [`mixer`](#mixer) plays them.
+
+Option: `CONFIG_DGX_TCL_EXTRA_SYNTH`, available when `CONFIG_DGX_TCL_EXTRA_I2S_TX` or `CONFIG_DGX_TCL_EXTRA_PWM_AUDIO` is enabled.
+
+### dgx_tcl_extra_sounds_add()
+
+```c
+typedef struct {
+    const void *data;
+    size_t size;
+} dgx_tcl_sounds_blob_t;
+
+dgx_tcl_status_t dgx_tcl_extra_sounds_add(dgx_tcl_t *tcl, const char *name, const dgx_tcl_sounds_blob_t *blob);
+```
+
+Lends a file built into the firmware to the scripts as a named reference. The CMake function `fm_synth_sounds(sounds PREFIX CLOCK)` of fm-synthesizer makes the file and the header `clock_sounds.h`, which declares it. The interpreter keeps the pointer, so the structure and the file must stay valid as long as the interpreter lives. Declared in `dgx_tcl_extra.h`.
+
+```c
+static const dgx_tcl_sounds_blob_t clock_blob = {clock_sounds, clock_sounds_size};
+dgx_tcl_extra_sounds_add(&tcl, "&clock", &clock_blob);
+```
+
+**Returns:** `DGX_TCL_OK`, or `DGX_TCL_ERROR` when `blob` is NULL, the file is damaged or not a file of sounds, or `dgx_tcl_ref_add()` fails.
+
+### Constructor
+
+```
+sounds create name source
+sounds create name pack path
+sounds new source
+sounds new pack path
+```
+
+Opens a file lent by the program, `source` being its reference name, for example `&clock`, or the file `path` of a pack of files. A file in a mapped pack is read where it lies in flash; from a pack that is not mapped, or whose files are aligned to less than 4 bytes, the file is copied to the heap.
+
+Errors:
+- A Tcl error when `source` is not a file of sounds lent by the program or `pack` is not a pack.
+- `ESP_ERR_NOT_FOUND` when the pack has no such file, `ESP_ERR_INVALID_ARG` when it is a directory.
+- `ESP_ERR_NOT_SUPPORTED` when the file is damaged or not a file of sounds.
+- `ESP_ERR_NO_MEM`.
+- Errors of reading the pack are passed through.
+
+`destroy` releases the object. A mixer that uses the sounds keeps them until it is destroyed too.
+
+### sounds
+
+```
+obj sounds
+```
+
+**Returns:** a list of the names of the recorded sounds, in the order of their numbers. The names are those of the files without the extension. For a file made by fm-synthesizer before 0.1.1, which has no names, the numbers themselves. **Waits:** no.
+
+### musics
+
+```
+obj musics
+```
+
+**Returns:** the same list for the songs, which are numbered separately. **Waits:** no.
+
+## mixer
+
+Plays several sounds at once and a song under them through one `i2s_tx` or `pwm_audio` object. Sounds occupy voices; the song has a place of its own, and no sound displaces it. The commands return at once, and the sound is made in a task of the mixer.
+
+Option: `CONFIG_DGX_TCL_EXTRA_SYNTH`, as for [`sounds`](#sounds). The synthesizers built into the firmware are chosen by the CMake function `fm_synth_use()` of fm-synthesizer; without it only `fm` is built.
+
+The mixer holds its output from `create` to `destroy`: `write` and `play` of the output fail with `ESP_ERR_INVALID_STATE`, and `stop` of the output silences the mixer. After about 100 ms of silence the output stops, and the next sound or song starts it again. When the output is destroyed, `play` and `music` fail with `ESP_ERR_INVALID_STATE`. After `destroy` of the mixer its task gives the output back a moment later; `busy` of the output then becomes false.
+
+### Constructor
+
+```
+mixer create name -sounds object -output object ?-option value? ...
+mixer new -sounds object -output object ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-sounds` | object of class `sounds` | required | The sounds and songs to play. |
+| `-output` | object of class `i2s_tx` or `pwm_audio` | required | Where to play them. |
+| `-voices` | integer | 4 | How many sounds can play at once, 1 to 32. |
+| `-rate` | integer | 16000 | Sample rate of the mixer in Hz for a `pwm_audio`, at least 8000. An `i2s_tx` plays at its own `-rate`, and this option is ignored. |
+| `-factor` | integer | 4 | For a `pwm_audio`: output samples per sample of the mixer, 1 to 8. `-rate` × `-factor` must be at most 64000 Hz and at most half of the carrier. |
+| `-linear` | boolean | true | For a `pwm_audio`: interpolate linearly between samples; false repeats each sample. |
+
+The mixer is stereo on an `i2s_tx` and mono on a `pwm_audio`.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when `-sounds` is missing, `-output` is not an `i2s_tx` or a `pwm_audio`, or another option is out of range.
+- `ESP_ERR_INVALID_STATE` when the output is playing or another mixer holds it.
+- `ESP_ERR_NO_MEM`.
+
+### play
+
+```
+obj play sound ?-volume n? ?-pan n?
+```
+
+Starts a sound, given by its name or number, in addition to those already playing. When every voice is taken, the oldest sound gives way. `-volume` (default 255) is 0 to 255, 255 being as recorded. `-pan` (default 0) is -127 (left) to 127 (right); it has no effect on a `pwm_audio`.
+
+**Returns:** the number of the voice, or -1 when the sound has no samples. **Waits:** no.
+**Errors:** `ESP_ERR_NOT_FOUND` when there is no such sound; `ESP_ERR_INVALID_ARG` when an option is out of range; `ESP_ERR_INVALID_STATE` when the output is destroyed.
+
+### stop
+
+```
+obj stop ?sound?
+```
+
+Stops every voice that plays `sound`, or all sounds without the argument. The song goes on.
+
+**Returns:** empty. **Waits:** no.
+**Errors:** `ESP_ERR_NOT_FOUND` when there is no such sound.
+
+### music
+
+```
+obj music song ?-fade ms?
+```
+
+Starts a song, given by its name or number, in place of the one playing; an empty `song` ends the music. With `-fade` (default 0, up to 65535) the current song first fades out over that time, then the new one fades in over the same time. The song that is already playing goes on as it is. A song with a loop point repeats without end, another plays once.
+
+**Returns:** a boolean, true when a song plays once the fades are over. **Waits:** no. A song whose synthesizer is not in the firmware does not play, and the log says which one is missing.
+**Errors:** `ESP_ERR_NOT_FOUND` when there is no such song; `ESP_ERR_INVALID_ARG` when `-fade` is out of range; `ESP_ERR_INVALID_STATE` when the output is destroyed.
+
+### playing
+
+```
+obj playing
+```
+
+**Returns:** the name of the song that sounds now, its number when the file has no names, or empty. During a fade it is the song fading out. **Waits:** no.
+
+### busy
+
+```
+obj busy
+```
+
+**Returns:** a boolean, true while a sound plays. The song does not count. **Waits:** no.
+
+### volume
+
+```
+obj volume value
+```
+
+Sets the volume of everything, 0 to 255; it is 255 at first.
+
+**Returns:** empty. **Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when `value` is out of range.
+
+### effects_volume
+
+```
+obj effects_volume value
+```
+
+Sets the volume of the sounds, 0 to 255, under the common `volume`; it is 255 at first. Returns and fails as `volume`.
+
+### music_volume
+
+```
+obj music_volume value
+```
+
+Sets the volume of the music, 0 to 255, under the common `volume`; it is 255 at first. Returns and fails as `volume`.
+
+### music_level
+
+```
+obj music_level percent ?-time ms?
+```
+
+Moves the music to `percent` (0 to 100) of its `music_volume` over `-time` ms (default 0, at once; up to 65535), for example to make it quieter under speech and to bring it back. The level stays for the songs that follow.
+
+**Returns:** empty. **Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when an argument is out of range.
+
+### wait
+
+```
+obj wait ?-timeout ms?
+```
+
+Waits until everything the mixer was asked to play has left the output. A song that repeats never ends by itself, so give a timeout or stop it first.
+
+**Returns:** a boolean, true when the mixer is silent, false when the timeout has passed.
+**Waits:** `-timeout` (-1): -1 waits without a limit, 0 checks and returns at once.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_NO_MEM`. In a light context, a non-zero timeout fails with the message `mixer wait requires a script that can wait`.
 
 ## i2s_rx
 
@@ -1787,13 +1985,16 @@ Takes the request that the server holds and that has not been returned yet.
 
 ```
 obj respond id ?-status code? ?-type mime? ?-body bytes?
+obj respond id -pack pack -file path ?-status code? ?-type mime?
 ```
 
-Answers the request `id`. `-status` (200), 200 to 599; the reason phrase is filled in for 200, 201, 204, 400, 401, 403, 404, 405, 408, 500 and 503 and left empty for other codes. `-type` (`text/plain`) is the Content-Type, non-empty, without CR, LF or NUL. `-body` (empty) is the response body. A HEAD request is answered with the head alone: its Content-Length is the length of `-body`, and the body is not sent.
+Answers the request `id`. `-status` (200), 200 to 599; the reason phrase is filled in for 200, 201, 204, 400, 401, 403, 404, 405, 408, 500 and 503 and left empty for other codes. `-type` is the Content-Type, without CR, LF or NUL; when it is empty or omitted, the type is `text/plain` for `-body` and is chosen by the file name for `-file`. `-body` (empty) is the response body. A HEAD request is answered with the head alone: its Content-Length is the length of the body, and the body is not sent.
+
+`-file` sends a file of the pack `-pack`, which the program lends to the scripts, for example `obj respond $id -pack &res -file www/index.html`. The file is sent from flash without a copy in memory, and from a pack that is not mapped in pieces of 1024 bytes. The type is known for the extensions `.html`, `.htm`, `.css`, `.js`, `.json`, `.txt`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.ico`, `.wav` and `.gz`; other files are `application/octet-stream`. `-file` cannot be given with `-body` or with the status 204 or 304, which have no body.
 
 **Returns:** empty, once the server task has sent the response.
 **Waits:** yes, until the response is sent. No timeout option. Not allowed in a light context.
-**Errors:** `ESP_ERR_INVALID_ARG` for a status or type out of range; `ESP_ERR_INVALID_STATE` when `id` is not the request the server holds, has not been returned by `wait`, was already answered, or has expired; `ESP_ERR_NO_MEM`; send errors of `esp_http_server` passed through.
+**Errors:** `ESP_ERR_INVALID_ARG` for a status or type out of range, `-pack` without `-file`, `-file` with `-body` or with the status 204 or 304, or a `-file` that is a directory; `ESP_ERR_NOT_FOUND` when the pack has no such file, and the request then still waits for an answer; `ESP_ERR_INVALID_STATE` when `id` is not the request the server holds, has not been returned by `wait`, was already answered, or has expired; `ESP_ERR_NO_MEM`; send errors of `esp_http_server` passed through.
 
 ### ws_wait
 

@@ -92,6 +92,9 @@ def same_default(doc, declared):
     doc = doc.replace("`", "").strip()
     declared = declared.strip()
     if declared == "":
+        # an option of type value cannot be declared without a default: the constructor itself asks for it
+        if doc.lower() in ("required", "обязательно"):
+            return True
         return doc.lower() in ("", "empty", "пусто", "пустое", "пустая", "нет", "none", "-", "—") or "empty" in doc.lower() or "пуст" in doc.lower()
     if doc == declared:
         return True

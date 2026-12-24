@@ -13,7 +13,7 @@ fi
 periph="sdkconfig.defaults;sdkconfig.rgb.defaults;sdkconfig.pcnt.defaults;sdkconfig.rmt_tx.defaults"
 periph+=";sdkconfig.rmt_rx.defaults;sdkconfig.modbus_rtu.defaults;sdkconfig.rs485.defaults;sdkconfig.twai.defaults"
 periph+=";sdkconfig.mcpwm.defaults;sdkconfig.i2s_tx.defaults;sdkconfig.i2s_rx.defaults;sdkconfig.pwm_audio.defaults"
-periph+=";sdkconfig.usb_hid.defaults"
+periph+=";sdkconfig.synth.defaults;sdkconfig.usb_hid.defaults"
 # the touch set needs ESP-IDF 5.5
 version=$(idf.py --version)
 if [[ ! $version =~ v5\.[0-4] ]]; then

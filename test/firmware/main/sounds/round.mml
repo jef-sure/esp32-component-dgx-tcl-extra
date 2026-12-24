@@ -1,0 +1,3 @@
+; two notes again and again: a music that never ends
+@1 = fm car(decay 200 sustain 0 release 50 percussive)
+A $ t240 @1 v10 l8 o4 c g
