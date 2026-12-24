@@ -153,7 +153,9 @@ dgx_tcl_status_t dgx_tcl_test_mqtt_start(dgx_tcl_call_t *call)
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(MQTT_TEST_PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     struct timeval timeout = {.tv_sec = 10};
+    const int reuse = 1;
     if (listener < 0 || setsockopt(listener, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout) ||
+        setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse) ||
         bind(listener, (struct sockaddr *)&address, sizeof address) || listen(listener, 1)) {
         if (listener >= 0) close(listener);
         return dgx_tcl_error(call, DGX_TCL_LIT("MQTT test listen failed"));

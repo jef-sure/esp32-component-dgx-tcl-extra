@@ -152,7 +152,9 @@ def visit():
                             "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
                             "-keyout", files[0], "-out", files[1]], check=True, stderr=subprocess.DEVNULL)
             certificates.append(files)
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Secure)
+        # the HTTP client of ESP-IDF tries only the first address of a name, which may be ::1
+        family, _, _, _, address = socket.getaddrinfo("localhost", 0, type=socket.SOCK_STREAM)[0]
+        server = type("Server", (http.server.ThreadingHTTPServer,), {"address_family": family})(address[:2], Secure)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(certificates[0][1], certificates[0][0])
         server.socket = context.wrap_socket(server.socket, server_side=True)
