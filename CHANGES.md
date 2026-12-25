@@ -10,7 +10,7 @@ Changed:
 - `stop` of `i2s_rx` no longer makes the waiting `read` fail: `read` returns the frames recorded before the stop.
 - `http_server ws_send` sends its message also while an HTTP request waits for its answer. It failed with
   `ESP_ERR_INVALID_STATE` before.
-- Lessons 12 and 18 of `examples/s3_tutorial_screen` use the names of DGX 0.13.
+- Lessons 12 and 18 of `examples/s3_tutorial_screen` use the names of DGX 0.13, with boards 0.2.11 and board-setup 0.2.
 - The sound lessons of `examples/s3_tutorial`: lesson 14 plays a tune written as notes through `mixer`, with a bell over
   it on BOOT, and lesson 15 a WAV file of a pack of files, which `idf.py res-flash` replaces without the program.
 - The manifest has tags and the links to the documentation and the issues, for the search of the registry.

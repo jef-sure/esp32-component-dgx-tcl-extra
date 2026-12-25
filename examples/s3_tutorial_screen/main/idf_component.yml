@@ -1,8 +1,8 @@
 dependencies:
   idf:
     version: ">=5.5"
-  jef-sure/boards: "^0.2.9"
-  jef-sure/board-setup: "^0.1.0"
+  jef-sure/boards: "^0.2.11"
+  jef-sure/board-setup: "^0.2.0"
   # The component of the repository this example lies in. A copy of the example outside the
   # repository has nothing at override_path: without that line it comes from the registry.
   # "require: no": main requires every component anyway, and the checkout keeps working

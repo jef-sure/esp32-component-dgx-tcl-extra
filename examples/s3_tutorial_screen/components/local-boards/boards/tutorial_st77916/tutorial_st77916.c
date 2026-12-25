@@ -34,7 +34,11 @@ const struct board_i2c_table board_i2c_table = {.count = 0};
 /* screen_lcd: a 360x360 st77916 on qspi.spi2. */
 static dgx_bus_protocols_t *display0_bus(void)
 {
+#if BOARDS_VERSION_JEF_SURE__DGX >= BOARDS_VERSION(0, 13, 0)
+    return dgx_qspi_init(SPI2_HOST, SPI_DMA_CH_AUTO, GPIO_NUM_11, GPIO_NUM_13, GPIO_NUM_14, GPIO_NUM_9, GPIO_NUM_12, GPIO_NUM_10, 40000000);
+#else
     return dgx_qspi_init(SPI2_HOST, SPI_DMA_CH_AUTO, GPIO_NUM_11, GPIO_NUM_13, GPIO_NUM_14, GPIO_NUM_9, GPIO_NUM_12, GPIO_NUM_10, 40000000, 0);
+#endif
 }
 
 static dgx_screen_t *display0_screen(dgx_bus_protocols_t *bus)
