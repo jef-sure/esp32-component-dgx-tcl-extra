@@ -1747,9 +1747,9 @@ obj read frames ?-timeout ms?
 
 Receives `frames` frames. The controller is enabled only during the read.
 
-**Returns:** bytes: signed little-endian samples of 2 bytes (`-bits 16`) or 4 bytes (`-bits 32`). With `-slot stereo` each frame holds left then right; with `left` or `right`, one sample per frame. On timeout, the whole frames received so far.
+**Returns:** bytes: signed little-endian samples of 2 bytes (`-bits 16`) or 4 bytes (`-bits 32`). With `-slot stereo` each frame holds left then right; with `left` or `right`, one sample per frame. On timeout or after `stop`, the whole frames received so far.
 **Waits:** yes, in the object's own task. `-timeout` defaults to 1000 ms; -1 waits until all frames have arrived; 0 returns empty bytes without starting reception. `frames` 0 also returns empty bytes at once.
-**Errors:** `ESP_ERR_INVALID_ARG` when `frames` is negative or the result would exceed 2^31 - 1 bytes, or `-timeout` is less than -1; `ESP_ERR_INVALID_STATE` when a `read` of this object is in progress, or the read is cut off by `stop` or `destroy` (the data received is discarded); `ESP_ERR_NO_MEM`; driver errors. In a light context the method fails with the message `I2S capture requires a script that can wait`.
+**Errors:** `ESP_ERR_INVALID_ARG` when `frames` is negative or the result would exceed 2^31 - 1 bytes, or `-timeout` is less than -1; `ESP_ERR_INVALID_STATE` when a `read` of this object is in progress, or the object is destroyed during the read; `ESP_ERR_NO_MEM`; driver errors. In a light context the method fails with the message `I2S capture requires a script that can wait`.
 
 ### busy
 
@@ -1765,7 +1765,7 @@ obj busy
 obj stop
 ```
 
-Cuts off the current `read`, which fails with `ESP_ERR_INVALID_STATE`. When nothing is read, it has no effect on the next `read`.
+Ends the current `read`, which returns the whole frames received so far, empty when there are none. When nothing is read, it has no effect on the next `read`.
 
 **Returns:** empty. **Waits:** no.
 
@@ -2018,8 +2018,8 @@ obj ws_send client data ?-type text|binary?
 Sends one unfragmented message to the connection `client`. `-type` (`text`) takes `data` as text, `binary` as bytes. The size must not exceed `-max_body`.
 
 **Returns:** empty, once the frame is sent.
-**Waits:** yes, until the server task has sent the frame. No timeout option. Not allowed in a light context.
-**Errors:** `ESP_ERR_INVALID_STATE` without `-ws_path`, for an unknown or closed `client`, while the server holds an HTTP request (returned by `wait` or not), or while the server stops; `ESP_ERR_INVALID_SIZE` over `-max_body`; `ESP_ERR_NO_MEM`; errors of `httpd_queue_work` and `httpd_ws_send_frame_async` passed through; `ESP_ERR_NOT_SUPPORTED` in a build without WebSocket support.
+**Waits:** yes, until the server task has sent the frame. The task also sends it while an HTTP request waits for its answer; while the body of a request is arriving, the frame waits for the end of the body. No timeout option. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_STATE` without `-ws_path`, for an unknown or closed `client`, or while the server stops; `ESP_ERR_INVALID_SIZE` over `-max_body`; `ESP_ERR_NO_MEM`; errors of `httpd_queue_work` and `httpd_ws_send_frame_async` passed through; `ESP_ERR_NOT_SUPPORTED` in a build without WebSocket support.
 
 ### ws_clients
 
@@ -2459,7 +2459,7 @@ Reads up to `count` bytes (0 or more). Returns as soon as `count` bytes have com
 
 **Returns:** bytes, possibly fewer than `count` and possibly empty. `count` 0 returns empty bytes at once.
 **Waits:** `-timeout` (0): 0 takes what is already received, -1 waits without a limit, a positive value waits up to that many milliseconds. A timeout is not an error. A non-zero timeout is not allowed in a light context.
-**Errors:** `ESP_ERR_INVALID_ARG` for a negative `count` or `-timeout` below -1; `ESP_ERR_INVALID_STATE` on a listening or unopened socket, or when it is closed during the wait; `ESP_ERR_NO_MEM`; POSIX errors of `recv`.
+**Errors:** `ESP_ERR_INVALID_ARG` for a negative `count` or `-timeout` below -1; `ESP_ERR_INVALID_STATE` on a listening or unopened socket, or when it is closed during the wait; `ESP_ERR_NO_MEM`; POSIX errors of `recv`. When an error comes after some bytes have been read, `read` returns those bytes, and the next `read` or `write` raises the error.
 
 ### write
 
@@ -2469,9 +2469,9 @@ obj write data ?-timeout ms?
 
 Writes the bytes `data`.
 
-**Returns:** integer: the number of bytes written, fewer than the size of `data` if the timeout expired. Empty `data` returns 0 at once.
+**Returns:** integer: the number of bytes written, fewer than the size of `data` if the timeout expired or the connection broke. Empty `data` returns 0 at once.
 **Waits:** `-timeout` (1000): 0 writes what fits at once, -1 waits without a limit, a positive value waits up to that many milliseconds. A timeout is not an error. A non-zero timeout is not allowed in a light context.
-**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_INVALID_STATE` on a listening or unopened socket, or when it is closed during the wait; `ESP_ERR_NO_MEM`; POSIX errors of `send`.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_INVALID_STATE` on a listening or unopened socket, or when it is closed during the wait; `ESP_ERR_NO_MEM`; POSIX errors of `send`. When an error comes after some bytes have been written, `write` returns their number, and the next `read` or `write` raises the error.
 
 ### eof
 

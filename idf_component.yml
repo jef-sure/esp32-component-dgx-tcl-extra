@@ -41,7 +41,7 @@ dependencies:
   idf:
     version: ">=5.4.0"
   jef-sure/dgx:
-    version: "^0.12.24"
+    version: "^0.13.0"
     require: public
   espressif/led_strip:
     version: "^3.0.3"

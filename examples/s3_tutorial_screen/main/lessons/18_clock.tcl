@@ -9,7 +9,7 @@ lassign [dgx size &screen] width height
 set cx [expr {$width / 2.0}]
 set cy [expr {$height / 2.0}]
 set face [expr {min($cx, $cy) - 4}]
-set frame [dgx vscreen $width $height]
+set frame [dgx vscreen new $width $height]
 set pi 3.14159265358979
 
 # A hand of length len (a fraction of the face) at angle turns of a full circle.
@@ -40,8 +40,8 @@ proc dial {} {
 
 while {![board_setup has_time]} {
     dial
-    dgx text $frame [expr {int($cx)}] [expr {int($cy)}] "waiting for the time" -font &font -color 0xa0a8c0 -align center
-    dgx copy $frame &screen
+    dgx text draw $frame [expr {int($cx)}] [expr {int($cy)}] "waiting for the time" -font &font -color 0xa0a8c0 -align center
+    dgx vscreen copy $frame &screen
     after 500
 }
 
@@ -54,10 +54,10 @@ while {1} {
     lassign [clock format $now -format {%H %M %S %d.%m}] h m s date
     scan "$h $m $s" {%d %d %d} h m s
     dial
-    dgx text $frame [expr {int($cx)}] [expr {int($cy + $face * 0.42)}] $date -font &font -color 0x8090b0 -align center
+    dgx text draw $frame [expr {int($cx)}] [expr {int($cy + $face * 0.42)}] $date -font &font -color 0x8090b0 -align center
     hand [expr {($h % 12 + $m / 60.0) / 12.0}] 0.52 10 0xf0f0f0
     hand [expr {($m + $s / 60.0) / 60.0}] 0.78 6 0xf0f0f0
     hand [expr {$s / 60.0}] 0.86 2 0xff5030
     dgx ellipse $frame $cx $cy 7 7 0xff5030 -fill -soft
-    dgx copy $frame &screen
+    dgx vscreen copy $frame &screen
 }

@@ -31,6 +31,22 @@ try {
     ws_web ws_send $client [binary format H* 00ff807f] -type binary
     binary scan [ws_peer read 6 -timeout 1000] H* contents
     if {$contents ne "820400ff807f"} {error "WebSocket pushed data"}
+    # Messages go while an HTTP request waits for its answer: one whose body is
+    # still on its way, one not taken by wait yet, and one taken.
+    ws_plain connect 127.0.0.1 8083
+    ws_plain write "POST /slow HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\n\r\nab"
+    after 50
+    after 100 {ws_plain write cd}
+    ws_web ws_send $client body
+    after 50
+    ws_web ws_send $client held
+    set request [ws_web wait -timeout 1000]
+    if {[dict get $request body] ne "abcd"} {error "HTTP request beside WebSocket"}
+    ws_web ws_send $client taken
+    ws_web respond [dict get $request id] -body done
+    if {[ws_peer read 19 -timeout 1000] ne "\x81\x04body\x81\x04held\x81\x05taken"} {error "WebSocket messages beside an HTTP request"}
+    if {[ws_plain read 12 -timeout 1000] ne "HTTP/1.1 200"} {error "HTTP answer beside WebSocket"}
+    ws_plain close
     # A PING is answered with a PONG carrying its data.
     ws_peer write [binary format H* 8982010203046e69]
     binary scan [ws_peer read 4 -timeout 1000] H* contents
@@ -65,4 +81,4 @@ try {
     ws_peer destroy
     ws_web destroy
 }
-puts "HTTP WebSocket handshake, fragmentation, control frames, push, invalid text and close checks passed"
+puts "HTTP WebSocket handshake, fragmentation, control frames, push, messages beside a request, invalid text and close checks passed"

@@ -34,9 +34,17 @@ try {
     if {[mic read 128 -timeout 20] ne {}} {error "I2S RX slave timeout"}
     set capture_active 0
     after 5 {set capture_active [mic busy]; mic stop}
-    if {![catch {mic read 128 -timeout -1}]} {error "I2S RX stop"}
+    if {[mic read 128 -timeout -1] ne {}} {error "I2S RX stop without a clock"}
     if {!$capture_active || [mic busy]} {error "I2S RX concurrent stop"}
+} finally {mic destroy}
+# A stopped read returns the whole frames recorded before the stop.
+i2s_rx create mic -bclk 21 -ws 18 -din 16 -rate 8000
+try {
+    after 200 {mic stop}
+    set size [string length [mic read 16000 -timeout -1]]
+    if {$size < 400 || $size >= 64000 || $size % 4} {error "I2S RX stopped after $size bytes"}
+    if {[string length [mic read 32 -timeout 1000]] != 128} {error "I2S RX read after a stop"}
 } finally {mic destroy}
 i2s_rx create mic -bclk 21 -ws 18 -din 16
 mic destroy
-puts "I2S RX formats, timeout, cancellation, independent receivers and reopen checks passed"
+puts "I2S RX formats, timeout, stop, independent receivers and reopen checks passed"

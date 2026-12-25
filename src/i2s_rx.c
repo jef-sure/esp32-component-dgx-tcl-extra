@@ -15,7 +15,7 @@ struct dgx_tcl_i2s_rx {
     unsigned sample_bytes;
     dgx_tcl_i2s_rx_slot_t slot;
     atomic_uint refs;
-    atomic_bool busy, stopping;
+    atomic_bool busy, stopping, destroyed;
 };
 
 static void release_input(dgx_tcl_i2s_rx_t *input)
@@ -31,6 +31,7 @@ static void release_input(dgx_tcl_i2s_rx_t *input)
 
 void dgx_tcl_i2s_rx_free(dgx_tcl_i2s_rx_t *input)
 {
+    atomic_store(&input->destroyed, true);
     atomic_store(&input->stopping, true);
     release_input(input);
 }
@@ -63,6 +64,7 @@ dgx_tcl_status_t dgx_tcl_i2s_rx_i2s_rx_new(dgx_tcl_call_t *call, int32_t bclk, i
     atomic_init(&input->refs, 1);
     atomic_init(&input->busy, false);
     atomic_init(&input->stopping, false);
+    atomic_init(&input->destroyed, false);
     input->sample_bytes = bits / 8;
     input->slot = slot;
     i2s_chan_config_t channel = I2S_CHANNEL_DEFAULT_CONFIG(port < 0 ? I2S_NUM_AUTO : port, master ? I2S_ROLE_MASTER : I2S_ROLE_SLAVE);
@@ -97,6 +99,13 @@ static bool stopped(extra_io_job_t *job)
     return atomic_load(&job->cancelled) || atomic_load(&input->stopping);
 }
 
+/* A read that was stopped gives what it has recorded; that of a destroyed object fails. */
+static esp_err_t stop_error(extra_io_job_t *job)
+{
+    dgx_tcl_i2s_rx_t *input = job->object;
+    return atomic_load(&job->cancelled) || atomic_load(&input->destroyed) ? ESP_ERR_INVALID_STATE : ESP_OK;
+}
+
 static size_t output_frame_size(const dgx_tcl_i2s_rx_t *input)
 {
     return input->sample_bytes * (input->slot == DGX_TCL_I2S_RX_SLOT_STEREO ? 2 : 1);
@@ -115,7 +124,10 @@ static void copy_frames(dgx_tcl_i2s_rx_t *input, uint8_t *dst, const uint8_t *sr
 static esp_err_t run_read(extra_io_job_t *job)
 {
     dgx_tcl_i2s_rx_t *input = job->object;
-    if (stopped(job)) return ESP_ERR_INVALID_STATE;
+    if (stopped(job)) {
+        job->output_size = 0;
+        return stop_error(job);
+    }
     esp_err_t err = i2s_channel_enable(input->channel);
     if (err != ESP_OK) return err;
     int64_t deadline = job->timeout < 0 ? INT64_MAX : esp_timer_get_time() + (int64_t)job->timeout * 1000;
@@ -144,7 +156,7 @@ static esp_err_t run_read(extra_io_job_t *job)
     }
     esp_err_t disable = i2s_channel_disable(input->channel);
     if (err == ESP_OK) err = disable;
-    if (stopped(job)) return ESP_ERR_INVALID_STATE;
+    if (err == ESP_OK) err = stop_error(job);
     job->output_size = offset * output_size;
     return err;
 }

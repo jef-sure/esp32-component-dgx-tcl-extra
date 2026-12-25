@@ -6,7 +6,7 @@ lassign [dgx size &screen] width height
 set cx [expr {$width / 2.0}]
 set cy [expr {$height / 2.0}]
 set edge [expr {min($cx, $cy) - 2}]
-set frame [dgx vscreen $width $height]
+set frame [dgx vscreen new $width $height]
 set paper 0x081020
 
 # x y vx vy radius colour shade
@@ -59,6 +59,6 @@ while {1} {
         set fps $frames
         set frames 0
     }
-    dgx text $frame [expr {int($cx)}] [expr {int($cy + $edge - 30)}] "$fps fps" -font &font -color 0xa0a8c0 -align center
-    dgx copy $frame &screen
+    dgx text draw $frame [expr {int($cx)}] [expr {int($cy + $edge - 30)}] "$fps fps" -font &font -color 0xa0a8c0 -align center
+    dgx vscreen copy $frame &screen
 }

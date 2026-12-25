@@ -17,7 +17,7 @@ Scripts run about as fast as in Lua 5.5.1. By the geometric mean of eleven progr
 
 ## Quick start
 
-The component is in the [Espressif component registry](https://components.espressif.com/components/jef-sure/dgx-tcl-extra). It needs ESP-IDF 5.4 or later and DGX 0.12.24 or a later 0.12, which the component manager brings in. A project from scratch where a script fades an LED in and out:
+The component is in the [Espressif component registry](https://components.espressif.com/components/jef-sure/dgx-tcl-extra). It needs ESP-IDF 5.4 or later and DGX 0.13, which the component manager brings in. A project from scratch where a script fades an LED in and out:
 
 ```sh
 idf.py create-project fade && cd fade
@@ -428,7 +428,7 @@ The firmware has only the FM synthesizer unless `fm_synth_use(chip nes fm)` in `
 
 ### I²S input
 
-`i2s_rx` (`CONFIG_DGX_TCL_EXTRA_I2S_RX`) receives sound, for example from a digital microphone. `i2s_rx create mic -bclk 21 -ws 22 -din 16 ?-mclk pin? ?-port n? ?-rate hz? ?-bits 16|32? ?-slot stereo|left|right? ?-role master|slave?` sets up the standard Philips I²S format (16 kHz, 16-bit stereo, master by default). A microphone with a 24-bit value in a 32-bit slot needs `-bits 32` and its slot. `read frames ?-timeout ms?` (1000) returns whole frames of signed little-endian samples, interleaved for stereo. On timeout it returns what has arrived; `-1` waits without a limit, and `0` returns an empty value without starting reception. `busy` tells whether reception is in progress and `stop` cancels it. Each receiver has its own task, so receivers wait neither for each other nor for playback.
+`i2s_rx` (`CONFIG_DGX_TCL_EXTRA_I2S_RX`) receives sound, for example from a digital microphone. `i2s_rx create mic -bclk 21 -ws 22 -din 16 ?-mclk pin? ?-port n? ?-rate hz? ?-bits 16|32? ?-slot stereo|left|right? ?-role master|slave?` sets up the standard Philips I²S format (16 kHz, 16-bit stereo, master by default). A microphone with a 24-bit value in a 32-bit slot needs `-bits 32` and its slot. `read frames ?-timeout ms?` (1000) returns whole frames of signed little-endian samples, interleaved for stereo. On timeout it returns what has arrived; `-1` waits without a limit, and `0` returns an empty value without starting reception. `busy` tells whether reception is in progress and `stop` ends it: `read` returns the frames recorded so far, which suits recording while a button is held. Each receiver has its own task, so receivers wait neither for each other nor for playback.
 
 ### USB HID keyboard
 
@@ -496,7 +496,7 @@ The `catch` is needed because the path comes from the client: one that names no 
 
 #### WebSocket
 
-With `CONFIG_DGX_TCL_EXTRA_HTTP_WS`, the same server accepts WebSocket connections on the path given by `-ws_path`, for example `-ws_path /ws`. A plain GET of that path without the upgrade gets 400. `ws_wait ?-timeout ms?` (0) returns a dictionary with the `event` (`open`, `message` or `close`) and the `client`, and for a message also its `type` (`text` or `binary`) and `data`. Fragmented messages are reassembled, and `-max_body` limits their size as well as the size of outgoing ones. `ws_send client data ?-type text|binary?` sends a message to one connection; while the server holds an HTTP request without an answer, even one not yet taken by `wait`, it fails with `ESP_ERR_INVALID_STATE`. A text message with invalid UTF-8 closes its connection. The event queue holds `-ws_queue` events (8); `ws_lost` counts events lost to a full queue or a lack of memory, and `ws_clients` lists the open connections.
+With `CONFIG_DGX_TCL_EXTRA_HTTP_WS`, the same server accepts WebSocket connections on the path given by `-ws_path`, for example `-ws_path /ws`. A plain GET of that path without the upgrade gets 400. `ws_wait ?-timeout ms?` (0) returns a dictionary with the `event` (`open`, `message` or `close`) and the `client`, and for a message also its `type` (`text` or `binary`) and `data`. Fragmented messages are reassembled, and `-max_body` limits their size as well as the size of outgoing ones. `ws_send client data ?-type text|binary?` sends a message to one connection, also while an HTTP request waits for its answer. A text message with invalid UTF-8 closes its connection. The event queue holds `-ws_queue` events (8); `ws_lost` counts events lost to a full queue or a lack of memory, and `ws_clients` lists the open connections.
 
 ### mDNS
 
@@ -534,7 +534,7 @@ try {
 }
 ```
 
-The options are the timeout of network operations `-timeout` (10000 ms), the largest body `-max_body` (16384 bytes) and response headers `-max_headers` (4096 bytes), and a CA certificate `-ca` in PEM. HTTPS checks the server certificate against `-ca` or, when it is enabled, the ESP certificate bundle. Set the clock before using TLS: without it the validity dates of a certificate cannot be checked.
+The options are the timeout of network operations `-timeout` (10000 ms), the largest body `-max_body` (16384 bytes) and response headers `-max_headers` (4096 bytes), and a CA certificate `-ca` in PEM. HTTPS checks the server certificate against `-ca` or, when it is enabled, the ESP certificate bundle. The certificate may lie in a pack of files, `-ca [romfs read &res certs/ca.pem]`, and is then replaced without building the program again; the same goes for `mqtt_client` and `websocket_client`. Set the clock before using TLS: without it the validity dates of a certificate cannot be checked.
 
 `request method url ?-body bytes? ?-headers list?` supports `get`, `post`, `put`, `delete`, `head`, `patch` and `options`. Headers are a list of name-value pairs, and the length comes from the size of the body. The result is a dictionary with the `status` code, the response `headers` (raw bytes, each line ending in CRLF, repeated names kept) and the `body`. Redirects and HTTP error codes are returned to the script; the client does not follow them. A body may come with a length, chunked, or until the connection closes. A response over a limit raises `ESP_ERR_INVALID_SIZE`.
 
@@ -577,7 +577,7 @@ The options are `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-username`, `-p
 
 ### TCP and UDP
 
-`tcp_socket` (`CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`). `tcp_socket create sock ?-family ipv4|ipv6?` creates a socket. `connect host port ?-timeout ms?` resolves the name and connects within 15000 ms by default; the timeout is required here, so 0 and -1 are refused. `listen ?-address address? ?-port port? ?-backlog n?` binds and listens (port 0 picks a free one), and `accept client ?-timeout ms?` creates the object `client` for an accepted connection; its default timeout is 0, and with no connection waiting `accept` raises `ESP_ERR_TIMEOUT`. `local` and `peer` return dictionaries with the address and port. `read count` (timeout 0) and `write data` (1000 ms) pass bytes and on timeout return what they managed. `eof` tells that the peer has closed its side, and `close` releases the descriptor so the object can connect again.
+`tcp_socket` (`CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`). `tcp_socket create sock ?-family ipv4|ipv6?` creates a socket. `connect host port ?-timeout ms?` resolves the name and connects within 15000 ms by default; the timeout is required here, so 0 and -1 are refused. `listen ?-address address? ?-port port? ?-backlog n?` binds and listens (port 0 picks a free one), and `accept client ?-timeout ms?` creates the object `client` for an accepted connection; its default timeout is 0, and with no connection waiting `accept` raises `ESP_ERR_TIMEOUT`. `local` and `peer` return dictionaries with the address and port. `read count` (timeout 0) and `write data` (1000 ms) pass bytes and on timeout return what they managed; when the connection breaks after some bytes have passed, they return those, and the next call raises the error. `eof` tells that the peer has closed its side, and `close` releases the descriptor so the object can connect again.
 
 `udp_socket` (`CONFIG_DGX_TCL_EXTRA_UDP_SOCKET`). `udp_socket create sock ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast bool?` binds the socket at once; `local` returns its address and port. `send host port data ?-timeout ms?` (1000) sends one datagram and returns its size. `receive ?-max_size n? ?-timeout ms?` (2048 bytes, timeout 0) returns a dictionary with the address, the port and the data; an empty datagram gives empty data, and a timeout an empty value. A datagram larger than `-max_size` raises `ESP_ERR_INVALID_SIZE`.
 

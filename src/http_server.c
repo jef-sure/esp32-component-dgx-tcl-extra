@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #if CONFIG_IDF_TARGET_LINUX
 #include "http_session_linux.h"
 #endif
@@ -233,64 +234,6 @@ static bool server_closing(dgx_tcl_http_server_t *server)
     return closing;
 }
 
-/* The HTTP task owns the IDF request from receipt to response. The Tcl owner
- * only reads a copied request and supplies a copied response. */
-static esp_err_t handle_request(httpd_req_t *req)
-{
-    dgx_tcl_http_server_t *server = req->user_ctx;
-    if (req->content_len > server->max_body) {
-        httpd_resp_send_err(req, HTTPD_413_CONTENT_TOO_LARGE, NULL);
-        return ESP_FAIL;
-    }
-    request_t *request = new_request(req);
-    if (!request) {
-        httpd_resp_send_500(req);
-        return ESP_FAIL;
-    }
-    size_t received = 0;
-    while (received < request->body_size) {
-        if (server_closing(server)) {
-            release_request(request);
-            return ESP_FAIL;
-        }
-        int n = httpd_req_recv(req, (char *)request->body + received, request->body_size - received);
-        if (n <= 0) {
-            release_request(request);
-            if (n == HTTPD_SOCK_ERR_TIMEOUT) httpd_resp_send_408(req);
-            return ESP_FAIL;
-        }
-        received += n;
-    }
-    pthread_mutex_lock(&server->lock);
-    if (server->closing) {
-        pthread_mutex_unlock(&server->lock);
-        release_request(request);
-        return ESP_FAIL;
-    }
-    server->next_id = server->next_id == INT32_MAX ? 1 : server->next_id + 1;
-    request->id = server->next_id;
-    server->pending = request;
-    pthread_mutex_unlock(&server->lock);
-
-    xSemaphoreTake(request->ready, server->request_timeout);
-    pthread_mutex_lock(&server->lock);
-    server->pending = NULL;
-    bool answered = request->answered;
-    bool closing = server->closing;
-    pthread_mutex_unlock(&server->lock);
-    esp_err_t err;
-    if (answered) {
-        err = send_response(req, request);
-    } else {
-        if (!closing) httpd_resp_send_408(req);
-        err = ESP_FAIL;
-    }
-    request->error = err;
-    atomic_store(&request->done, true);
-    release_request(request);
-    return err;
-}
-
 #ifdef CONFIG_HTTPD_WS_SUPPORT
 static void ws_push(dgx_tcl_http_server_t *server, int32_t client, const char *event,
     httpd_ws_type_t type, const uint8_t *data, size_t size)
@@ -420,30 +363,117 @@ static void ws_release(ws_job_t *job)
     if (atomic_fetch_sub(&job->refs, 1) == 1) free(job);
 }
 
-static void ws_unlink(dgx_tcl_http_server_t *server, ws_job_t *job)
+/* Takes a message back; false when the task of the server has it already. */
+static bool ws_unlink(dgx_tcl_http_server_t *server, ws_job_t *job)
 {
     ws_job_t **link = &server->ws_jobs;
     while (*link && *link != job) link = &(*link)->next;
-    if (*link) *link = job->next;
+    if (!*link) return false;
+    *link = job->next;
+    return true;
 }
 
-static void ws_send_work(void *arg)
+/* Sends the queued messages, oldest first, in the task of the server. */
+static void ws_send_queued(void *arg)
 {
-    ws_job_t *job = arg;
-    dgx_tcl_http_server_t *server = job->server;
-    pthread_mutex_lock(&server->lock);
-    ws_session_t *session = ws_find(server, job->client);
-    int fd = session && !server->closing ? session->fd : -1;
-    pthread_mutex_unlock(&server->lock);
-    job->error = fd < 0 || httpd_ws_get_fd_info(server->handle, fd) != HTTPD_WS_CLIENT_WEBSOCKET ?
-        ESP_ERR_INVALID_STATE : httpd_ws_send_frame_async(server->handle, fd, &job->frame);
-    pthread_mutex_lock(&server->lock);
-    ws_unlink(server, job);
-    pthread_mutex_unlock(&server->lock);
-    atomic_store(&job->done, true);
-    ws_release(job);
+    dgx_tcl_http_server_t *server = arg;
+    for (;;) {
+        pthread_mutex_lock(&server->lock);
+        ws_job_t *job = server->ws_jobs;
+        if (job) server->ws_jobs = job->next;
+        ws_session_t *session = job ? ws_find(server, job->client) : NULL;
+        int fd = session && !server->closing ? session->fd : -1;
+        pthread_mutex_unlock(&server->lock);
+        if (!job) return;
+        job->error = fd < 0 || httpd_ws_get_fd_info(server->handle, fd) != HTTPD_WS_CLIENT_WEBSOCKET ?
+            ESP_ERR_INVALID_STATE : httpd_ws_send_frame_async(server->handle, fd, &job->frame);
+        atomic_store(&job->done, true);
+        ws_release(job);
+    }
 }
 #endif
+
+/* Waits until the script answers, the time is over or the server closes. This task also sends the messages of ws_send,
+ * so it sends them here: the script that waits for its message to go may be the one that is to answer. */
+static bool wait_answer(dgx_tcl_http_server_t *server, request_t *request, bool *closing)
+{
+    TimeOut_t start;
+    TickType_t left = server->request_timeout;
+    vTaskSetTimeOutState(&start);
+    for (;;) {
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+        ws_send_queued(server);
+#endif
+        const bool over = xTaskCheckForTimeOut(&start, &left) == pdTRUE;
+        pthread_mutex_lock(&server->lock);
+        const bool answered = request->answered;
+        *closing = server->closing;
+        bool queued = false;
+#ifdef CONFIG_HTTPD_WS_SUPPORT
+        queued = server->ws_jobs != NULL;
+#endif
+        /* a message queued while the request is pending has nobody else to send it */
+        const bool end = !queued && (answered || *closing || over);
+        if (end) server->pending = NULL;
+        pthread_mutex_unlock(&server->lock);
+        if (end) return answered;
+        if (!queued) xSemaphoreTake(request->ready, left);
+    }
+}
+
+/* The HTTP task owns the IDF request from receipt to response. The Tcl owner
+ * only reads a copied request and supplies a copied response. */
+static esp_err_t handle_request(httpd_req_t *req)
+{
+    dgx_tcl_http_server_t *server = req->user_ctx;
+    if (req->content_len > server->max_body) {
+        httpd_resp_send_err(req, HTTPD_413_CONTENT_TOO_LARGE, NULL);
+        return ESP_FAIL;
+    }
+    request_t *request = new_request(req);
+    if (!request) {
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+    size_t received = 0;
+    while (received < request->body_size) {
+        if (server_closing(server)) {
+            release_request(request);
+            return ESP_FAIL;
+        }
+        int n = httpd_req_recv(req, (char *)request->body + received, request->body_size - received);
+        if (n <= 0) {
+            release_request(request);
+            if (n == HTTPD_SOCK_ERR_TIMEOUT) httpd_resp_send_408(req);
+            return ESP_FAIL;
+        }
+        received += n;
+    }
+    pthread_mutex_lock(&server->lock);
+    if (server->closing) {
+        pthread_mutex_unlock(&server->lock);
+        release_request(request);
+        return ESP_FAIL;
+    }
+    server->next_id = server->next_id == INT32_MAX ? 1 : server->next_id + 1;
+    request->id = server->next_id;
+    server->pending = request;
+    pthread_mutex_unlock(&server->lock);
+
+    bool closing;
+    const bool answered = wait_answer(server, request, &closing);
+    esp_err_t err;
+    if (answered) {
+        err = send_response(req, request);
+    } else {
+        if (!closing) httpd_resp_send_408(req);
+        err = ESP_FAIL;
+    }
+    request->error = err;
+    atomic_store(&request->done, true);
+    release_request(request);
+    return err;
+}
 
 void dgx_tcl_http_server_free(dgx_tcl_http_server_t *server)
 {
@@ -741,21 +771,27 @@ dgx_tcl_status_t dgx_tcl_http_server_http_server_ws_send(dgx_tcl_call_t *call, d
         atomic_init(&job->refs, 2);
         atomic_init(&job->done, false);
         pthread_mutex_lock(&self->lock);
-        if (!ws_find(self, client) || self->pending || self->closing) {
+        if (!ws_find(self, client) || self->closing) {
             pthread_mutex_unlock(&self->lock);
             free(job);
             return extra_error(call, ESP_ERR_INVALID_STATE);
         }
-        job->next = self->ws_jobs;
-        self->ws_jobs = job;
+        ws_job_t **last = &self->ws_jobs;
+        while (*last) last = &(*last)->next;
+        *last = job;
+        /* The task of the server is in wait_answer() while a request is pending: wake it there. */
+        const bool pending = self->pending != NULL;
+        if (pending) xSemaphoreGive(self->pending->ready);
         pthread_mutex_unlock(&self->lock);
-        esp_err_t err = httpd_queue_work(self->handle, ws_send_work, job);
+        esp_err_t err = pending ? ESP_OK : httpd_queue_work(self->handle, ws_send_queued, self);
         if (err != ESP_OK) {
             pthread_mutex_lock(&self->lock);
-            ws_unlink(self, job);
+            const bool mine = ws_unlink(self, job);
             pthread_mutex_unlock(&self->lock);
-            free(job);
-            return extra_error(call, err);
+            if (mine) {
+                free(job);
+                return extra_error(call, err);
+            }
         }
         call->state = (uintptr_t)job;
     }

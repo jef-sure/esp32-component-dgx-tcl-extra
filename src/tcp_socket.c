@@ -16,6 +16,7 @@ struct dgx_tcl_tcp_socket {
     atomic_bool cancel_connect;
     bool listening;
     bool eof;
+    int error; /* an error that came after some bytes had passed, for the next read or write */
     unsigned generation;
 };
 
@@ -50,6 +51,7 @@ static void close_socket(dgx_tcl_tcp_socket_t *sock)
     if (fd >= 0) close(fd);
     sock->listening = false;
     sock->eof = false;
+    sock->error = 0;
     ++sock->generation;
 }
 
@@ -164,6 +166,21 @@ static dgx_tcl_status_t wait_begin(dgx_tcl_call_t *call, dgx_tcl_tcp_socket_t *s
     return DGX_TCL_OK;
 }
 
+/* The bytes that passed before an error are the result of the call, and the error is that of the next one. */
+static bool socket_failed(dgx_tcl_tcp_socket_t *sock, const socket_wait_t *wait, int error)
+{
+    if (!wait->transferred) return true;
+    sock->error = error;
+    return false;
+}
+
+static int take_error(dgx_tcl_tcp_socket_t *sock)
+{
+    int error = sock->error;
+    sock->error = 0;
+    return error;
+}
+
 static void wait_end(dgx_tcl_call_t *call) {free((void *)call->state); call->state = 0;}
 
 static bool wait_valid(dgx_tcl_call_t *call, dgx_tcl_tcp_socket_t *sock)
@@ -213,16 +230,23 @@ dgx_tcl_status_t dgx_tcl_tcp_socket_tcp_socket_read(dgx_tcl_call_t *call, dgx_tc
         if (count < 0) return extra_error(call, ESP_ERR_INVALID_ARG);
         if (!count) return dgx_tcl_return_bytes(call, NULL, 0);
         if (self->listening) return extra_error(call, ESP_ERR_INVALID_STATE);
+        int error = take_error(self);
+        if (error) return extra_socket_error(call, error);
         dgx_tcl_status_t status = wait_begin(call, self, timeout, count);
         if (status != DGX_TCL_OK) return status;
     }
     if (!wait_valid(call, self)) {wait_end(call); return extra_error(call, ESP_ERR_INVALID_STATE);}
     socket_wait_t *wait = (socket_wait_t *)call->state;
+    bool failed = false;
     int n = recv(atomic_load(&self->fd), wait->bytes + wait->transferred, count - wait->transferred, 0);
     if (n > 0) wait->transferred += n;
     else if (!n) self->eof = true;
-    else if (!extra_socket_would_block(errno)) {int error = errno; wait_end(call); return extra_socket_error(call, error);}
-    if (!self->eof && wait->transferred < (size_t)count && esp_timer_get_time() < wait->deadline) return dgx_tcl_wait_ms(call, 1);
+    else if (!extra_socket_would_block(errno)) {
+        int error = errno;
+        if (socket_failed(self, wait, error)) {wait_end(call); return extra_socket_error(call, error);}
+        failed = true;
+    }
+    if (!self->eof && !failed && wait->transferred < (size_t)count && esp_timer_get_time() < wait->deadline) return dgx_tcl_wait_ms(call, 1);
     dgx_tcl_status_t status = dgx_tcl_return_bytes(call, wait->bytes, wait->transferred);
     wait_end(call);
     return status;
@@ -235,15 +259,22 @@ dgx_tcl_status_t dgx_tcl_tcp_socket_tcp_socket_write(dgx_tcl_call_t *call, dgx_t
         if (data.len > INT32_MAX) return extra_error(call, ESP_ERR_INVALID_ARG);
         if (!data.len) return dgx_tcl_return_int(call, 0);
         if (self->listening) return extra_error(call, ESP_ERR_INVALID_STATE);
+        int error = take_error(self);
+        if (error) return extra_socket_error(call, error);
         dgx_tcl_status_t status = wait_begin(call, self, timeout, 0);
         if (status != DGX_TCL_OK) return status;
     }
     if (!wait_valid(call, self)) {wait_end(call); return extra_error(call, ESP_ERR_INVALID_STATE);}
     socket_wait_t *wait = (socket_wait_t *)call->state;
+    bool failed = false;
     int n = send(atomic_load(&self->fd), data.data + wait->transferred, data.len - wait->transferred, 0);
     if (n > 0) wait->transferred += n;
-    else if (n < 0 && !extra_socket_would_block(errno)) {int error = errno; wait_end(call); return extra_socket_error(call, error);}
-    if (wait->transferred < data.len && esp_timer_get_time() < wait->deadline) return dgx_tcl_wait_ms(call, 1);
+    else if (n < 0 && !extra_socket_would_block(errno)) {
+        int error = errno;
+        if (socket_failed(self, wait, error)) {wait_end(call); return extra_socket_error(call, error);}
+        failed = true;
+    }
+    if (!failed && wait->transferred < data.len && esp_timer_get_time() < wait->deadline) return dgx_tcl_wait_ms(call, 1);
     dgx_tcl_status_t status = dgx_tcl_return_int(call, wait->transferred);
     wait_end(call);
     return status;

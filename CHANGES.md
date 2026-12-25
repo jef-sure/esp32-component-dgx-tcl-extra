@@ -1,12 +1,26 @@
 # Changes
 
-## 0.1.2 - Unreleased
+## 0.2.0 - Unreleased
+
+DGX 0.13 is needed. It renames most of its drawing commands: `dgx text` is now `dgx text draw`, `dgx copy` is
+`dgx vscreen copy`. Scripts that draw have to be changed with it; the commands of this component keep their names.
 
 Changed:
 
+- `stop` of `i2s_rx` no longer makes the waiting `read` fail: `read` returns the frames recorded before the stop.
+- `http_server ws_send` sends its message also while an HTTP request waits for its answer. It failed with
+  `ESP_ERR_INVALID_STATE` before.
+- Lessons 12 and 18 of `examples/s3_tutorial_screen` use the names of DGX 0.13.
 - The sound lessons of `examples/s3_tutorial`: lesson 14 plays a tune written as notes through `mixer`, with a bell over
   it on BOOT, and lesson 15 a WAV file of a pack of files, which `idf.py res-flash` replaces without the program.
 - The manifest has tags and the links to the documentation and the issues, for the search of the registry.
+
+Fixed:
+
+- `http_server ws_send` called while the body of an HTTP request was arriving waited until that request ran out of
+  time, for the script could not answer it meanwhile.
+- When a connection broke in the middle of `read` of `tcp_socket`, the bytes already received were lost, and `write` did
+  not tell how many had gone. They return them and their number now, and the next call raises the error.
 
 ## 0.1.1 - 2026-12-24
 
