@@ -16,7 +16,7 @@ foreach bits {16 32} {
     }
 }
 # A long read on one receiver must not hold up another receiver.
-i2s_rx create long_mic -bclk 25 -ws 26 -din 27 -rate 8000 -slot left
+i2s_rx create long_mic -bclk 4 -ws 5 -din 15 -rate 8000 -slot left
 i2s_rx create mic -bclk 21 -ws 18 -din 16
 try {
     after 0 {set long_bytes [long_mic read 8000 -timeout 3000]}
