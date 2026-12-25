@@ -21,7 +21,7 @@ set bytes [sensor read 6]
 
 ```sh
 idf.py create-project fade && cd fade
-idf.py add-dependency "jef-sure/dgx-tcl-extra^0.1.0"
+idf.py add-dependency "jef-sure/dgx-tcl-extra^0.2.0"
 echo "CONFIG_DGX_ENABLE_TCL=y" > sdkconfig.defaults
 ```
 

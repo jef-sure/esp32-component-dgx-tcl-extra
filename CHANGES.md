@@ -1,6 +1,6 @@
 # Changes
 
-## 0.2.0 - Unreleased
+## 0.2.0 - 2026-12-25
 
 DGX 0.13 is needed. It renames most of its drawing commands: `dgx text` is now `dgx text draw`, `dgx copy` is
 `dgx vscreen copy`. Scripts that draw have to be changed with it; the commands of this component keep their names.
