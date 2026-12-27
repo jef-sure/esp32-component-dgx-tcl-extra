@@ -2,7 +2,7 @@
 
 [Русская версия](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/test/firmware/README-ru.md)
 
-The default build checks that constructors reject bad arguments and that an object can be created again after a failed attempt. It also checks buffers, the chip information, and NVS entries in the `dgx_extra_test` namespace: write, read, reopen and erase.
+The default build checks that constructors reject bad arguments and that an object can be created again after a failed attempt. It also checks buffers, `json`, `crypto`, the chip information, the watchdog while it is fed, the RTC memory, and NVS entries in the `dgx_extra_test` namespace: write, read, reopen and erase.
 
 ## Building for every chip
 
@@ -114,6 +114,28 @@ idf.py -B build-all -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.all -D DGX_EXTRA_
 ```
 
 With only the GPIO17 → GPIO16 jumper, use `DGX_EXTRA_PAIR_LOOPBACK=ON` instead of `DGX_EXTRA_LOOPBACK=ON`.
+
+## DS18B20
+
+With `sdkconfig.ds18b20.defaults` the test checks the arguments of the constructor. Set `DGX_EXTRA_DS18B20_TEST_PIN` to the GPIO of a line with one or more sensors, and it finds them, measures twenty times by all of them and once by each. When it passes, it prints `DS18B20 hardware checks passed`.
+
+## ESP-NOW
+
+With `sdkconfig.esp_now.defaults` the test checks addresses, peers, a broadcast, a packet nobody confirms, and creating the object again. With `sdkconfig.wifi.defaults` as well, it destroys `wifi_station` and `esp_now` in both orders.
+
+Two boards check the radio. Both run the same firmware: they find each other, exchange 100 packets of 250 bytes at the same time and then encrypted ones. Each prints `ESP-NOW pair checks passed`.
+
+```sh
+idf.py -B build-now -D IDF_TARGET=esp32 -D SDKCONFIG=build-now/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.esp_now.defaults" -D DGX_EXTRA_SCRIPT=esp_now_pair -p PORT build flash monitor
+```
+
+## Restart, watchdog and deep sleep
+
+This firmware restarts the board, lets the watchdog expire and sleeps for two seconds, and after each start checks the reason and the bytes in the RTC memory. It needs a chip that has that memory. The last start prints `Power cycle checks passed`.
+
+```sh
+idf.py -B build-power -D IDF_TARGET=esp32 -D SDKCONFIG=build-power/sdkconfig -D DGX_EXTRA_SCRIPT=power_cycle -p PORT build flash monitor
+```
 
 ## External network
 

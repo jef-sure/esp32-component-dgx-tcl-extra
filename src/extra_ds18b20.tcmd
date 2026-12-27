@@ -1,0 +1,8 @@
+prefix dgx_tcl_ds18b20_
+include extra_priv.h
+type ds18b20 {dgx_tcl_ds18b20_t *} dgx_tcl_ds18b20_free
+class ds18b20 ds18b20
+constructor ds18b20 {-pin int -1} {-resolution int 12} {-pullup bool 1}
+instance ds18b20 search
+instance ds18b20 read {address any {}}
+instance ds18b20 read_all

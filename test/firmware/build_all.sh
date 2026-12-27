@@ -13,7 +13,7 @@ fi
 periph="sdkconfig.defaults;sdkconfig.rgb.defaults;sdkconfig.pcnt.defaults;sdkconfig.rmt_tx.defaults"
 periph+=";sdkconfig.rmt_rx.defaults;sdkconfig.modbus_rtu.defaults;sdkconfig.rs485.defaults;sdkconfig.twai.defaults"
 periph+=";sdkconfig.mcpwm.defaults;sdkconfig.i2s_tx.defaults;sdkconfig.i2s_rx.defaults;sdkconfig.pwm_audio.defaults"
-periph+=";sdkconfig.synth.defaults;sdkconfig.usb_hid.defaults"
+periph+=";sdkconfig.synth.defaults;sdkconfig.usb_hid.defaults;sdkconfig.ds18b20.defaults"
 # the touch set needs ESP-IDF 5.5
 version=$(idf.py --version)
 if [[ ! $version =~ v5\.[0-4] ]]; then
@@ -21,7 +21,7 @@ if [[ ! $version =~ v5\.[0-4] ]]; then
 fi
 net="sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.network.defaults;sdkconfig.http_client.defaults"
 net+=";sdkconfig.mqtt.defaults;sdkconfig.tcp_socket.defaults;sdkconfig.udp_socket.defaults;sdkconfig.http_ws.defaults"
-net+=";sdkconfig.websocket_client.defaults;sdkconfig.modbus_tcp.defaults"
+net+=";sdkconfig.websocket_client.defaults;sdkconfig.modbus_tcp.defaults;sdkconfig.esp_now.defaults"
 ble="sdkconfig.defaults;sdkconfig.ble_gatt.defaults;sdkconfig.ble_client.defaults"
 
 for group in periph net ble; do

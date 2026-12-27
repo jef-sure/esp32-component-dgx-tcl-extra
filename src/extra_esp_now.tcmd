@@ -1,0 +1,13 @@
+prefix dgx_tcl_esp_now_
+include extra_priv.h
+type esp_now {dgx_tcl_esp_now_t *} dgx_tcl_esp_now_free
+class esp_now esp_now
+constructor esp_now {-channel int 0} {-queue int 8} {-notify bool 0}
+instance esp_now mac
+instance esp_now channel
+instance esp_now add_peer {mac any} {-key bytes {}}
+instance esp_now remove_peer {mac any}
+instance esp_now send {mac any} {data bytes} {-timeout int 1000}
+instance esp_now receive {-timeout int 0}
+instance esp_now lost
+callback esp_now on_packet count

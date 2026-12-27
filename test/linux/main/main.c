@@ -22,6 +22,7 @@ void app_main(void)
         MODULE(unconnected), MODULE(storage), MODULE(uart_loopback), MODULE(pair), MODULE(port_errors), MODULE(cut_wire),
         MODULE(network), MODULE(mqtt), MODULE(outside), MODULE(peripherals), MODULE(silence), MODULE(sound_i2s),
         MODULE(sound_pwm), MODULE(pack), MODULE(mixer), MODULE(mixer_i2s), MODULE(mixer_pwm),
+        MODULE(thermometers), MODULE(esp_now_pair), MODULE(restart), MODULE(watchdog), MODULE(deep_sleep),
     };
     static dgx_tcl_memory_t memory = DGX_TCL_MEMORY_HEAP(16 * 1024 * 1024);
     static dgx_tcl_t tcl;

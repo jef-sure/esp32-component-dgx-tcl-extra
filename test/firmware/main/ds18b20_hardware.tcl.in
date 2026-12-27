@@ -1,0 +1,19 @@
+# At least one DS18B20 on GPIO @DGX_EXTRA_DS18B20_TEST_PIN@, at the temperature of a room or a hand.
+ds18b20 create line -pin @DGX_EXTRA_DS18B20_TEST_PIN@
+set found [line search]
+puts "sensors: $found"
+if {![llength $found]} {error "no DS18B20"}
+for {set i 0} {$i < 20} {incr i} {
+    set all [line read_all]
+    puts $all
+    if {[dict size $all] != [llength $found]} {error "a sensor is lost"}
+    dict for {address celsius} $all {
+        if {$celsius < 0 || $celsius > 50} {error "$address: $celsius"}
+    }
+}
+foreach address $found {
+    if {abs([line read $address] - [dict get $all $address]) > 1} {error "read $address"}
+}
+if {[llength $found] == 1 && abs([line read] - [dict get $all [lindex $found 0]]) > 1} {error "read without an address"}
+line destroy
+puts "DS18B20 hardware checks passed"

@@ -26,11 +26,16 @@ tags:
   - twai
   - can
   - led-strip
+  - ds18b20
+  - onewire
   - touch
   - usb-hid
   - nvs
   - wifi
+  - esp-now
+  - deep-sleep
   - http
+  - json
   - websocket
   - mqtt
   - modbus

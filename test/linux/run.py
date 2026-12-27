@@ -47,7 +47,7 @@ class Ports:
             os.close(end)
 
 
-def run(program, test, last, **variables):
+def run(program, test, last, never=None, **variables):
     environment = {k: v for k, v in os.environ.items() if not k.startswith("DGX_UART")}
     environment |= {"TEST": test, "SDL_VIDEODRIVER": "dummy",
                     "DGX_ROMFS_DIR": os.path.join(os.path.dirname(program), "dgx_romfs"), **variables}
@@ -56,7 +56,7 @@ def run(program, test, last, **variables):
         text, code = done.stdout.decode(errors="replace"), done.returncode
     except subprocess.TimeoutExpired as late:
         text, code = (late.stdout or b"").decode(errors="replace"), "no end"
-    good = code == 0 and last in text
+    good = code == 0 and last in text and (never is None or never not in text)
     return good, f"{'PASS' if good else 'FAIL'} {test}" + ("" if good else f" ({code})\n{text}")
 
 
@@ -82,6 +82,16 @@ def cut_wire(program):
     for end in ends[1]:
         os.close(end)
     return result
+
+
+def in_the_air(program):
+    """Two programs with one script hear each other by ESP-NOW."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as free:
+        free.bind(("", 0))
+        port = str(free.getsockname()[1])
+    with ThreadPoolExecutor(2) as pool:
+        both = list(pool.map(lambda _: run(program, "esp_now_pair", "ESP-NOW pair checks passed", DGX_ESP_NOW=port), range(2)))
+    return all(good for good, _ in both), "\n".join(text for _, text in both)
 
 
 def wired(program, test, last, to):
@@ -231,15 +241,20 @@ def main():
     tests = [
         lambda: run(program, "mqtt", "MQTT destroy during connect checks passed"),  # the longest
         lambda: run(program, "unconnected", "Modbus RTU validation, timeout, broadcast, destroy and reopen checks passed"),
-        lambda: run(program, "storage", "NVS persistence prepared for next boot"),
+        lambda: run(program, "storage", "Power checks passed"),
         lambda: wired(program, "uart_loopback", "ALL UART LOOPBACK TESTS PASSED", [0]),
         lambda: wired(program, "pair", "PAIR DONE", [1, 0]),
         lambda: run(program, "port_errors", "PORT ERRORS DONE", DGX_UART1="/dev/no-such-port", DGX_UART2=os.path.abspath(__file__)),
         lambda: cut_wire(program),
-        lambda: run(program, "network", "WebSocket client loopback checks passed"),
+        lambda: run(program, "network", "ESP-NOW beside a station checks passed"),
         lambda: outside(program),
         lambda: run(program, "peripherals", "BLE client constructor, argument and scan checks passed", SDL_AUDIODRIVER="dummy"),
         lambda: run(program, "silence", "SILENCE DONE"),
+        lambda: run(program, "thermometers", "DS18B20 constructor checks passed", DGX_DS18B20="21.5 -10.125 85"),
+        lambda: in_the_air(program),
+        lambda: run(program, "restart", "before the restart", "after the restart"),
+        lambda: run(program, "watchdog", "the script has not fed the watchdog"),
+        lambda: run(program, "deep_sleep", "deep sleep ends the program", "still here"),
         lambda: run(program, "pack", "HTTP file of a pack checks passed", SDL_AUDIODRIVER="dummy"),
         lambda: run(program, "mixer", "Sounds and mixer checks passed", SDL_AUDIODRIVER="dummy"),
         lambda: sound(program, "sound_i2s", "SOUND I2S DONE", 2, range(1, 8001)),

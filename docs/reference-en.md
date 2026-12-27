@@ -28,17 +28,21 @@ Each class is a TclOO class: an object is made with `create name` or `new` and r
 
 ## Contents
 
-- Chip, memory and storage: [`esp info`](#esp-info), [`nvs`](#nvs), [`buffer`](#buffer)
-- Peripherals: [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`i2s_rx`](#i2s_rx), [`usb_hid_keyboard`](#usb_hid_keyboard)
-- Network: [`wifi_station`](#wifi_station), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
+- Chip, memory and storage: [`esp`](#esp), [`crypto`](#crypto), [`nvs`](#nvs), [`buffer`](#buffer)
+- Peripherals: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`i2s_rx`](#i2s_rx), [`usb_hid_keyboard`](#usb_hid_keyboard)
+- Network: [`wifi_station`](#wifi_station), [`esp_now`](#esp_now), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`json`](#json), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
 - Bluetooth: [`ble_server`](#ble_server), [`ble_service`](#ble_service), [`ble_characteristic`](#ble_characteristic), [`ble_client`](#ble_client)
 
 
-## esp info
+## esp
 
-A command that returns information about the chip, its memory and its flash.
+Information about the chip, restart, deep sleep, a watchdog, and bytes that outlive all of them.
 
 Always built.
+
+### esp info
+
+Returns information about the chip, its memory and its flash.
 
 On the `linux` target `chip` is `linux`, `mac` is the address of the first network interface of the computer, `flash_bytes` the size of the file ESP-IDF keeps the flash in, and `cpu_mhz` the highest clock of the processor. There is no PSRAM, and the sizes of the heap are numbers of ESP-IDF that never change.
 
@@ -66,6 +70,150 @@ Takes no arguments.
 **Waits:** no.
 
 **Errors:** the error of `esp_flash_get_size()` or `esp_efuse_mac_get_default()`, passed through.
+
+### esp restart
+
+```
+esp restart
+```
+
+Restarts the chip, after what the scripts have printed has gone out. The shutdown handlers of the program run, as with `esp_restart()`.
+
+**Returns:** never. On the `linux` target the program ends.
+
+### esp reset_reason
+
+```
+esp reset_reason
+```
+
+**Returns:** why the chip has started this time:
+
+| Value | Reason |
+| --- | --- |
+| `power_on` | the power was turned on |
+| `external` | the reset pin, on the chips that tell it from the power |
+| `restart` | `esp restart` or `esp_restart()` |
+| `panic` | an exception or `abort()` |
+| `watchdog` | `esp watchdog`, or the task watchdog of ESP-IDF |
+| `interrupt_watchdog`, `other_watchdog` | the other watchdogs of the chip |
+| `deep_sleep` | the end of a deep sleep |
+| `brownout` | the supply voltage fell too low |
+| `usb`, `jtag` | the USB peripheral or a debugger |
+| `unknown` | anything else |
+
+**Waits:** no.
+
+### esp deep_sleep
+
+```
+esp deep_sleep ?-time ms? ?-pins list? ?-level low|high? ?-pull boolean?
+```
+
+Puts the chip into deep sleep. RAM is lost: after waking up the program starts from the beginning. At least one of `-time` and `-pins` is needed.
+
+- `-time` (0): wakes the chip after so many milliseconds; 0: the time does not wake it.
+- `-pins` (empty): a list of GPIOs that wake it. Only some GPIOs of a chip can: 0, 2, 4, 12-15, 25-27 and 32-39 on the ESP32, 0 to 5 on the ESP32-C3.
+- `-level` (`low`): the level that wakes, on any of the pins. If a pin already has it, the chip wakes at once.
+- `-pull` (1): turns on the internal resistor of each pin that keeps the opposite level. `false` leaves the pins to resistors on the board.
+
+Wi-Fi and Bluetooth are not closed in order here: destroy their objects first, so the access point or the other device learns of it.
+
+**Returns:** never. On the `linux` target the program ends.
+**Errors:**
+- `ESP_ERR_INVALID_ARG` without a source of waking up, for a negative time, or for a pin that cannot wake the chip.
+- `ESP_ERR_NOT_SUPPORTED` for `-level low` with several pins on the ESP32, which can wake only when all of them are low; for `-pull false` on the ESP32-C2 and ESP32-C3 while `CONFIG_ESP_SLEEP_GPIO_ENABLE_INTERNAL_RESISTORS` is on, as it is by default; on a chip without deep sleep.
+- Errors of the `esp_sleep_enable_...` functions, passed through.
+
+### esp wakeup
+
+```
+esp wakeup
+```
+
+**Returns:** a dictionary with two keys. `causes` is a list of `timer`, `pins`, `touch` and `other`, `pins` a list of the GPIOs that woke the chip. Both are empty when the chip did not start from deep sleep.
+**Waits:** no.
+
+### esp watchdog
+
+```
+esp watchdog ms
+```
+
+Restarts the chip unless it is called again within `ms` milliseconds. Each call starts the count anew, and `esp watchdog 0` stops it. After such a restart `esp reset_reason` is `watchdog`. There is one watchdog for all the scripts of the program. It outlives the script that started it and the interpreter: an error that ends the script leaves nobody to feed it, and the chip restarts.
+
+The restart is immediate, without the shutdown handlers of the program.
+
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for a negative time; `ESP_ERR_NO_MEM`.
+
+### esp rtc_write
+
+```
+esp rtc_write data
+```
+
+Keeps `data` (bytes) in the RTC memory of the chip, in place of what was there. They survive deep sleep and a restart of any kind, but not a loss of power. The largest size is `CONFIG_DGX_TCL_EXTRA_RTC_BYTES`, 256 by default.
+
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_SIZE` for too many bytes; `ESP_ERR_NOT_SUPPORTED` on the ESP32-C2 and ESP32-C61, which have no such memory, or when the option is 0.
+
+### esp rtc_read
+
+```
+esp rtc_read
+```
+
+**Returns:** the bytes kept by `esp rtc_write`; empty when there are none. A checksum tells them from what the memory holds after the power is turned on. On the `linux` target they are gone when the program ends.
+**Waits:** no.
+**Errors:** `ESP_ERR_NOT_SUPPORTED`, as for `esp rtc_write`.
+
+## crypto
+
+SHA-256, HMAC-SHA-256 and random bytes.
+
+Always built. Works the same on the `linux` target.
+
+The words `data`, `key`, `a` and `b` are bytes. Text of ASCII characters will do; a character above U+00FF is an error of Tcl.
+
+### sha256
+
+```
+crypto sha256 data
+```
+
+**Returns:** the 32 bytes of the SHA-256 digest.
+**Waits:** no.
+**Errors:** `ESP_FAIL` when mbedTLS fails.
+
+### hmac
+
+```
+crypto hmac key data
+```
+
+**Returns:** the 32 bytes of HMAC-SHA-256 (RFC 2104) of `data` with `key`, which has any length but 0.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for an empty key; `ESP_FAIL` when mbedTLS fails.
+
+### equal
+
+```
+crypto equal a b
+```
+
+**Returns:** boolean, whether the bytes are the same. The time does not depend on where they differ, so it gives away nothing about a signature being checked.
+**Waits:** no.
+
+### random
+
+```
+crypto random count
+```
+
+**Returns:** `count` random bytes, 1 to 4096, from `esp_fill_random()`. They are fit for keys while Wi-Fi or Bluetooth is on; without a radio ESP-IDF calls them pseudo-random.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for a count out of range; `ESP_ERR_NO_MEM`.
 
 ## nvs
 
@@ -272,6 +420,69 @@ Adds the bytes of the range as unsigned values, modulo 2³². `-offset` defaults
 **Returns:** integer. The 32-bit sum is returned as a signed 32-bit value, so a sum of 2³¹ or more comes out negative.
 **Waits:** no.
 **Errors:** `ESP_ERR_INVALID_ARG` when `-offset` is outside the buffer, `-count` is below -1, or the range does not fit.
+
+## ds18b20
+
+DS18B20 thermometers on a 1-Wire line: one or many on one GPIO. The DS1822 and DS28EA00 are read the same way.
+
+Option: `CONFIG_DGX_TCL_EXTRA_DS18B20`.
+
+The sensors need three wires, the supply included: power taken from the data line is not supported. The line needs a pull-up resistor, 4.7 kΩ as a rule. The object works in the task shared by the buses, and interrupts of its core are off for up to 70 µs at a time while it does.
+
+On the `linux` target the environment variable `DGX_DS18B20` gives the temperatures of the sensors, `"21.5 -10.125"` for two of them; without it there are none.
+
+### Constructor
+
+```
+ds18b20 create name ?-option value? ...
+ds18b20 new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-pin` | integer | required | GPIO of the line. |
+| `-resolution` | integer | 12 | Bits of a measurement, 9 to 12: steps of 0.5, 0.25, 0.125 and 0.0625 °C. |
+| `-pullup` | boolean | 1 | Turn on the internal pull-up resistor. It is weak and does for one sensor on a short wire at most. |
+
+Errors: `ESP_ERR_INVALID_ARG` for a pin that is not an output or a resolution out of range; `ESP_ERR_NO_MEM`.
+
+### search
+
+```
+obj search
+```
+
+**Returns:** a list of the addresses of all devices on the line, each 16 hexadecimal digits beginning with the family: `28` for a DS18B20. Empty when nobody answers.
+**Waits:** yes, about 15 ms for each device. Not allowed in a light context.
+**Errors:**
+- `ESP_ERR_INVALID_STATE` when the line stays low, being shorted or without a pull-up; while another call of the object runs; or when the object is destroyed.
+- `ESP_ERR_INVALID_CRC` or `ESP_ERR_INVALID_RESPONSE` for three spoilt attempts in a row.
+- `ESP_ERR_INVALID_SIZE` for more than 64 devices.
+- `ESP_ERR_NO_MEM`.
+
+### read
+
+```
+obj read ?address?
+```
+
+Measures the temperature by the sensor with this address, or by the only sensor of the line when there is no address.
+
+**Returns:** a float, in degrees Celsius. 85.0 is also what a sensor holds after its power is turned on: it means that the supply was lost during the measurement.
+**Waits:** yes, for the measurement: 0.1 s at 9 bits and 0.2, 0.4 and 0.8 s at 10, 11 and 12. Not allowed in a light context.
+**Errors:** `ESP_ERR_NOT_FOUND` when no sensor answers; `ESP_ERR_INVALID_ARG` for an address with a wrong length or checksum; `ESP_ERR_NOT_SUPPORTED` for an address of another kind of device; `ESP_ERR_INVALID_CRC` for three spoilt readings in a row, or when several sensors answer a call without an address; `ESP_ERR_INVALID_STATE` as for `search`; `ESP_ERR_NO_MEM`.
+
+### read_all
+
+```
+obj read_all
+```
+
+Finds the thermometers of the line and measures by all of them at once.
+
+**Returns:** a dictionary from the addresses to the temperatures. Empty when there are none.
+**Waits:** as `search` and `read` together, once for all the sensors.
+**Errors:** those of `search`; `ESP_ERR_NOT_FOUND` or `ESP_ERR_INVALID_CRC` when a sensor found does not answer.
 
 ## adc
 
@@ -1939,6 +2150,115 @@ obj reason
 **Waits:** no.
 
 
+## esp_now
+
+ESP-NOW: packets of up to 250 bytes between chips with a Wi-Fi radio, without an access point.
+
+Option: `CONFIG_DGX_TCL_EXTRA_ESP_NOW`. Chips with Wi-Fi (`SOC_WIFI_SUPPORTED`).
+
+There can be one object. If the Wi-Fi driver is already started, by `wifi_station` or by the program, the object uses it; otherwise it starts the driver itself and stops it at `destroy`. A script that needs both creates `wifi_station` first: it cannot be created while `esp_now` has a driver of its own. They may be destroyed in any order. When `wifi_station` goes first, its driver works on until `esp_now` is destroyed.
+
+Both sides must be on one channel. The radio has a single channel, and once a station is connected it is that of the access point. While the object exists, the radio of a connected station listens all the time, as ESP-NOW does by default, and does not sleep between the beacons; with Bluetooth in the same program it shares the time with it.
+
+On the `linux` target programs of one computer hear each other when the environment variable `DGX_ESP_NOW` gives them the same UDP port. Without it nobody hears: a broadcast succeeds, and a packet to an address is not delivered. The channel is always 1.
+
+### Constructor
+
+```
+esp_now create name ?-option value? ...
+esp_now new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-channel` | integer | 0 | Wi-Fi channel; 0: the current one, which is 1 when the object starts the driver. |
+| `-queue` | integer | 8 | Packets that wait for `receive`, 1 to 256. |
+| `-notify` | boolean | 0 | Call `on_packet` for each packet. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` for a channel or a queue out of range.
+- `ESP_ERR_INVALID_STATE` when there is another `esp_now` object, or when a channel is asked for other than that of the access point the station is connected to.
+- `ESP_ERR_NO_MEM`; errors of the Wi-Fi driver, of ESP-NOW and of NVS, passed through.
+
+### mac
+
+```
+obj mac
+```
+
+**Returns:** the address of this chip that the others send to, as `aa:bb:cc:dd:ee:ff`.
+**Waits:** no.
+
+### channel
+
+```
+obj channel
+```
+
+**Returns:** integer: the channel the radio is on.
+**Waits:** no.
+
+### add_peer
+
+```
+obj add_peer mac ?-key bytes?
+```
+
+Adds a chip to send to; there can be 19. Packets are received from any chip, added or not. With `-key`, 16 bytes, packets to this chip are encrypted, and both sides add each other with the same key. The broadcast address `ff:ff:ff:ff:ff:ff` is there from the start.
+
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for a wrong address or length of the key; `ESP_ERR_ESPNOW_EXIST` for an address already added; `ESP_ERR_ESPNOW_FULL`.
+
+### remove_peer
+
+```
+obj remove_peer mac
+```
+
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for a wrong address; `ESP_ERR_ESPNOW_NOT_FOUND`.
+
+### send
+
+```
+obj send mac data ?-timeout ms?
+```
+
+Sends `data`, 1 to 250 bytes, to an address that has been added. `-timeout` (1000) is above 0. Calls from several scripts go out one after another.
+
+**Returns:** boolean, whether the radio of the other side confirmed the packet. It says nothing of the script there: it may have no `esp_now` object yet, a full queue or another key. A broadcast is confirmed by nobody, so for it 1 means only that it was sent.
+**Waits:** yes, for the confirmation. Not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for a wrong address, size or timeout; `ESP_ERR_ESPNOW_NOT_FOUND` for an address not added; `ESP_ERR_TIMEOUT`; `ESP_ERR_INVALID_STATE` when the object is destroyed during the wait; `ESP_ERR_NO_MEM` and other errors of `esp_now_send()`.
+
+### receive
+
+```
+obj receive ?-timeout ms?
+```
+
+Takes one packet from the queue.
+
+**Returns:** a dictionary with keys `from` (the address of the sender), `broadcast` (1 for a packet to everyone, 0 for one to this chip), `rssi` (dBm) and `data` (bytes). Empty when no packet comes before the timeout.
+**Waits:** `-timeout` (0): 0 checks once, -1 waits without a limit. A non-zero timeout is not allowed in a light context.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_INVALID_STATE` when the object is destroyed during the wait; `ESP_ERR_NO_MEM`.
+
+### lost
+
+```
+obj lost
+```
+
+**Returns:** integer: the packets received and dropped since the object was created, for a full queue or a lack of memory.
+**Waits:** no.
+
+### on_packet (callback)
+
+```
+method on_packet count
+```
+
+Called in the task of the interpreter for each packet put in the queue, when the object was created with `-notify true`. `count` is the number of packets that wait. The callback takes them with `my receive`. A subclass defines the method. If the message ring of the interpreter is full, the notification is lost and the packet stays in the queue.
+
 ## http_server
 
 An HTTP server on `esp_http_server` that passes every request to the script, which does its own routing. One request is handled at a time: the server task holds a request until the script answers it or `-request_timeout` expires. With WebSocket support the same server also accepts WebSocket connections on one path.
@@ -2185,6 +2505,116 @@ obj synced
 **Returns:** boolean: true once the clock has been synchronized since the object was created. It stays true.
 **Waits:** no.
 
+
+## json
+
+Reads JSON (RFC 8259) without making a tree of it in memory, and writes it with the types the script names.
+
+Always built. Works the same on the `linux` target.
+
+In the commands that read, `text` is one whole JSON value, with white space around it or not, and `path` the way to a value inside it: the key of a member for an object, the number of an element from 0 for an array. Without a path the command takes the whole value. If an object has the same key twice, the last one counts.
+
+`text` may be the bytes a network command returned: bytes that are well-formed UTF-8 are read as UTF-8. Any other value is read as the text it is. The strings and keys the writing commands get are read the same way.
+
+Each reading command checks the whole text first. Its errors have an `-errorcode` of their own:
+
+- `{JSON SYNTAX n}` when the text is not JSON; `n` is the byte, from 0, where it stops being so. A text cut short gives it too.
+- `{JSON DEPTH n}` when more than 64 arrays and objects are open at once.
+- `{JSON NOTFOUND n}` when the path leads nowhere; `n` is the number, from 0, of the path element that was not found.
+
+### get
+
+```
+json get text ?key ...?
+```
+
+**Returns:** the value at the path:
+
+| JSON | Result |
+| --- | --- |
+| string | its text, the escapes decoded; `\u0000` becomes a NUL character, half of a surrogate pair U+FFFD |
+| number | the number as it is written, no digit lost |
+| `true`, `false` | 1, 0 |
+| `null` | the empty string |
+| object, array | its JSON text, for the commands of `json` to read |
+
+Arithmetic takes a number as any other in Tcl: an integer outside 32 bits is the error `integer overflow`, and a float is rounded to about 7 digits.
+
+**Waits:** no.
+**Errors:** `JSON SYNTAX`, `JSON DEPTH`, `JSON NOTFOUND`; `ESP_ERR_NO_MEM`.
+
+### items
+
+```
+json items text ?key ...?
+```
+
+**Returns:** one level of an array or an object, each value as `get` returns it: for an array the list of its elements, for an object a dictionary of its members. The empty string for an empty one.
+**Waits:** no.
+**Errors:** as `get`, and `{JSON TYPE 0}` when the value is neither an array nor an object.
+
+### type
+
+```
+json type text ?key ...?
+```
+
+**Returns:** one of `object`, `array`, `string`, `number`, `bool`, `null`.
+**Waits:** no.
+**Errors:** `JSON SYNTAX`, `JSON DEPTH`, `JSON NOTFOUND`.
+
+### exists
+
+```
+json exists text ?key ...?
+```
+
+**Returns:** boolean, whether the path leads to a value; a `null` is one.
+**Waits:** no.
+**Errors:** `JSON SYNTAX`, `JSON DEPTH`.
+
+### value
+
+```
+json value string|number|bool|json value
+```
+
+Makes the JSON text of one value:
+
+| Type | What `value` is |
+| --- | --- |
+| `string` | text |
+| `number` | a number as JSON writes it: `5`, `-2.5`, `1e+20`; not `0x10`, `.5`, `Inf` or `NaN` |
+| `bool` | a Tcl boolean |
+| `json` | JSON text, such as `null` or the result of another command of `json`; it is checked |
+
+**Returns:** text of ASCII characters only: the others are written as `\uXXXX`, those past U+FFFF as a surrogate pair.
+**Waits:** no.
+**Errors:** `{JSON NUMBER n}` for what is not a number of JSON; `JSON SYNTAX` and `JSON DEPTH` for the type `json`; the error of Tcl for what is not a boolean; `ESP_ERR_NO_MEM`.
+
+### array
+
+```
+json array string|number|bool|json values
+```
+
+Makes an array of the elements of the list `values`, all of one type. Values of several types go in as `json`: `json array json [list [json value string a] 1]`.
+
+**Returns:** text, as `value`.
+**Waits:** no.
+**Errors:** as `value`.
+
+### object
+
+```
+json object ?key type value ...?
+```
+
+Makes an object of the members given, in their order. The types are those of `value`, written whole. Keys are not compared: a key given twice is written twice.
+
+**Returns:** text, as `value`.
+**Waits:** no.
+**Errors:** as `value`; `{JSON MEMBERS n}` when the words do not come in threes, `n` being their number; `{JSON TYPE n}` for an unknown type, `n` being the number of the word from 0.
 
 ## http_client
 

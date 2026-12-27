@@ -1,5 +1,23 @@
 # Changes
 
+## 0.2.1 - Unreleased
+
+Added:
+
+- `json`: `get`, `items`, `type` and `exists` read a value of a JSON text by its path, `object`, `array` and `value` write
+  JSON with the types the script names. The bytes of an HTTP answer or an MQTT message are read as UTF-8, and a number too
+  long for Tcl keeps all its digits.
+- `esp restart`, `esp reset_reason`, `esp deep_sleep` with a time and pins to wake the chip, `esp wakeup`, and
+  `esp watchdog`, which restarts the chip when the scripts stop calling it. `esp rtc_write` and `esp rtc_read` keep up to
+  256 bytes through sleep and restarts (`CONFIG_DGX_TCL_EXTRA_RTC_BYTES`).
+- `crypto`: SHA-256, HMAC-SHA-256, a comparison that takes the same time whatever differs, and random bytes.
+- `ds18b20` (`CONFIG_DGX_TCL_EXTRA_DS18B20`): DS18B20 thermometers on a 1-Wire line. Only the script that called waits
+  for a measurement, and one measurement serves all the sensors of the line.
+- `esp_now` (`CONFIG_DGX_TCL_EXTRA_ESP_NOW`): packets between chips without an access point, plain and encrypted, beside
+  `wifi_station` too.
+- On the `linux` target `ds18b20` reads the temperatures the variable `DGX_DS18B20` gives, and programs with the same
+  `DGX_ESP_NOW` hear each other by `esp_now`.
+
 ## 0.2.0 - 2026-12-25
 
 DGX 0.13 is needed. It renames most of its drawing commands: `dgx text` is now `dgx text draw`, `dgx copy` is

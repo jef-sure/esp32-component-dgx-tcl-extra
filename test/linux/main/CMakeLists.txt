@@ -3,19 +3,25 @@ idf_component_register(SRCS "main.c" ${shared}/network_fixture.c ${shared}/mqtt_
     PRIV_INCLUDE_DIRS ../../../host ../../../host/include PRIV_REQUIRES esp_partition esp_timer)
 # a module for each program of run.py, named by its first script
 dgx_tcl_need(unconnected.tcl ${shared}/uart_rs485_checks.tcl ${shared}/modbus_rtu_checks.tcl)
-dgx_tcl_need(storage.tcl ${shared}/nvs_checks.tcl)
+dgx_tcl_need(storage.tcl ${shared}/nvs_checks.tcl ${shared}/json_checks.tcl ${shared}/crypto_checks.tcl ${shared}/power_checks.tcl)
 dgx_tcl_need(${shared}/uart_loopback.tcl ${shared}/uart_only.tcl)
 dgx_tcl_need(pair.tcl ${shared}/uart_loopback.tcl ${shared}/pair_modbus_rtu.tcl pair_rs485.tcl)
 dgx_tcl_need(port_errors.tcl)
 dgx_tcl_need(cut_wire.tcl)
 dgx_tcl_need(network.tcl ${shared}/wifi_checks.tcl wifi_computer.tcl ${shared}/tcp_socket_checks.tcl ${shared}/udp_socket_checks.tcl ${shared}/modbus_tcp_checks.tcl
-    ${shared}/http_checks.tcl ${shared}/http_ws_checks.tcl ${shared}/http_client_checks.tcl ${shared}/websocket_client_checks.tcl)
+    ${shared}/http_checks.tcl ${shared}/http_ws_checks.tcl ${shared}/http_client_checks.tcl ${shared}/websocket_client_checks.tcl
+    ${shared}/esp_now_checks.tcl ${shared}/esp_now_station_checks.tcl)
 dgx_tcl_need(mqtt.tcl ${shared}/mqtt_checks.tcl ${shared}/mqtt_tcp_checks.tcl)
 dgx_tcl_need(outside.tcl)
 dgx_tcl_need(${shared}/peripherals.tcl ${shared}/adc_checks.tcl ${shared}/touch_checks.tcl ${shared}/pcnt_checks.tcl ${shared}/rmt_tx_checks.tcl
     ${shared}/rmt_rx_checks.tcl ${shared}/mcpwm_checks.tcl ${shared}/twai_checks.tcl ${shared}/usb_hid_keyboard_checks.tcl ${shared}/mdns_checks.tcl
     ${shared}/i2s_tx_checks.tcl ${shared}/i2s_rx_checks.tcl ${shared}/pwm_audio_checks.tcl ${shared}/ble_gatt_checks.tcl ${shared}/ble_client_checks.tcl)
 dgx_tcl_need(silence.tcl)
+dgx_tcl_need(thermometers.tcl ${shared}/ds18b20_checks.tcl)
+dgx_tcl_need(${shared}/esp_now_pair.tcl)
+dgx_tcl_need(restart.tcl)
+dgx_tcl_need(watchdog.tcl)
+dgx_tcl_need(deep_sleep.tcl)
 dgx_tcl_need(sound_i2s.tcl)
 dgx_tcl_need(sound_pwm.tcl)
 dgx_tcl_need(pack.tcl ${shared}/pack_checks.tcl ${shared}/i2s_wav_checks.tcl ${shared}/pwm_wav_checks.tcl ${shared}/http_file_checks.tcl)

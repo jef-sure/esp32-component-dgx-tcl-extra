@@ -4,6 +4,30 @@ menu "DGX Tcl Modules"
 # On the linux target the sets for the peripherals of a chip behave as on a board with nothing connected to its pins:
 # outputs are accepted, inputs give silence. I2S and PWM audio sound on the computer.
 
+config DGX_TCL_EXTRA_RTC_BYTES
+    int "Bytes a script keeps through deep sleep and a restart"
+    range 0 2048
+    default 256
+    help
+        The size of the buffer in RTC memory for esp rtc_write and
+        esp rtc_read. A program whose scripts have no esp command does not
+        take it. The ESP32-C2 and ESP32-C61 have no such memory.
+
+config DGX_TCL_EXTRA_DS18B20
+    bool "DS18B20 temperature sensors"
+    default n
+    help
+        Add the ds18b20 class: thermometers on a 1-Wire line, which takes
+        one GPIO with a pull-up resistor. No other component is needed.
+
+config DGX_TCL_EXTRA_ESP_NOW
+    bool "ESP-NOW"
+    depends on SOC_WIFI_SUPPORTED || IDF_TARGET_LINUX
+    default n
+    help
+        Add the esp_now class: packets of up to 250 bytes between chips
+        with a Wi-Fi radio, without an access point.
+
 config DGX_TCL_EXTRA_LED_STRIP
     bool "Addressable RGB LED strips"
     depends on SOC_RMT_SUPPORTED || IDF_TARGET_LINUX

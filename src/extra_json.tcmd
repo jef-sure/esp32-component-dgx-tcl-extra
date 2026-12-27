@@ -1,0 +1,9 @@
+prefix dgx_tcl_json_
+include extra_priv.h
+command json get {text value} {path args}
+command json items {text value} {path args}
+command json type {text value} {path args}
+command json exists {text value} {path args}
+command json value {type {enum string number bool json}} {value value}
+command json array {type {enum string number bool json}} {values list}
+command json object {members args}

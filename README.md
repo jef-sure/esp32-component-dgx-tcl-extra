@@ -75,7 +75,7 @@ The monitor shows `Tcl on esp32`. While the script waits in `after`, the `app_ma
 
 ## Building
 
-Each command set has its own option in menuconfig, under "DGX Tcl Modules", and is built only when enabled. With no options set, the firmware has chip information, NVS, buffers, ADC, PWM with the servo class, I²C, SPI and UART. Everything else, from addressable LEDs to BLE, is enabled by a `CONFIG_DGX_TCL_EXTRA_*` option named at the start of its section below. A set that needs a peripheral the chip lacks does not appear in the menu.
+Each command set has its own option in menuconfig, under "DGX Tcl Modules", and is built only when enabled. With no options set, the firmware has the `esp` commands (chip information, sleep, watchdog), `crypto`, `json`, NVS, buffers, ADC, PWM with the servo class, I²C, SPI and UART. Everything else, from addressable LEDs to BLE, is enabled by a `CONFIG_DGX_TCL_EXTRA_*` option named at the start of its section below. A set that needs a peripheral the chip lacks does not appear in the menu.
 
 Some sets need other components: the LEDs need `led_strip`, mDNS needs `mdns`, the USB keyboard `esp_tinyusb`, the mixer `jef-sure/fm-synthesizer`, and MQTT on ESP-IDF 6 needs `mqtt`, which moved out of the SDK there. There is no need to add them by hand. In this component's manifest each of these dependencies has a condition on the option of its set, and the component manager adds it only when the set is enabled. The manager of ESP-IDF 5.4 cannot read options in such conditions yet, so on 5.4 these components are always added, even when the set is off.
 
@@ -91,7 +91,7 @@ The `linux` target of ESP-IDF, 5.5 or later here, builds the program for the com
 - `http_server`, `http_client`, `websocket_client`, `mqtt_client`, `tcp_socket`, `udp_socket` and `modbus_tcp_client`, over the network of the computer;
 - `wifi_station`, with the network of the computer in place of a Wi-Fi one;
 - `i2s_tx`, `pwm_audio` and the `mixer` that plays through them, through its default audio device;
-- `nvs`, `buffer`, `clock` and `sntp`. The computer keeps its own time, so `sntp` asks no server and is synchronized at once.
+- `nvs`, `buffer`, `json`, `crypto`, `clock` and `sntp`. The computer keeps its own time, so `sntp` asks no server and is synchronized at once.
 
 The other sets behave as on a board with nothing connected to its pins. They check their arguments and raise the same errors as on a chip, and when an object is created the log tells what it is not connected to:
 
@@ -99,7 +99,11 @@ The other sets behave as on a board with nothing connected to its pins. They che
 - `adc` reads 0, `touch` 1000, `pcnt` counts 0 and `spi_device` receives zeros; `i2c_bus` finds no devices;
 - `rmt_rx` and `twai` receive nothing and wait for their timeout; `i2s_rx` records silence;
 - `ble_client` finds nobody, nobody connects to `ble_server`, and `usb_hid_keyboard` is never ready;
-- `mdns` does not announce the name.
+- `mdns` does not announce the name;
+- `ds18b20` finds the sensors whose temperatures the variable `DGX_DS18B20` gives, `"21.5 -10.125"` for two, and none without it;
+- `esp_now` is heard by the programs of the computer that have the same UDP port in the variable `DGX_ESP_NOW`, and by nobody without it.
+
+`esp restart` and `esp deep_sleep` end the program, and so does `esp watchdog` when nobody feeds it.
 
 The environment variable `DGX_UART<n>` names the serial port that stands for `-port n`: a USB adapter, or a pseudo-terminal of a program that plays the device.
 
@@ -125,7 +129,7 @@ Objects are made with `create name` or `new` and removed with `destroy`; Tcl cla
 
 Data going to hardware or the network and coming back is Tcl bytes, for example from `binary format`. NUL bytes and invalid UTF-8 pass unchanged.
 
-While a command waits, its script is paused and the other scripts and the program keep running. The waiting happens in tasks of the component: one shared by I²C, SPI, RS-485, the RMT transmitter and addressable LEDs; one for `i2s_tx` and `pwm_audio`; one per `mixer`; three network tasks with 8 KB of stack each, taking jobs from one queue; and one per I²S receiver. With three network tasks, a slow peer holds up other network operations only when three of them wait at once. The `-timeout ms` option limits the wait: `0` means "check and return at once" and `-1` means "wait without a limit" where the method allows it. Each method has its own default, given in its description. Most methods that wait for something that may never come, such as an event, a message or a datagram, do not wait by default: their timeout is 0, so a loop that waits for them must pass one.
+While a command waits, its script is paused and the other scripts and the program keep running. The waiting happens in tasks of the component: one shared by I²C, SPI, 1-Wire, RS-485, the RMT transmitter and addressable LEDs; one for `i2s_tx` and `pwm_audio`; one per `mixer`; three network tasks with 8 KB of stack each, taking jobs from one queue; and one per I²S receiver. With three network tasks, a slow peer holds up other network operations only when three of them wait at once. The `-timeout ms` option limits the wait: `0` means "check and return at once" and `-1` means "wait without a limit" where the method allows it. Each method has its own default, given in its description. Most methods that wait for something that may never come, such as an event, a message or a datagram, do not wait by default: their timeout is 0, so a loop that waits for them must pass one.
 
 Wrong options and value types known at build time are reported by the `dgx_tclc` compiler. Errors at run time, ESP-IDF driver errors included, are raised as Tcl errors with `-errorcode {ESP_ERR name number}`, and Modbus device exceptions with `{MODBUS name code}`:
 
@@ -137,7 +141,7 @@ try {
 }
 ```
 
-Some classes can report events on their own: UART on received bytes, MQTT on messages, BLE on a write to a characteristic. The object is created with `-notify true` (`-events true` for BLE), and a subclass defines `on_data`, `on_event` or `on_write`. Notifications go through the interpreter's message ring, so the program must create one with `dgx_tcl_ring_init()` and pass it in the `ring` field of the interpreter's configuration, as described in [the C API of DGX Tcl](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-c-api-en.md). A notification only says that something happened; the method fetches the data itself with an ordinary call through `my`. The tasks that post notifications must stop before `dgx_tcl_deinit()`, as DGX requires, so a program that ends the interpreter destroys its objects with `-notify true` first.
+Some classes can report events on their own: UART on received bytes, MQTT on messages, BLE on a write to a characteristic, ESP-NOW on packets. The object is created with `-notify true` (`-events true` for BLE), and a subclass defines `on_data`, `on_event`, `on_write` or `on_packet`. Notifications go through the interpreter's message ring, so the program must create one with `dgx_tcl_ring_init()` and pass it in the `ring` field of the interpreter's configuration, as described in [the C API of DGX Tcl](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-c-api-en.md). A notification only says that something happened; the method fetches the data itself with an ordinary call through `my`. The tasks that post notifications must stop before `dgx_tcl_deinit()`, as DGX requires, so a program that ends the interpreter destroys its objects with `-notify true` first.
 
 The pin numbers in the examples are for the ESP32, except `led_strip`, which uses the RGB LED of an ESP32-S3 board. The program and the scripts share buses, pins and peripherals. The program gives a script what it may use, or uses it after the Tcl objects are destroyed.
 
@@ -152,6 +156,45 @@ puts [dict get $chip mac]
 ```
 
 It holds the model (`chip`), the revision (`revision`, major × 100 + minor), the number of cores (`cores`), the current CPU clock (`cpu_mhz`), the flash and PSRAM sizes in bytes (`flash_bytes`, `psram_bytes`), the total and free internal 8-bit heap (`heap_internal_total`, `heap_internal_free`), the free PSRAM (`psram_free`) and the factory MAC address (`mac`).
+
+### Sleep, restart and watchdog
+
+A device on a battery measures, sends and sleeps. Deep sleep loses the RAM, and the program starts from the beginning when it ends, so what must be remembered goes to the RTC memory with `esp rtc_write`:
+
+```tcl
+set count [esp rtc_read]
+if {$count eq {}} {set count 0}
+incr count
+esp rtc_write $count
+puts "start $count after [esp reset_reason], woken by [dict get [esp wakeup] causes]"
+# ... measure and send ...
+esp deep_sleep -time 60000 -pins 33 -level low
+```
+
+This one wakes after a minute or when a button connects GPIO33 to the ground. `-pins` takes a list, from the GPIOs of the chip that can wake it; `-pull true`, the default, turns on the internal resistors that hold the other level. The memory keeps up to 256 bytes (`CONFIG_DGX_TCL_EXTRA_RTC_BYTES`) through sleep and restarts, until the power is lost; the ESP32-C2 and ESP32-C61 do not have it.
+
+`esp restart` restarts the chip. `esp watchdog ms` does it when it is not called again in time:
+
+```tcl
+while 1 {
+    esp watchdog 30000
+    poll_sensors
+    after 5000
+}
+```
+
+If `poll_sensors` hangs or the script ends with an error, the chip restarts 30 seconds after the last call, and `esp reset_reason` is `watchdog` then. `esp watchdog 0` stops the count.
+
+### Hashes, signatures and random bytes
+
+`crypto sha256 data` and `crypto hmac key data` return the 32 bytes of SHA-256 and HMAC-SHA-256, `crypto random count` returns random bytes, and `crypto equal a b` compares two signatures in a time that does not depend on them:
+
+```tcl
+binary scan [crypto hmac $secret $body] H* signature
+set nonce [crypto random 16]
+```
+
+### Settings and buffers
 
 `nvs` opens a namespace in the default NVS partition. `get_int`, `get_string` and `get_bytes` take a key and a value to return if the key is missing (0 or empty without one). `set_int`, `set_string` and `set_bytes` write, `erase` removes a key, and `commit` puts the changes in flash. Binary data, NUL bytes included, is stored with `set_bytes`. `-readonly true` opens the namespace for reading only. If the NVS partition cannot be initialized, the script gets the error.
 
@@ -173,6 +216,20 @@ ram destroy
 ```
 
 ## Peripherals
+
+### DS18B20 thermometers
+
+`ds18b20` (`CONFIG_DGX_TCL_EXTRA_DS18B20`) reads thermometers on a 1-Wire line. One GPIO is enough for all of them, with a resistor of 4.7 kΩ from it to 3.3 V; the sensors get their supply by a wire of its own.
+
+```tcl
+ds18b20 create line -pin 4
+puts [line read]                      ;# the only sensor of the line, 21.5
+dict for {address celsius} [line read_all] {
+    puts "$address: $celsius"         ;# 28ff641e821603e2: 21.5
+}
+```
+
+A measurement takes 0.8 s at 12 bits and 0.1 s at 9 (`-resolution`). Only the script that called waits for it, and `read_all` measures by all the sensors at once. `search` returns the addresses, and `read address` measures by one of them. Every reading has a checksum: a spoilt one is taken again, and after three in a row the script gets an error and not a wrong number.
 
 ### ADC and PWM
 
@@ -466,6 +523,33 @@ wifi destroy
 
 If the program has already created the default station interface `WIFI_STA_DEF`, the object attaches to it with `-attach true`. The script can then scan and read the state (except `reason`, which is always 0 there) while the program manages the connection; `connect` and `disconnect` work only on an interface the object owns. The program and the script agree between themselves on who scans when.
 
+### ESP-NOW
+
+`esp_now` (`CONFIG_DGX_TCL_EXTRA_ESP_NOW`, chips with Wi-Fi) sends packets of up to 250 bytes straight from chip to chip, without an access point and without connecting. A sensor on a battery is on the air for milliseconds this way:
+
+```tcl
+set gateway a0:b7:65:00:00:01         ;# what "radio mac" printed there
+esp_now create radio -channel 6
+radio add_peer $gateway
+if {![radio send $gateway "kitchen 21.5"]} {puts "not delivered"}
+radio destroy
+```
+
+The other side waits for packets:
+
+```tcl
+esp_now create radio -channel 6
+puts [radio mac]
+while 1 {
+    set packet [radio receive -timeout -1]
+    puts "[dict get $packet from]: [dict get $packet data], [dict get $packet rssi] dBm"
+}
+```
+
+`send` waits for the radio of the other side to confirm the packet and returns whether it did. The address `ff:ff:ff:ff:ff:ff` sends to everyone who listens and needs no `add_peer`. `add_peer mac -key bytes` encrypts the packets to one chip with a key of 16 bytes, which both sides give.
+
+Both sides must be on one channel. A gateway that passes the packets on to MQTT is connected to an access point and has its channel: `radio channel` tells which, and the sensors use it. It creates `wifi_station` first and `esp_now` after it.
+
 ### HTTP server
 
 `http_server` (`CONFIG_DGX_TCL_EXTRA_HTTP_SERVER`) accepts requests and passes them to the script, which does its own routing. The server handles one request at a time, in the task of `esp_http_server`.
@@ -574,6 +658,37 @@ The options are `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-username`, `-p
 - `error`: with `error_type`, `reason`, `tls_error` and `socket_error`.
 
 `lost` returns the number of lost events: messages too large or incomplete, and events that did not fit in the queue. With `-notify true`, a subclass gets `on_event type` and fetches the event with `my wait`. If the message ring is full, the notification is lost while the event stays in the queue.
+
+### JSON
+
+`json` reads the answers of HTTP services and the messages of MQTT and writes them. It is always built. A value is taken by its path, the keys of objects and the numbers of array elements from 0, and no tree of the text is made in memory:
+
+```tcl
+set body {{"main": {"temp": 21.5}, "days": [{"max": 24}, {"max": 19}]}}
+puts [json get $body main temp]            ;# 21.5
+puts [json get $body days 1 max]           ;# 19
+foreach day [json items $body days] {
+    puts [json get $day max]
+}
+if {[json exists $body wind]} {puts [json get $body wind]}
+```
+
+`get` returns a string without its quotes and escapes, a number as it is written, `true` and `false` as 1 and 0, and `null` as the empty string. An object or an array comes as its JSON text, which the same commands read further. `items` returns a list of the elements of an array, or a dictionary of the members of an object. `type` tells `object`, `array`, `string`, `number`, `bool` or `null`. The text is checked whole each time, so an answer cut short is an error `JSON SYNTAX` and not a part of the data.
+
+The integers of Tcl have 32 bits and its floats about 7 digits. A number that does not fit keeps all its digits as text, and only arithmetic on it is limited: for a time in milliseconds `expr` raises `integer overflow`, and `string range $time 0 end-3` makes seconds of it.
+
+When JSON is written, the script names the type of each value, since in Tcl the string `1` and the number `1` are the same:
+
+```tcl
+set report [json object \
+    room string "Kitchen" \
+    temp number 21.5 \
+    heating bool true \
+    history json [json array number {21.0 21.2 21.5}]]
+mq publish sensors/kitchen $report
+```
+
+This gives `{"room":"Kitchen","temp":21.5,"heating":true,"history":[21.0,21.2,21.5]}`. The types are `string`, `number`, `bool` and `json`, a value that is JSON already; `json value type value` makes one value. Characters outside ASCII are written as `\u041a`, so the result can go to any command that takes bytes, `-body` of `http_client` among them.
 
 ### TCP and UDP
 

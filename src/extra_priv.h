@@ -92,3 +92,9 @@ typedef struct dgx_tcl_sounds dgx_tcl_sounds_t;
 typedef struct dgx_tcl_mixer dgx_tcl_mixer_t;
 void dgx_tcl_sounds_free(dgx_tcl_sounds_t *sounds);
 void dgx_tcl_mixer_free(dgx_tcl_mixer_t *mixer);
+
+typedef struct dgx_tcl_ds18b20 dgx_tcl_ds18b20_t;
+void dgx_tcl_ds18b20_free(dgx_tcl_ds18b20_t *sensor);
+
+typedef struct dgx_tcl_esp_now dgx_tcl_esp_now_t;
+void dgx_tcl_esp_now_free(dgx_tcl_esp_now_t *radio);

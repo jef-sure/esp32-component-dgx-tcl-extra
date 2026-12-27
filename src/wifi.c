@@ -14,6 +14,7 @@
 #include "nvs_flash.h"
 #include "io.h"
 #include "extra_wifi_tcl.h"
+#include "wifi_share.h"
 
 struct dgx_tcl_wifi_station {
     esp_netif_t *netif;
@@ -33,6 +34,7 @@ struct dgx_tcl_wifi_station {
 
 static pthread_mutex_t wifi_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool station_in_use;
+static dgx_tcl_wifi_station_t *open_one;
 
 static void wifi_started(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -79,6 +81,7 @@ static void close_station(dgx_tcl_wifi_station_t *station)
     }
     if (station->worker) extra_io_release(station->worker);
     station_in_use = false;
+    open_one = NULL;
     free(station);
 }
 
@@ -88,6 +91,18 @@ void dgx_tcl_wifi_station_free(dgx_tcl_wifi_station_t *station)
     pthread_mutex_lock(&wifi_lock);
     close_station(station);
     pthread_mutex_unlock(&wifi_lock);
+}
+
+dgx_tcl_wifi_station_t *extra_wifi_station_share(void)
+{
+    pthread_mutex_lock(&wifi_lock);
+    dgx_tcl_wifi_station_t *station = open_one;
+    /* none left: its last user is closing it and waits for the lock */
+    unsigned refs = station ? atomic_load(&station->refs) : 0;
+    while (refs && !atomic_compare_exchange_weak(&station->refs, &refs, refs + 1)) {
+    }
+    pthread_mutex_unlock(&wifi_lock);
+    return refs ? station : NULL;
 }
 
 static esp_err_t open_station(dgx_tcl_wifi_station_t *station, bool attach)
@@ -165,7 +180,8 @@ dgx_tcl_status_t dgx_tcl_wifi_wifi_station_new(dgx_tcl_call_t *call, bool attach
         station->worker = extra_io_acquire_network();
         if (!station->worker) err = ESP_ERR_NO_MEM;
     }
-    if (err != ESP_OK) close_station(station);
+    if (err == ESP_OK) open_one = station;
+    else close_station(station);
     pthread_mutex_unlock(&wifi_lock);
     return err == ESP_OK ? dgx_tcl_return_instance(call, station) : extra_error(call, err);
 }

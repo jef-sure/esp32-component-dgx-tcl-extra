@@ -24,6 +24,12 @@ static const dgx_tcl_pcm_t pcm_sample = {
 #elif defined(DGX_EXTRA_BLE_PAIR_CLIENT)
 #define TEST_ASSET dgx_asset_ble_pair_client
 #define TEST_ASSET_SIZE dgx_asset_ble_pair_client_size
+#elif defined(DGX_EXTRA_SCRIPT_esp_now_pair)
+#define TEST_ASSET dgx_asset_esp_now_pair
+#define TEST_ASSET_SIZE dgx_asset_esp_now_pair_size
+#elif defined(DGX_EXTRA_SCRIPT_power_cycle)
+#define TEST_ASSET dgx_asset_power_cycle
+#define TEST_ASSET_SIZE dgx_asset_power_cycle_size
 #elif defined(DGX_EXTRA_WIFI_EXTERNAL)
 #define TEST_ASSET dgx_asset_wifi_external_config
 #define TEST_ASSET_SIZE dgx_asset_wifi_external_config_size

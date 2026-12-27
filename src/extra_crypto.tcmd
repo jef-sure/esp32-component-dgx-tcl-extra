@@ -1,0 +1,6 @@
+prefix dgx_tcl_crypto_
+include extra_priv.h
+command crypto sha256 {data bytes}
+command crypto hmac {key bytes} {data bytes}
+command crypto equal {a bytes} {b bytes}
+command crypto random {count int}

@@ -2,7 +2,7 @@
 
 [English version](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/test/firmware/README.md)
 
-В обычной сборке проверяются неверные аргументы конструкторов и возможность повторной попытки создания объекта после ошибки. Проверяются буфер, сведения о чипе и запись, чтение, повторное открытие и удаление записей NVS в пространстве имён `dgx_extra_test`.
+В обычной сборке проверяются неверные аргументы конструкторов и возможность повторной попытки создания объекта после ошибки. Проверяются буфер, `json`, `crypto`, сведения о чипе, сторожевой таймер, пока его вызывают, память RTC и запись, чтение, повторное открытие и удаление записей NVS в пространстве имён `dgx_extra_test`.
 
 ## Сборка для всех чипов
 
@@ -114,6 +114,28 @@ idf.py -B build-all -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.all -D DGX_EXTRA_
 ```
 
 С одной перемычкой GPIO17 → GPIO16 используйте `DGX_EXTRA_PAIR_LOOPBACK=ON` вместо `DGX_EXTRA_LOOPBACK=ON`.
+
+## DS18B20
+
+С `sdkconfig.ds18b20.defaults` проверяются аргументы конструктора. Если задать в `DGX_EXTRA_DS18B20_TEST_PIN` номер GPIO линии с одним или несколькими датчиками, проверка находит их, двадцать раз измеряет всеми сразу и по разу каждым. Успешный прогон выводит `DS18B20 hardware checks passed`.
+
+## ESP-NOW
+
+С `sdkconfig.esp_now.defaults` проверяются адреса, список чипов, отправка всем, пакет, который никто не подтвердил, и повторное создание объекта. Если добавить `sdkconfig.wifi.defaults`, `wifi_station` и `esp_now` удаляются в том и другом порядке.
+
+Радио проверяют две платы с одной и той же прошивкой: они находят друг друга, одновременно обмениваются 100 пакетами по 250 байт, а затем зашифрованными. Каждая выводит `ESP-NOW pair checks passed`.
+
+```sh
+idf.py -B build-now -D IDF_TARGET=esp32 -D SDKCONFIG=build-now/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.esp_now.defaults" -D DGX_EXTRA_SCRIPT=esp_now_pair -p PORT build flash monitor
+```
+
+## Перезапуск, сторожевой таймер и глубокий сон
+
+Эта прошивка перезапускает плату, даёт сторожевому таймеру сработать и спит две секунды, а после каждого запуска проверяет его причину и байты в памяти RTC. Нужен чип, у которого такая память есть. Последний запуск выводит `Power cycle checks passed`.
+
+```sh
+idf.py -B build-power -D IDF_TARGET=esp32 -D SDKCONFIG=build-power/sdkconfig -D DGX_EXTRA_SCRIPT=power_cycle -p PORT build flash monitor
+```
 
 ## Внешняя сеть
 

@@ -53,8 +53,3 @@ dgx_tcl_status_t dgx_tcl_esp_info(dgx_tcl_call_t *call)
     }
     return DGX_TCL_OK;
 }
-
-dgx_tcl_status_t dgx_tcl_extra_esp_init(dgx_tcl_t *tcl)
-{
-    return dgx_tcl_add_commands(tcl, &dgx_tcl_esp_commands, NULL);
-}
