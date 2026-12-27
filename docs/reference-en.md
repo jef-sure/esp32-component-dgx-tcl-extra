@@ -2416,7 +2416,7 @@ Withdraws a service added before.
 
 ## clock
 
-A command for the system time: reading it, formatting it and setting the time zone. It does not set the time; `sntp` or the program does.
+A command for the system time: reading it, formatting it, reading a time from text, moving it by days or months and setting the time zone. It does not set the time; `sntp` or the program does.
 
 Option: `CONFIG_DGX_TCL_EXTRA_CLOCK` (also adds `sntp`).
 
@@ -2441,6 +2441,59 @@ Formats `seconds` (an integer, seconds since 1970) with `strftime` of ESP-IDF. `
 **Returns:** text.
 **Waits:** no.
 **Errors:** `ESP_ERR_INVALID_ARG` for a NUL byte in the pattern or a time that cannot be converted; `ESP_ERR_INVALID_SIZE` when the result is longer than 128 bytes per pattern byte (plus one); `ESP_ERR_NO_MEM`.
+
+### clock scan
+
+```
+clock scan text -format pattern ?-gmt boolean?
+```
+
+The reverse of `clock format`: reads `text` by `pattern` and gives the seconds since 1970. `-gmt` (0) takes the time as UTC instead of the local time zone. The whole text has to match the pattern.
+
+| In the pattern | Reads |
+| --- | --- |
+| `%Y`, `%y` | the year, of four digits or of two: 69-99 are 1969-1999, 00-68 are 2000-2068 |
+| `%m`; `%b`, `%B`, `%h` | the month, 1-12; its English name, whole or the first three letters, in any case |
+| `%d`, `%e` | the day of the month |
+| `%H`, `%M`, `%S` | hours 0-23, minutes, seconds |
+| `%I`, `%p` | hours 1-12, `AM` or `PM` in any case |
+| `%F`, `%T`, `%R` | the same as `%Y-%m-%d`, `%H:%M:%S`, `%H:%M` |
+| `%a`, `%A` | the English name of the day of the week; it is not compared with the date |
+| `%z` | the offset from UTC: `Z`, `+01`, `+0100` or `+01:00`; it is used instead of the time zone and `-gmt` |
+| `%s` | seconds since 1970; the other fields are then ignored |
+| `%%` | a percent sign |
+| a space | any number of spaces, tabs and line ends, none too |
+
+Any other character stands for itself. Numbers may have fewer digits, and spaces before them.
+
+Without a date in the pattern it is today. Without the year it is this year, and with the day alone this month; a month or a day missing after a given year or month is the first. Missing hours, minutes and seconds are 0.
+
+When the clocks are moved back, one hour comes twice: `clock scan` gives the first one. A time that is skipped when they are moved forward is counted on from the time before the change: 02:30 becomes 03:30.
+
+**Returns:** integer: seconds since 1970-01-01 00:00:00 UTC.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when the text does not match the pattern or there is no such date; `ESP_ERR_NOT_SUPPORTED` for a conversion that is not in the table; `ESP_ERR_INVALID_SIZE` when the time does not fit in a 32-bit signed integer.
+
+### clock add
+
+```
+clock add seconds ?count unit ...? ?-gmt boolean?
+```
+
+Moves the time `seconds` by each `count` of `unit`, from left to right. `count` is an integer and may be negative; `unit` is `seconds`, `minutes`, `hours`, `days`, `weeks`, `months` or `years`, also without the `s`. `-gmt` (0) counts days, months and years in UTC instead of the local time zone.
+
+- Seconds, minutes and hours are added as they are.
+- Days, weeks, months and years move the date and keep the time of day, also when the clocks are moved in between: `1 day` may be 23 or 25 hours. A time that comes twice or is skipped on that date is taken as by `clock scan`.
+- A day that the month does not have becomes the last one of it: a month after 31 January is 28 or 29 February.
+
+```tcl
+set next [clock add [clock seconds] 1 week]
+set last_day [clock add [clock scan 2026-12-01 -format %F] 1 month -1 day]    ;# 2026-12-31
+```
+
+**Returns:** integer: seconds since 1970-01-01 00:00:00 UTC.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` for an unknown unit or a count without one; `ESP_ERR_INVALID_SIZE` when the time, also after a part of the words, does not fit in a 32-bit signed integer; a count that is not an integer.
 
 ### clock timezone
 

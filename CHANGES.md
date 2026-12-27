@@ -1,5 +1,14 @@
 # Changes
 
+## Unreleased
+
+Added:
+
+- `clock scan text -format pattern ?-gmt bool?` reads a date and time from text, the reverse of `clock format`: in the
+  local time zone, in UTC, or with the offset the text gives, as in `2026-12-27T14:30:00+01:00`.
+- `clock add seconds ?count unit ...?` moves a time by seconds, minutes, hours, days, weeks, months and years. From days
+  on the time of day stays when the clocks are moved, and a month after 31 January is the last day of February.
+
 ## 0.2.1 - 2026-12-27
 
 Added:

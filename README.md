@@ -597,7 +597,7 @@ ntp wait -timeout 20000
 puts [clock format [clock seconds] -format {%Y-%m-%d %H:%M:%S}]
 ```
 
-`clock seconds` returns seconds since the start of 1970, within the 32-bit integers of Tcl. `clock format seconds ?-format pattern? ?-gmt bool?` formats the time with `strftime` of ESP-IDF and accepts its formats. `clock timezone zone` sets the system time zone as a POSIX TZ string.
+`clock seconds` returns seconds since the start of 1970, within the 32-bit integers of Tcl. `clock format seconds ?-format pattern? ?-gmt bool?` formats the time with `strftime` of ESP-IDF and accepts its formats. `clock scan text -format pattern ?-gmt bool?` is the reverse: it reads a date and time from text, such as `clock scan "2026-12-27 18:30" -format {%Y-%m-%d %H:%M}`, and gives the seconds. `clock add seconds ?count unit ...?` moves a time, as in `clock add $now 1 month -1 day`; days, weeks, months and years keep the time of day when the clocks are moved. `clock timezone zone` sets the system time zone as a POSIX TZ string.
 
 `sntp` starts the system SNTP client with the server `-server`. There can be one client. `wait ?-timeout ms?` waits for the first synchronization, up to 15000 ms by default, and after it `synced` returns true. `destroy` stops the client; the system clock keeps running.
 
