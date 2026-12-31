@@ -1,4 +1,4 @@
-version: "0.2.2"
+version: "0.2.3"
 description: "Peripheral and network extensions for the Tcl interpreter of DGX"
 url: https://github.com/jef-sure/esp32-component-dgx-tcl-extra
 repository: https://github.com/jef-sure/esp32-component-dgx-tcl-extra.git
@@ -46,7 +46,7 @@ dependencies:
   idf:
     version: ">=5.4.0"
   jef-sure/dgx:
-    version: "^0.13.0"
+    version: "^0.13.7"
     require: public
   espressif/led_strip:
     version: "^3.0.3"

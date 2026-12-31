@@ -1,5 +1,23 @@
 # Changes
 
+## 0.2.3 - 2027-01-01
+
+`clock` counts past 2038. This version needs DGX 0.13.7.
+
+Added:
+
+- `clock tm seconds` gives the date and time as a structure of numbers, the `struct tm` of C with the names of its
+  members without `tm_`: `$t(hour)`, `$t(min)`, `$t(mday)`.
+- `clock milliseconds` and `clock microseconds`.
+- The option `-timezone zone` of `clock tm`, `format`, `scan` and `add` gives one call a time zone of its own, a POSIX TZ
+  string as `clock timezone` takes, and leaves the zone of the program as it is.
+
+Changed:
+
+- The seconds of `clock` are an `int64_t`, so times after 19 January 2038 work. All its commands take the years 0000 to
+  9999.
+- With `-gmt 1`, `%Z` in `clock format` gives `GMT`, and `%z` and `%s` follow UTC, not the time zone of the program.
+
 ## 0.2.2 - 2026-12-27
 
 Added:
