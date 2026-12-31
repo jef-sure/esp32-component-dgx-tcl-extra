@@ -1,7 +1,10 @@
 prefix dgx_tcl_clock_
 include extra_priv.h
 command clock seconds
-command clock format {seconds int} {-format any {%a %b %d %H:%M:%S %Z %Y}} {-gmt bool 0}
-command clock scan {text any} {-format any} {-gmt bool 0}
-command clock add {seconds int} {terms args} {-gmt bool 0}
+command clock milliseconds
+command clock microseconds
+command clock tm {seconds int64} {-gmt bool 0} {-timezone any {}}
+command clock format {seconds int64} {-format any {%a %b %d %H:%M:%S %Z %Y}} {-gmt bool 0} {-timezone any {}}
+command clock scan {text any} {-format any} {-gmt bool 0} {-timezone any {}}
+command clock add {seconds int64} {terms args} {-gmt bool 0} {-timezone any {}}
 command clock timezone {zone any}

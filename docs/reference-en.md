@@ -2426,29 +2426,87 @@ Option: `CONFIG_DGX_TCL_EXTRA_CLOCK` (also adds `sntp`).
 clock seconds
 ```
 
-**Returns:** integer: seconds since 1970-01-01 00:00:00 UTC from the system clock.
+**Returns:** `int64_t`: seconds since 1970-01-01 00:00:00 UTC from the system clock.
 **Waits:** no.
-**Errors:** `ESP_ERR_INVALID_SIZE` when the time does not fit in a 32-bit signed integer.
+**Errors:** none.
+
+The seconds are an [integer of 64 bits](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-reference-en.md#integers-of-64-bits), so the clock goes on after 19 January 2038, when 32 bits run out. The difference of two times is one too, and commands that take an integer, such as `after`, take it when it fits in 32 bits. A time that has been a text, read from a file for example, becomes a number again by `[int64_t $text]`; the commands of `clock` take it as it is.
+
+All of `clock` works with the years 0000 to 9999; a time outside them is `ESP_ERR_INVALID_SIZE`.
+
+### Time zones of clock
+
+`clock tm`, `format`, `scan` and `add` count in the time zone of the program, which `clock timezone` sets. An option gives one call another:
+
+- `-gmt 1`: UTC.
+- `-timezone zone`: a POSIX TZ string, as for `clock timezone`, or `UTC` or `GMT`, with a colon before it or without. An empty one is the zone of the program. The time zone of the program stays as it is, for other tasks too.
+
+```tcl
+set tokyo [clock tm [clock seconds] -timezone JST-9]
+puts [clock format [clock seconds] -timezone {EST5EDT,M3.2.0,M11.1.0} -format {%H:%M %Z}]
+```
+
+A chip has no database of time zones, so names such as `:Europe/Berlin` are refused. `ESP_ERR_INVALID_ARG` is the error for a string that is not a zone, and for both options in one call.
+
+### clock milliseconds, clock microseconds
+
+```
+clock milliseconds
+clock microseconds
+```
+
+The same moment as `clock seconds` in milliseconds or in microseconds. The system clock jumps when `sntp` or the program sets it; `uptime` is for measuring how long something takes.
+
+**Returns:** `int64_t`: milliseconds or microseconds since 1970-01-01 00:00:00 UTC.
+**Waits:** no.
+**Errors:** none.
+
+### clock tm
+
+```
+clock tm seconds ?-gmt boolean? ?-timezone zone?
+```
+
+The date and time as a structure of numbers, `struct tm` of C with its names without `tm_`.
+
+| Field | Meaning |
+| --- | --- |
+| `sec`, `min`, `hour` | seconds 0-60, minutes 0-59, hours 0-23 |
+| `mday` | the day of the month, 1-31 |
+| `mon` | months since January, 0-11 |
+| `year` | years since 1900: 126 is 2026 |
+| `wday` | days since Sunday, 0-6 |
+| `yday` | days since 1 January, 0-365 |
+| `isdst` | above 0 in summer time, 0 outside it, below 0 when it is not known |
+
+```tcl
+set t [clock tm [clock seconds]]
+puts [format "%02d:%02d, %d.%d.%d" $t(hour) $t(min) $t(mday) [expr {$t(mon) + 1}] [expr {$t(year) + 1900}]]
+```
+
+**Returns:** structure.
+**Waits:** no.
+**Errors:** `ESP_ERR_INVALID_SIZE` for a time outside the years 0000 to 9999; `ESP_ERR_INVALID_ARG` for one that cannot be converted.
 
 ### clock format
 
 ```
-clock format seconds ?-format pattern? ?-gmt boolean?
+clock format seconds ?-format pattern? ?-gmt boolean? ?-timezone zone?
 ```
 
-Formats `seconds` (an integer, seconds since 1970) with `strftime` of ESP-IDF. `-format` (`%a %b %d %H:%M:%S %Z %Y`) takes the conversions of `strftime`; an empty pattern gives an empty result. `-gmt` (0) formats in UTC instead of the local time zone.
+Formats `seconds` (an integer, seconds since 1970) with `strftime` of ESP-IDF. `-format` (`%a %b %d %H:%M:%S %Z %Y`) takes the conversions of `strftime`; an empty pattern gives an empty result. `%Z`, `%z` and `%s` follow the options of the zone.
 
 **Returns:** text.
 **Waits:** no.
-**Errors:** `ESP_ERR_INVALID_ARG` for a NUL byte in the pattern or a time that cannot be converted; `ESP_ERR_INVALID_SIZE` when the result is longer than 128 bytes per pattern byte (plus one); `ESP_ERR_NO_MEM`.
+**Errors:** `ESP_ERR_INVALID_ARG` for a NUL byte in the pattern or a time that cannot be converted; `ESP_ERR_INVALID_SIZE` for a time outside the years 0000 to 9999 or when the result is longer than 128 bytes per pattern byte (plus one); `ESP_ERR_NO_MEM`.
 
 ### clock scan
 
 ```
-clock scan text -format pattern ?-gmt boolean?
+clock scan text -format pattern ?-gmt boolean? ?-timezone zone?
 ```
 
-The reverse of `clock format`: reads `text` by `pattern` and gives the seconds since 1970. `-gmt` (0) takes the time as UTC instead of the local time zone. The whole text has to match the pattern.
+The reverse of `clock format`: reads `text` by `pattern` and gives the seconds since 1970. The whole text has to match the pattern.
 
 | In the pattern | Reads |
 | --- | --- |
@@ -2459,7 +2517,7 @@ The reverse of `clock format`: reads `text` by `pattern` and gives the seconds s
 | `%I`, `%p` | hours 1-12, `AM` or `PM` in any case |
 | `%F`, `%T`, `%R` | the same as `%Y-%m-%d`, `%H:%M:%S`, `%H:%M` |
 | `%a`, `%A` | the English name of the day of the week; it is not compared with the date |
-| `%z` | the offset from UTC: `Z`, `+01`, `+0100` or `+01:00`; it is used instead of the time zone and `-gmt` |
+| `%z` | the offset from UTC: `Z`, `+01`, `+0100` or `+01:00`; it is used instead of the time zone, that of an option too |
 | `%s` | seconds since 1970; the other fields are then ignored |
 | `%%` | a percent sign |
 | a space | any number of spaces, tabs and line ends, none too |
@@ -2470,17 +2528,17 @@ Without a date in the pattern it is today. Without the year it is this year, and
 
 When the clocks are moved back, one hour comes twice: `clock scan` gives the first one. A time that is skipped when they are moved forward is counted on from the time before the change: 02:30 becomes 03:30.
 
-**Returns:** integer: seconds since 1970-01-01 00:00:00 UTC.
+**Returns:** `int64_t`: seconds since 1970-01-01 00:00:00 UTC.
 **Waits:** no.
-**Errors:** `ESP_ERR_INVALID_ARG` when the text does not match the pattern or there is no such date; `ESP_ERR_NOT_SUPPORTED` for a conversion that is not in the table; `ESP_ERR_INVALID_SIZE` when the time does not fit in a 32-bit signed integer.
+**Errors:** `ESP_ERR_INVALID_ARG` when the text does not match the pattern or there is no such date; `ESP_ERR_NOT_SUPPORTED` for a conversion that is not in the table; `ESP_ERR_INVALID_SIZE` when the time in UTC is outside the years 0000 to 9999.
 
 ### clock add
 
 ```
-clock add seconds ?count unit ...? ?-gmt boolean?
+clock add seconds ?count unit ...? ?-gmt boolean? ?-timezone zone?
 ```
 
-Moves the time `seconds` by each `count` of `unit`, from left to right. `count` is an integer and may be negative; `unit` is `seconds`, `minutes`, `hours`, `days`, `weeks`, `months` or `years`, also without the `s`. `-gmt` (0) counts days, months and years in UTC instead of the local time zone.
+Moves the time `seconds` by each `count` of `unit`, from left to right. `count` is an integer and may be negative; `unit` is `seconds`, `minutes`, `hours`, `days`, `weeks`, `months` or `years`, also without the `s`. The time zone matters for days, weeks, months and years.
 
 - Seconds, minutes and hours are added as they are.
 - Days, weeks, months and years move the date and keep the time of day, also when the clocks are moved in between: `1 day` may be 23 or 25 hours. A time that comes twice or is skipped on that date is taken as by `clock scan`.
@@ -2491,9 +2549,9 @@ set next [clock add [clock seconds] 1 week]
 set last_day [clock add [clock scan 2026-12-01 -format %F] 1 month -1 day]    ;# 2026-12-31
 ```
 
-**Returns:** integer: seconds since 1970-01-01 00:00:00 UTC.
+**Returns:** `int64_t`: seconds since 1970-01-01 00:00:00 UTC.
 **Waits:** no.
-**Errors:** `ESP_ERR_INVALID_ARG` for an unknown unit or a count without one; `ESP_ERR_INVALID_SIZE` when the time, also after a part of the words, does not fit in a 32-bit signed integer; a count that is not an integer.
+**Errors:** `ESP_ERR_INVALID_ARG` for an unknown unit or a count without one; `ESP_ERR_INVALID_SIZE` when the time, also after a part of the words, is outside the years 0000 to 9999; a count that is not an integer.
 
 ### clock timezone
 
