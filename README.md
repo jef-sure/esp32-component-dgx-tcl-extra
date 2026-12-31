@@ -13,7 +13,7 @@ sensor write [binary format H* 2400]
 set bytes [sensor read 6]
 ```
 
-Scripts run about as fast as in Lua 5.5.1. By the geometric mean of eleven programs written in both languages, a Tcl program takes 90% of the time of the Lua one on a CYD (ESP32), 94% on an ESP32-S3 and 87% on an ESP32-P4. The programs, the time of each and the memory they take are in [Tcl beside Lua](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/benchmarks-en.md#tcl-beside-lua) of DGX.
+Scripts run faster than in Lua 5.5.1 on average. By the geometric mean of fourteen programs written in both languages, a Tcl program takes 64% of the time of the Lua one on an ESP32, 66% on an ESP32-S3 and 54% on an ESP32-P4. Tcl is ahead most where one `vector` command computes a whole array of numbers; in some of the other programs, such as sorting with a heap, Lua is faster. The programs, the time of each and the memory they take are in [Tcl beside Lua](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/benchmarks-en.md#tcl-beside-lua) of DGX.
 
 ## Quick start
 
