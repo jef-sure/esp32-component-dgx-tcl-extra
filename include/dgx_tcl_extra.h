@@ -29,6 +29,9 @@ dgx_tcl_status_t dgx_tcl_extra_led_strip_init(dgx_tcl_t *tcl);
 dgx_tcl_status_t dgx_tcl_extra_touch_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_WIFI is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_wifi_init(dgx_tcl_t *tcl);
+
+/* Available when CONFIG_DGX_TCL_EXTRA_WIFI_AP is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_wifi_ap_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_HTTP_SERVER is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_http_server_init(dgx_tcl_t *tcl);
 /* Available when CONFIG_DGX_TCL_EXTRA_MDNS is enabled. */

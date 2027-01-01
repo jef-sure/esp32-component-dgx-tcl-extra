@@ -129,6 +129,18 @@ Two boards check the radio. Both run the same firmware: they find each other, ex
 idf.py -B build-now -D IDF_TARGET=esp32 -D SDKCONFIG=build-now/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.esp_now.defaults" -D DGX_EXTRA_SCRIPT=esp_now_pair -p PORT build flash monitor
 ```
 
+## Access point
+
+With `sdkconfig.wifi_ap.defaults` the test checks the options of `wifi_ap` and creates it with several addresses; with `sdkconfig.wifi.defaults` and `sdkconfig.esp_now.defaults` as well, it creates and destroys the three users of the radio in different orders. `sdkconfig.udp_socket.defaults` adds the checks of `captive_dns`.
+
+Two boards check it on the air. One is the access point, with a DNS and a web server; start it first. The other joins it, by a wrong password at first, asks for pages by a name that does not exist, and becomes an access point itself while it is connected. They print `POINT CHECKS PASSED` and `CLIENT CHECKS PASSED`.
+
+```sh
+defaults="sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.wifi_ap.defaults;sdkconfig.udp_socket.defaults;sdkconfig.network.defaults;sdkconfig.http_client.defaults"
+idf.py -B build-point -D IDF_TARGET=esp32s3 -D SDKCONFIG=build-point/sdkconfig -D "SDKCONFIG_DEFAULTS=$defaults" -D DGX_EXTRA_SCRIPT=wifi_ap_point -p PORT build flash monitor
+idf.py -B build-client -D IDF_TARGET=esp32s3 -D SDKCONFIG=build-client/sdkconfig -D "SDKCONFIG_DEFAULTS=$defaults" -D DGX_EXTRA_SCRIPT=wifi_ap_client -p PORT build flash monitor
+```
+
 ## Restart, watchdog and deep sleep
 
 This firmware restarts the board, lets the watchdog expire and sleeps for two seconds, and after each start checks the reason and the bytes in the RTC memory. It needs a chip that has that memory. The last start prints `Power cycle checks passed`.

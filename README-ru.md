@@ -89,7 +89,7 @@ idf.py build flash monitor
 
 - `uart`, `uart_rs485` и `modbus_rtu_client` - через последовательный порт компьютера;
 - `http_server`, `http_client`, `websocket_client`, `mqtt_client`, `tcp_socket`, `udp_socket` и `modbus_tcp_client` - через сеть компьютера;
-- `wifi_station` - вместо сети Wi-Fi он берёт сеть компьютера;
+- `wifi_station` и `wifi_ap` - вместо сети Wi-Fi они берут сеть компьютера;
 - `i2s_tx`, `pwm_audio` и `mixer`, который играет через них, - через его звуковое устройство по умолчанию;
 - `nvs`, `buffer`, `json`, `crypto`, `clock` и `sntp`. Время компьютер ведёт сам, поэтому `sntp` не обращается к серверу и синхронизирован сразу.
 
@@ -508,7 +508,7 @@ keyboard destroy
 
 ### Wi-Fi
 
-`wifi_station` (`CONFIG_DGX_TCL_EXTRA_WIFI`, чипы с Wi-Fi) управляет станцией Wi-Fi. Объект может быть один, при `destroy` он освобождает драйвер.
+`wifi_station` (`CONFIG_DGX_TCL_EXTRA_WIFI`, чипы с Wi-Fi) управляет станцией Wi-Fi. Объект может быть один, при `destroy` он освобождает драйвер, если им не пользуются `wifi_ap` или `esp_now`.
 
 ```tcl
 wifi_station create wifi
@@ -524,6 +524,32 @@ wifi destroy
 `scan ?-hidden? ?-limit count?` возвращает плоский список по четыре элемента на сеть: SSID, RSSI в дБм, канал и тип защиты; по умолчанию до 64 сетей. `connect -ssid name ?-password text? ?-timeout ms?` (15000) ищет точки доступа сети на всех каналах, выбирает по уровню сигнала и ждёт адреса IPv4 по DHCP; если срок вышел, ошибка `ESP_ERR_TIMEOUT`. Перед повторным `connect` соединение нужно разорвать. `connected` проверяет, есть ли соединение и адрес, `ip` возвращает адрес, `reason` - код причины последнего отключения от точки доступа. Пароль хранит драйвер, в RAM.
 
 Если программа уже создала стандартный интерфейс станции `WIFI_STA_DEF`, объект открывает его с `-attach`. Тогда скрипту доступны сканирование и состояние (кроме `reason`, который здесь всегда 0), а соединением управляет программа; `connect` и `disconnect` работают только со своим интерфейсом. Кто и когда сканирует, программа и скрипт договариваются сами.
+
+### Точка доступа
+
+`wifi_ap` (`CONFIG_DGX_TCL_EXTRA_WIFI_AP`, чипы с Wi-Fi) делает плату точкой доступа с сервером DHCP. Это нужно устройству, которое работает там, где нет роутера. Телефон подключается к ней и открывает страницу платы:
+
+```tcl
+oo::class create door {
+    superclass wifi_ap
+    method on_join {mac} {puts "$mac has joined"}
+}
+door create point -ssid Greenhouse -password tomatoes-27 -address 4.3.2.1 -notify
+captive_dns create names -address [point ip]
+http_server create web
+set start [uptime]
+while 1 {
+    set request [web wait]
+    set page "<h1>Greenhouse</h1><p>On for [uptime since s $start] s</p>"
+    catch {web respond [dict get $request id] -type {text/html; charset=utf-8} -body $page}
+}
+```
+
+`-password` - от 8 до 63 символов, без него сеть открытая. `point clients` возвращает по три элемента на клиента: адрес MAC, адрес IP и RSSI. `-notify` включает `on_join` и `on_leave`; для них программа должна дать интерпретатору кольцо сообщений.
+
+[`captive_dns`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/tcl/captive_dns.tcl) написан на Tcl поверх `udp_socket`. На любое имя он отвечает адресом платы, поэтому телефон вместо своей проверочной страницы находит страницу платы и предлагает её открыть - на Android уведомлением о входе в сеть. Для этого сервер в примере отдаёт страницу по любому пути. Android принимает такой ответ только с публичного адреса, поэтому в примере `-address 4.3.2.1`, а не обычный 192.168.4.1. Файл называется в `dgx_tcl_need()` рядом со скриптом, как и `servo.tcl`.
+
+Точка доступа работает и вместе с `wifi_station` и `esp_now`. Канал у радио один, и когда станция подключена, это канал её сети.
 
 ### ESP-NOW
 

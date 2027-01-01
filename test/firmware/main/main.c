@@ -15,7 +15,8 @@ static const dgx_tcl_pcm_t pcm_sample = {
 #ifdef DGX_EXTRA_ROMFS_TEST
 #include "test_pack.h"
 #endif
-#if defined(DGX_EXTRA_UART_LOOPBACK)
+#if defined(TEST_ASSET) /* named by the build, for DGX_EXTRA_SCRIPT */
+#elif defined(DGX_EXTRA_UART_LOOPBACK)
 #define TEST_ASSET dgx_asset_uart_loopback
 #define TEST_ASSET_SIZE dgx_asset_uart_loopback_size
 #elif defined(DGX_EXTRA_BLE_PAIR_SERVER)
@@ -24,12 +25,6 @@ static const dgx_tcl_pcm_t pcm_sample = {
 #elif defined(DGX_EXTRA_BLE_PAIR_CLIENT)
 #define TEST_ASSET dgx_asset_ble_pair_client
 #define TEST_ASSET_SIZE dgx_asset_ble_pair_client_size
-#elif defined(DGX_EXTRA_SCRIPT_esp_now_pair)
-#define TEST_ASSET dgx_asset_esp_now_pair
-#define TEST_ASSET_SIZE dgx_asset_esp_now_pair_size
-#elif defined(DGX_EXTRA_SCRIPT_power_cycle)
-#define TEST_ASSET dgx_asset_power_cycle
-#define TEST_ASSET_SIZE dgx_asset_power_cycle_size
 #elif defined(DGX_EXTRA_WIFI_EXTERNAL)
 #define TEST_ASSET dgx_asset_wifi_external_config
 #define TEST_ASSET_SIZE dgx_asset_wifi_external_config_size
@@ -40,11 +35,12 @@ static const dgx_tcl_pcm_t pcm_sample = {
 
 void app_main(void)
 {
-    static dgx_tcl_memory_t memory = DGX_TCL_MEMORY_HEAP(48 * 1024);
+    static dgx_tcl_memory_t memory = DGX_TCL_MEMORY_HEAP(80 * 1024);
     static dgx_tcl_t tcl;
     static dgx_tcl_unit_t module;
     dgx_tcl_config_t config = dgx_tcl_config_default(&memory);
-#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK) || defined(CONFIG_DGX_TCL_EXTRA_MQTT) || defined(CONFIG_DGX_TCL_EXTRA_BLE_GATT)
+#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK) || defined(CONFIG_DGX_TCL_EXTRA_MQTT) || defined(CONFIG_DGX_TCL_EXTRA_BLE_GATT) || \
+    defined(CONFIG_DGX_TCL_EXTRA_WIFI_AP)
     static dgx_tcl_ring_t messages;
     if (dgx_tcl_ring_init(&messages, 2048) != DGX_TCL_OK) return;
     config.ring = &messages;
@@ -72,7 +68,8 @@ void app_main(void)
 #ifdef DGX_EXTRA_LOOPBACK
     loopback_cleanup();
 #endif
-#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK) || defined(CONFIG_DGX_TCL_EXTRA_MQTT) || defined(CONFIG_DGX_TCL_EXTRA_BLE_GATT)
+#if defined(DGX_EXTRA_LOOPBACK) || defined(DGX_EXTRA_UART_LOOPBACK) || defined(CONFIG_DGX_TCL_EXTRA_MQTT) || defined(CONFIG_DGX_TCL_EXTRA_BLE_GATT) || \
+    defined(CONFIG_DGX_TCL_EXTRA_WIFI_AP)
     dgx_tcl_ring_deinit(&messages);
 #endif
 }

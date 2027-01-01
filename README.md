@@ -89,7 +89,7 @@ The `linux` target of ESP-IDF, 5.5 or later here, builds the program for the com
 
 - `uart`, `uart_rs485` and `modbus_rtu_client`, over a serial port of the computer;
 - `http_server`, `http_client`, `websocket_client`, `mqtt_client`, `tcp_socket`, `udp_socket` and `modbus_tcp_client`, over the network of the computer;
-- `wifi_station`, with the network of the computer in place of a Wi-Fi one;
+- `wifi_station` and `wifi_ap`, with the network of the computer in place of a Wi-Fi one;
 - `i2s_tx`, `pwm_audio` and the `mixer` that plays through them, through its default audio device;
 - `nvs`, `buffer`, `json`, `crypto`, `clock` and `sntp`. The computer keeps its own time, so `sntp` asks no server and is synchronized at once.
 
@@ -508,7 +508,7 @@ The network classes work over a network interface that is already set up: Wi-Fi 
 
 ### Wi-Fi
 
-`wifi_station` (`CONFIG_DGX_TCL_EXTRA_WIFI`, chips with Wi-Fi) controls the Wi-Fi station. There can be one object, and `destroy` releases the driver.
+`wifi_station` (`CONFIG_DGX_TCL_EXTRA_WIFI`, chips with Wi-Fi) controls the Wi-Fi station. There can be one object, and `destroy` releases the driver unless `wifi_ap` or `esp_now` uses it.
 
 ```tcl
 wifi_station create wifi
@@ -524,6 +524,32 @@ wifi destroy
 `scan ?-hidden? ?-limit count?` returns a flat list of four items per network: SSID, RSSI in dBm, channel and security type; up to 64 networks by default. `connect -ssid name ?-password text? ?-timeout ms?` (15000) looks for access points of the network on all channels, picks them by signal strength and waits for an IPv4 address from DHCP; if the timeout expires, it raises `ESP_ERR_TIMEOUT`. Disconnect before calling `connect` again. `connected` checks for a connection and an address, `ip` returns the address, and `reason` the reason code of the last disconnection from the access point. The driver keeps the password in RAM.
 
 If the program has already created the default station interface `WIFI_STA_DEF`, the object attaches to it with `-attach`. The script can then scan and read the state (except `reason`, which is always 0 there) while the program manages the connection; `connect` and `disconnect` work only on an interface the object owns. The program and the script agree between themselves on who scans when.
+
+### Access point
+
+`wifi_ap` (`CONFIG_DGX_TCL_EXTRA_WIFI_AP`, chips with Wi-Fi) makes the board an access point with a DHCP server, for a device that works where there is no router. A phone joins it and opens the page of the board:
+
+```tcl
+oo::class create door {
+    superclass wifi_ap
+    method on_join {mac} {puts "$mac has joined"}
+}
+door create point -ssid Greenhouse -password tomatoes-27 -address 4.3.2.1 -notify
+captive_dns create names -address [point ip]
+http_server create web
+set start [uptime]
+while 1 {
+    set request [web wait]
+    set page "<h1>Greenhouse</h1><p>On for [uptime since s $start] s</p>"
+    catch {web respond [dict get $request id] -type {text/html; charset=utf-8} -body $page}
+}
+```
+
+`-password` is 8 to 63 characters; without it the network is open. `point clients` returns three items for each client: the MAC address, the IP address and the RSSI. `-notify` turns on `on_join` and `on_leave`; the program must give the interpreter a message ring for them.
+
+[`captive_dns`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/tcl/captive_dns.tcl) is written in Tcl over `udp_socket`. It gives the address of the board for every name, so the phone finds the page of the board in place of its own check page and offers to open it, with the notification "Sign in to network" on Android. That is why the server above answers any path with the page. Android takes only a public address for that, which is why the example has `-address 4.3.2.1` and not the usual 192.168.4.1. The file is named in `dgx_tcl_need()` beside the script, as `servo.tcl` is.
+
+The access point works beside `wifi_station` and `esp_now`. The radio has one channel, and when the station is connected it is that of its network.
 
 ### ESP-NOW
 

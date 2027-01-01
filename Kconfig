@@ -54,6 +54,15 @@ config DGX_TCL_EXTRA_WIFI
         Wi-Fi networks on chips with a Wi-Fi radio. On the linux target the
         network of the computer stands for the Wi-Fi one.
 
+config DGX_TCL_EXTRA_WIFI_AP
+    bool "Wi-Fi access point"
+    depends on (SOC_WIFI_SUPPORTED && ESP_WIFI_SOFTAP_SUPPORT) || IDF_TARGET_LINUX
+    default n
+    help
+        Add the wifi_ap TclOO class: the chip as a Wi-Fi access point with
+        a DHCP server, alone or beside wifi_station and esp_now. On the
+        linux target the network of the computer stands for its network.
+
 config DGX_TCL_EXTRA_HTTP_SERVER
     bool "HTTP server"
     depends on !IDF_TARGET_LINUX || !LWIP_ENABLE

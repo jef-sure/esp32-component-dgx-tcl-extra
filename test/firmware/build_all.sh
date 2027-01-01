@@ -21,7 +21,7 @@ if [[ ! $version =~ v5\.[0-4] ]]; then
 fi
 net="sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.network.defaults;sdkconfig.http_client.defaults"
 net+=";sdkconfig.mqtt.defaults;sdkconfig.tcp_socket.defaults;sdkconfig.udp_socket.defaults;sdkconfig.http_ws.defaults"
-net+=";sdkconfig.websocket_client.defaults;sdkconfig.modbus_tcp.defaults;sdkconfig.esp_now.defaults"
+net+=";sdkconfig.websocket_client.defaults;sdkconfig.modbus_tcp.defaults;sdkconfig.esp_now.defaults;sdkconfig.wifi_ap.defaults"
 ble="sdkconfig.defaults;sdkconfig.ble_gatt.defaults;sdkconfig.ble_client.defaults"
 
 for group in periph net ble; do

@@ -7,18 +7,13 @@
 #include <string.h>
 
 #include "esp_idf_version.h"
-#include "esp_log.h"
 #include "esp_now.h"
 #include "esp_timer.h"
 #include "extra_esp_now_tcl.h"
 #include "sdkconfig.h"
 #if !CONFIG_IDF_TARGET_LINUX
-#include "esp_event.h"
 #include "esp_wifi.h"
-#include "nvs_flash.h"
-#if CONFIG_DGX_TCL_EXTRA_WIFI
-#include "wifi_share.h"
-#endif
+#include "wifi_driver.h"
 #endif
 
 #define MAC_SIZE ESP_NOW_ETH_ALEN
@@ -53,11 +48,7 @@ struct dgx_tcl_esp_now {
     bool notify;
     wifi_interface_t interface;
 #if !CONFIG_IDF_TARGET_LINUX
-#if CONFIG_DGX_TCL_EXTRA_WIFI
-    dgx_tcl_wifi_station_t *station;
-#endif
-    bool owned;
-    bool started;
+    bool shares; /* the driver of wifi_driver.c, not that of the program */
 #endif
     bool ready;
 };
@@ -136,62 +127,35 @@ static void close_driver(dgx_tcl_esp_now_t *self)
 {
 }
 #else
-static void log_cleanup(esp_err_t err)
-{
-    if (err != ESP_OK) ESP_LOGE("tcl_esp_now", "cleanup: %s", esp_err_to_name(err));
-}
-
-static esp_err_t start_driver(dgx_tcl_esp_now_t *self)
-{
-    esp_err_t err = nvs_flash_init();
-    if (err != ESP_OK) return err;
-    err = esp_event_loop_create_default();
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
-    wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
-    err = esp_wifi_init(&config);
-    if (err != ESP_OK) return err;
-    self->owned = true;
-    err = esp_wifi_set_storage(WIFI_STORAGE_RAM);
-    if (err == ESP_OK) err = esp_wifi_set_mode(WIFI_MODE_STA);
-    if (err == ESP_OK) err = esp_wifi_start();
-    self->started = err == ESP_OK;
-    return err;
-}
-
-/* The radio has one channel, that of the access point the station is connected to. */
-static esp_err_t set_channel(int channel)
+/* The radio has one channel: that of the access point the station is connected to, or that of its own access point. */
+static esp_err_t set_channel(int channel, wifi_mode_t mode)
 {
     uint8_t current;
     wifi_second_chan_t second;
     esp_err_t err = esp_wifi_get_channel(&current, &second);
     if (err != ESP_OK || current == channel) return err;
     wifi_ap_record_t point;
+    if (mode & WIFI_MODE_AP) return ESP_ERR_INVALID_STATE;
     if (esp_wifi_sta_get_ap_info(&point) == ESP_OK) return ESP_ERR_INVALID_STATE;
     return esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
 }
 
 static esp_err_t open_driver(dgx_tcl_esp_now_t *self, int channel)
 {
-#if CONFIG_DGX_TCL_EXTRA_WIFI
-    self->station = extra_wifi_station_share();
-#endif
-    wifi_mode_t mode = WIFI_MODE_STA;
-    esp_err_t err = esp_wifi_get_mode(&mode);
-    if (err == ESP_ERR_WIFI_NOT_INIT) err = start_driver(self);
+    esp_err_t err = extra_wifi_open(EXTRA_WIFI_RADIO, NULL, NULL, NULL);
+    self->shares = err == ESP_OK;
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
+    wifi_mode_t mode;
+    err = esp_wifi_get_mode(&mode);
     if (err != ESP_OK) return err;
     if (mode == WIFI_MODE_NULL) return ESP_ERR_INVALID_STATE;
     self->interface = mode == WIFI_MODE_AP ? WIFI_IF_AP : WIFI_IF_STA;
-    if (channel) err = set_channel(channel);
-    return err;
+    return channel ? set_channel(channel, mode) : ESP_OK;
 }
 
 static void close_driver(dgx_tcl_esp_now_t *self)
 {
-    if (self->started) log_cleanup(esp_wifi_stop());
-    if (self->owned) log_cleanup(esp_wifi_deinit());
-#if CONFIG_DGX_TCL_EXTRA_WIFI
-    if (self->station) dgx_tcl_wifi_station_free(self->station);
-#endif
+    if (self->shares) extra_wifi_close(EXTRA_WIFI_RADIO);
 }
 #endif
 

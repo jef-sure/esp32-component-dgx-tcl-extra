@@ -33,7 +33,7 @@ Each class is a TclOO class: an object is made with `create name` or `new` and r
 
 - Chip, memory and storage: [`esp`](#esp), [`crypto`](#crypto), [`nvs`](#nvs), [`buffer`](#buffer)
 - Peripherals: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`i2s_rx`](#i2s_rx), [`usb_hid_keyboard`](#usb_hid_keyboard)
-- Network: [`wifi_station`](#wifi_station), [`esp_now`](#esp_now), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`json`](#json), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
+- Network: [`wifi_station`](#wifi_station), [`wifi_ap`](#wifi_ap), [`captive_dns`](#captive_dns), [`esp_now`](#esp_now), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`json`](#json), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
 - Bluetooth: [`ble_server`](#ble_server), [`ble_service`](#ble_service), [`ble_characteristic`](#ble_characteristic), [`ble_client`](#ble_client)
 
 
@@ -2109,17 +2109,17 @@ wifi_station new ?-attach?
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `-attach` | flag | off | Without it the object initializes NVS, the network interface, the default event loop and the Wi-Fi driver, creates the station interface, sets station mode with storage in RAM and starts the driver; Wi-Fi must not be initialized yet. With it the object uses the station interface `WIFI_STA_DEF` that the program has already created; the driver must be in station or station plus access point mode. |
+| `-attach` | flag | off | Without it the object initializes NVS, the network interface, the default event loop and the Wi-Fi driver, creates the station interface, sets station mode with storage in RAM and starts the driver, or joins `wifi_ap` in the one it has started; the program must not have initialized Wi-Fi. With it the object uses the station interface `WIFI_STA_DEF` that the program has already created; the driver must be in station or station plus access point mode. |
 
 Errors:
-- `ESP_ERR_INVALID_STATE` when another `wifi_station` object exists; without `-attach`, when Wi-Fi is already initialized; with `-attach`, when the driver is in another mode.
+- `ESP_ERR_INVALID_STATE` when another `wifi_station` object exists; without `-attach`, when the program has initialized Wi-Fi, or `esp_now` has started it without a station; with `-attach`, when the driver is in another mode or is started by another class of this component.
 - `ESP_ERR_WIFI_NOT_INIT` with `-attach` when the program has not initialized Wi-Fi.
 - `ESP_ERR_NOT_FOUND` with `-attach` when there is no `WIFI_STA_DEF` interface.
 - `ESP_ERR_TIMEOUT` when the driver does not report the station start within 1 s.
 - `ESP_ERR_NO_MEM`.
 - Errors of `nvs_flash_init`, `esp_netif_init`, the event loop and the Wi-Fi driver, passed through.
 
-`destroy` of an object that owns the driver stops and deinitializes it and destroys the interface. An attached object leaves the driver and the interface to the program.
+`destroy` disconnects the station; the driver is stopped and deinitialized, and its interfaces destroyed, with the last of `wifi_station`, `wifi_ap` and `esp_now`. An attached object leaves the driver and the interface to the program.
 
 ### scan
 
@@ -2186,15 +2186,117 @@ obj reason
 **Waits:** no.
 
 
+## wifi_ap
+
+The chip as a Wi-Fi access point with a DHCP server: phones and other boards join it and reach the servers of the program without a router. There can be one object at a time.
+
+Option: `CONFIG_DGX_TCL_EXTRA_WIFI_AP`. On chips with a Wi-Fi radio, with `CONFIG_ESP_WIFI_SOFTAP_SUPPORT` on, as it is by default, and on the `linux` target.
+
+It works alone or beside `wifi_station` and `esp_now`; they may be created and destroyed in any order, with the one exception that [`esp_now`](#esp_now) tells of. The radio has one channel. When the station is connected to a network, the access point works on the channel of that network, and it moves, with its clients, when the station connects to one on another channel. While the station scans, the clients wait. Packets are not passed between the two networks.
+
+On the `linux` target the network of the computer stands for that of the access point: the options are checked as on a chip, `ip` is the address the computer reaches other networks from, as for `wifi_station`, and nobody joins.
+
+### Constructor
+
+```
+wifi_ap create name -ssid name ?-password text? ?-channel number? ?-address address? ?-max_clients count? ?-hidden? ?-notify?
+wifi_ap create name -attach ?-notify?
+wifi_ap new ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-ssid` | text | required | The name of the network, 1 to 32 bytes. Not with `-attach`. |
+| `-password` | text | empty | 8 to 63 bytes, for WPA2. Empty: an open network. A shorter one is an error, not an open network. |
+| `-channel` | integer | 0 | The Wi-Fi channel, 1 to 14 as the country allows; 0: the one the radio is on, which is 1 when nothing else uses it. |
+| `-address` | text | `192.168.4.1` | The IPv4 address of the chip, four numbers. Clients get addresses of the same 255.255.255.0 network, and that of the chip as their router and DNS server. |
+| `-max_clients` | integer | 4 | How many clients can be joined at a time: up to 15 on ESP32, ESP32-S2 and ESP32-S3, 4 on ESP32-C2, 10 on the other chips. |
+| `-hidden` | flag | off | Do not announce the name. |
+| `-attach` | flag | off | Use the access point that the program has started, with the interface `WIFI_AP_DEF`. Not with `-ssid` or `-password`; the other options of the network are ignored. |
+| `-notify` | flag | off | Call `on_join` and `on_leave`. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` for an option out of its range.
+- `ESP_ERR_INVALID_STATE` when another `wifi_ap` object exists; without `-attach`, when the program has initialized Wi-Fi; with `-attach`, when the driver has no access point or is started by another class of this component.
+- `ESP_ERR_WIFI_NOT_INIT` with `-attach` when the program has not initialized Wi-Fi; `ESP_ERR_NOT_FOUND` when there is no `WIFI_AP_DEF` interface.
+- `ESP_ERR_TIMEOUT` when the driver does not report the start within 1 s.
+- `ESP_ERR_NO_MEM`; errors of NVS, of the network interface and of the Wi-Fi driver, passed through.
+
+`destroy` ends the access point and disconnects its clients. An attached object leaves it to the program.
+
+### ip
+
+```
+obj ip
+```
+
+**Returns:** the IPv4 address of the chip in the network of the access point, as dotted text.
+**Waits:** no.
+
+### channel
+
+```
+obj channel
+```
+
+**Returns:** integer: the channel the radio is on.
+**Waits:** no.
+
+### clients
+
+```
+obj clients
+```
+
+**Returns:** a flat list of three items per client: its MAC address (`a0:b7:65:00:00:01`), its IPv4 address, empty until the DHCP server has given one, and its RSSI in dBm (integer).
+**Waits:** no.
+**Errors:** `ESP_ERR_NO_MEM`; errors of the driver passed through.
+
+### on_join, on_leave (callbacks)
+
+```
+method on_join mac
+method on_leave mac
+```
+
+Called in the task of the interpreter when a client has joined the access point or left it, when the object was created with `-notify`. `mac` is the address of the client; it has no IPv4 address yet when it joins. A subclass defines the methods. If the message ring of the interpreter is full, the notification is lost.
+
+## captive_dns
+
+A DNS server that gives one address, that of the board, for every name. A phone that joins an access point asks for a page of its maker to see whether there is an internet; with this server it gets the page of the board and offers to open it. `captive_dns` is a Tcl class (`tcl/captive_dns.tcl`) that inherits from `udp_socket`.
+
+Available with `CONFIG_DGX_TCL_EXTRA_UDP_SOCKET`. The interpreter does not load the file: it is compiled into the same module as the script that uses it, by naming both files in `dgx_tcl_need()`:
+
+```cmake
+idf_component_get_property(extra_dir jef-sure__dgx-tcl-extra COMPONENT_DIR)
+dgx_tcl_need(app.tcl "${extra_dir}/tcl/captive_dns.tcl")
+```
+
+### Constructor
+
+```
+captive_dns create name -address address ?-port port?
+captive_dns new -address address ?-port port?
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-address` | text | required | The IPv4 address to answer with, four numbers. The server listens on it too. |
+| `-port` | integer | 53 | The UDP port. |
+
+The server works by itself, in a script of its own, until `destroy`. A question of an IPv4 address is answered with `-address`, to be kept for 10 seconds; any other question, such as one of an IPv6 address, gets an answer without records. What is not a question is ignored.
+
+Errors: plain Tcl errors without the `ESP_ERR` code for an unknown option, an option without a value or an address that is not four numbers; errors of the constructor of `udp_socket`. On the `linux` target an ordinary user may not open port 53: give another one.
+
 ## esp_now
 
 ESP-NOW: packets of up to 250 bytes between chips with a Wi-Fi radio, without an access point.
 
 Option: `CONFIG_DGX_TCL_EXTRA_ESP_NOW`. Chips with Wi-Fi (`SOC_WIFI_SUPPORTED`).
 
-There can be one object. If the Wi-Fi driver is already started, by `wifi_station` or by the program, the object uses it; otherwise it starts the driver itself and stops it at `destroy`. A script that needs both creates `wifi_station` first: it cannot be created while `esp_now` has a driver of its own. They may be destroyed in any order. When `wifi_station` goes first, its driver works on until `esp_now` is destroyed.
+There can be one object. If the Wi-Fi driver is already started, by `wifi_station`, `wifi_ap` or the program, the object uses it; otherwise it starts the driver itself. A script that needs `wifi_station` too creates it before `esp_now`, which starts the radio without the network interface of a station. Apart from that the three classes may be created and destroyed in any order, and the driver works until the last of them is destroyed.
 
-Both sides must be on one channel. The radio has a single channel, and once a station is connected it is that of the access point. While the object exists, the radio of a connected station listens all the time, as ESP-NOW does by default, and does not sleep between the beacons; with Bluetooth in the same program it shares the time with it.
+Both sides must be on one channel. The radio has a single channel, and once a station is connected it is that of the access point; beside `wifi_ap` it is the channel of that access point. While the object exists, the radio of a connected station listens all the time, as ESP-NOW does by default, and does not sleep between the beacons; with Bluetooth in the same program it shares the time with it.
 
 On the `linux` target programs of one computer hear each other when the environment variable `DGX_ESP_NOW` gives them the same UDP port. Without it nobody hears: a broadcast succeeds, and a packet to an address is not delivered. The channel is always 1.
 
@@ -2213,7 +2315,7 @@ esp_now new ?-option value? ...
 
 Errors:
 - `ESP_ERR_INVALID_ARG` for a channel or a queue out of range.
-- `ESP_ERR_INVALID_STATE` when there is another `esp_now` object, or when a channel is asked for other than that of the access point the station is connected to.
+- `ESP_ERR_INVALID_STATE` when there is another `esp_now` object, or when a channel is asked for other than that of the access point the station is connected to, or of the access point of this chip.
 - `ESP_ERR_NO_MEM`; errors of the Wi-Fi driver, of ESP-NOW and of NVS, passed through.
 
 ### mac

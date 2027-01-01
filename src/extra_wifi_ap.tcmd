@@ -1,0 +1,10 @@
+prefix dgx_tcl_wifi_ap_
+include extra_priv.h
+type wifi_ap {dgx_tcl_wifi_ap_t *} dgx_tcl_wifi_ap_free
+class wifi_ap wifi_ap
+constructor wifi_ap {-ssid any {}} {-password any {}} {-channel int 0} {-address any 192.168.4.1} {-max_clients int 4} {-hidden} {-attach} {-notify}
+instance wifi_ap ip
+instance wifi_ap channel
+instance wifi_ap clients
+callback wifi_ap on_join mac
+callback wifi_ap on_leave mac

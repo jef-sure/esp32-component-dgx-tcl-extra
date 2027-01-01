@@ -7,40 +7,26 @@
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
-#include "esp_wifi_default.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "nvs_flash.h"
 #include "io.h"
 #include "extra_wifi_tcl.h"
-#include "wifi_share.h"
+#include "wifi_driver.h"
 
 struct dgx_tcl_wifi_station {
     esp_netif_t *netif;
     extra_io_worker_t *worker;
     esp_event_handler_instance_t wifi_handler;
     esp_event_handler_instance_t ip_handler;
-    esp_event_handler_instance_t start_handler;
-    SemaphoreHandle_t ready;
     atomic_uint refs;
     atomic_bool busy;
     atomic_bool got_ip;
     atomic_int reason;
-    bool owned;
-    bool started;
-    bool attached;
+    bool owned; /* not attached: the driver and the interface are of wifi_driver.c */
 };
 
 static pthread_mutex_t wifi_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool station_in_use;
-static dgx_tcl_wifi_station_t *open_one;
-
-static void wifi_started(void *arg, esp_event_base_t base, int32_t id, void *data)
-{
-    dgx_tcl_wifi_station_t *station = arg;
-    xSemaphoreGive(station->ready);
-}
 
 static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -64,24 +50,13 @@ static void log_cleanup(esp_err_t err)
 
 static void close_station(dgx_tcl_wifi_station_t *station)
 {
-    if (station->started) log_cleanup(esp_wifi_stop());
     if (station->ip_handler)
         log_cleanup(esp_event_handler_instance_unregister(IP_EVENT, ESP_EVENT_ANY_ID, station->ip_handler));
     if (station->wifi_handler)
         log_cleanup(esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, station->wifi_handler));
-    if (station->start_handler)
-        log_cleanup(esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_START, station->start_handler));
-    if (station->ready) vSemaphoreDelete(station->ready);
-    if (station->owned) {
-        log_cleanup(esp_wifi_deinit());
-        if (station->netif) {
-            if (station->attached) esp_netif_destroy_default_wifi(station->netif);
-            else esp_netif_destroy(station->netif);
-        }
-    }
+    if (station->owned) extra_wifi_close(EXTRA_WIFI_STATION);
     if (station->worker) extra_io_release(station->worker);
     station_in_use = false;
-    open_one = NULL;
     free(station);
 }
 
@@ -93,69 +68,25 @@ void dgx_tcl_wifi_station_free(dgx_tcl_wifi_station_t *station)
     pthread_mutex_unlock(&wifi_lock);
 }
 
-dgx_tcl_wifi_station_t *extra_wifi_station_share(void)
-{
-    pthread_mutex_lock(&wifi_lock);
-    dgx_tcl_wifi_station_t *station = open_one;
-    /* none left: its last user is closing it and waits for the lock */
-    unsigned refs = station ? atomic_load(&station->refs) : 0;
-    while (refs && !atomic_compare_exchange_weak(&station->refs, &refs, refs + 1)) {
-    }
-    pthread_mutex_unlock(&wifi_lock);
-    return refs ? station : NULL;
-}
-
 static esp_err_t open_station(dgx_tcl_wifi_station_t *station, bool attach)
 {
-    wifi_mode_t mode;
-    esp_err_t err = esp_wifi_get_mode(&mode);
+    esp_err_t err;
     if (attach) {
+        wifi_mode_t mode;
+        if (extra_wifi_owned()) return ESP_ERR_INVALID_STATE;
+        err = esp_wifi_get_mode(&mode);
         if (err != ESP_OK) return err;
         if (mode != WIFI_MODE_STA && mode != WIFI_MODE_APSTA) return ESP_ERR_INVALID_STATE;
         station->netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
         return station->netif ? ESP_OK : ESP_ERR_NOT_FOUND;
     }
-    if (err == ESP_OK) return ESP_ERR_INVALID_STATE;
-    if (err != ESP_ERR_WIFI_NOT_INIT) return err;
-    err = nvs_flash_init();
-    if (err != ESP_OK) return err;
-    err = esp_netif_init();
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
-    err = esp_event_loop_create_default();
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
-
-    wifi_init_config_t wifi_config = WIFI_INIT_CONFIG_DEFAULT();
-    err = esp_wifi_init(&wifi_config);
+    err = extra_wifi_open(EXTRA_WIFI_STATION, NULL, NULL, &station->netif);
     if (err != ESP_OK) return err;
     station->owned = true;
-    esp_netif_config_t netif_config = ESP_NETIF_DEFAULT_WIFI_STA();
-    station->netif = esp_netif_new(&netif_config);
-    if (!station->netif) return ESP_ERR_NO_MEM;
-    err = esp_netif_attach_wifi_station(station->netif);
-    if (err != ESP_OK) return err;
-    station->attached = true;
-    err = esp_wifi_set_default_wifi_sta_handlers();
-    if (err != ESP_OK) return err;
-    station->ready = xSemaphoreCreateBinary();
-    if (!station->ready) return ESP_ERR_NO_MEM;
-    err = esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_START,
-        wifi_started, station, &station->start_handler);
-    if (err != ESP_OK) return err;
     err = esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED,
         wifi_event, station, &station->wifi_handler);
     if (err != ESP_OK) return err;
-    err = esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID, wifi_event, station, &station->ip_handler);
-    if (err != ESP_OK) return err;
-    err = esp_wifi_set_storage(WIFI_STORAGE_RAM);
-    if (err == ESP_OK) err = esp_wifi_set_mode(WIFI_MODE_STA);
-    if (err == ESP_OK) err = esp_wifi_start();
-    if (err == ESP_OK) {
-        station->started = true;
-        /* The default STA_START handler must finish configuring the netif
-         * before the station can be destroyed or used by the script. */
-        if (xSemaphoreTake(station->ready, pdMS_TO_TICKS(1000)) != pdTRUE) err = ESP_ERR_TIMEOUT;
-    }
-    return err;
+    return esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID, wifi_event, station, &station->ip_handler);
 }
 
 dgx_tcl_status_t dgx_tcl_wifi_wifi_station_new(dgx_tcl_call_t *call, bool attach)
@@ -180,8 +111,7 @@ dgx_tcl_status_t dgx_tcl_wifi_wifi_station_new(dgx_tcl_call_t *call, bool attach
         station->worker = extra_io_acquire_network();
         if (!station->worker) err = ESP_ERR_NO_MEM;
     }
-    if (err == ESP_OK) open_one = station;
-    else close_station(station);
+    if (err != ESP_OK) close_station(station);
     pthread_mutex_unlock(&wifi_lock);
     return err == ESP_OK ? dgx_tcl_return_instance(call, station) : extra_error(call, err);
 }

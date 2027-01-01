@@ -129,6 +129,18 @@ idf.py -B build-all -D IDF_TARGET=esp32 -D SDKCONFIG=sdkconfig.all -D DGX_EXTRA_
 idf.py -B build-now -D IDF_TARGET=esp32 -D SDKCONFIG=build-now/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.esp_now.defaults" -D DGX_EXTRA_SCRIPT=esp_now_pair -p PORT build flash monitor
 ```
 
+## Точка доступа
+
+С `sdkconfig.wifi_ap.defaults` проверяются опции `wifi_ap` и его создание с разными адресами. Если добавить `sdkconfig.wifi.defaults` и `sdkconfig.esp_now.defaults`, три пользователя радио создаются и удаляются в разном порядке. `sdkconfig.udp_socket.defaults` добавляет проверки `captive_dns`.
+
+В эфире её проверяют две платы. Одна - точка доступа с серверами DNS и HTTP, её запускают первой. Другая подключается к ней, сначала с неверным паролем, запрашивает страницы по несуществующему имени и, не отключаясь, сама становится точкой доступа. Они выводят `POINT CHECKS PASSED` и `CLIENT CHECKS PASSED`.
+
+```sh
+defaults="sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.wifi_ap.defaults;sdkconfig.udp_socket.defaults;sdkconfig.network.defaults;sdkconfig.http_client.defaults"
+idf.py -B build-point -D IDF_TARGET=esp32s3 -D SDKCONFIG=build-point/sdkconfig -D "SDKCONFIG_DEFAULTS=$defaults" -D DGX_EXTRA_SCRIPT=wifi_ap_point -p PORT build flash monitor
+idf.py -B build-client -D IDF_TARGET=esp32s3 -D SDKCONFIG=build-client/sdkconfig -D "SDKCONFIG_DEFAULTS=$defaults" -D DGX_EXTRA_SCRIPT=wifi_ap_client -p PORT build flash monitor
+```
+
 ## Перезапуск, сторожевой таймер и глубокий сон
 
 Эта прошивка перезапускает плату, даёт сторожевому таймеру сработать и спит две секунды, а после каждого запуска проверяет его причину и байты в памяти RTC. Нужен чип, у которого такая память есть. Последний запуск выводит `Power cycle checks passed`.

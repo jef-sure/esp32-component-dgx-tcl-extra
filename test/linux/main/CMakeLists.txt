@@ -10,7 +10,9 @@ dgx_tcl_need(port_errors.tcl)
 dgx_tcl_need(cut_wire.tcl)
 dgx_tcl_need(network.tcl ${shared}/wifi_checks.tcl wifi_computer.tcl ${shared}/tcp_socket_checks.tcl ${shared}/udp_socket_checks.tcl ${shared}/modbus_tcp_checks.tcl
     ${shared}/http_checks.tcl ${shared}/http_ws_checks.tcl ${shared}/http_client_checks.tcl ${shared}/websocket_client_checks.tcl
-    ${shared}/esp_now_checks.tcl ${shared}/esp_now_station_checks.tcl)
+    ${shared}/esp_now_checks.tcl ${shared}/esp_now_station_checks.tcl ${shared}/wifi_ap_checks.tcl ${shared}/wifi_ap_station_checks.tcl
+    ../../../tcl/captive_dns.tcl ${shared}/captive_dns_checks.tcl)
+dgx_tcl_need(portal.tcl ../../../tcl/captive_dns.tcl)
 dgx_tcl_need(mqtt.tcl ${shared}/mqtt_checks.tcl ${shared}/mqtt_tcp_checks.tcl)
 dgx_tcl_need(outside.tcl)
 dgx_tcl_need(${shared}/peripherals.tcl ${shared}/adc_checks.tcl ${shared}/touch_checks.tcl ${shared}/pcnt_checks.tcl ${shared}/rmt_tx_checks.tcl

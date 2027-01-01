@@ -98,6 +98,7 @@ files:
     - "host/**/*.h"
     - "host/**/*.c"
     - "tcl/servo.tcl"
+    - "tcl/captive_dns.tcl"
     - "README.md"
     - "README-ru.md"
     - "docs/reference-en.md"

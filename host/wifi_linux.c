@@ -5,11 +5,9 @@
 #include <string.h>
 
 #include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #include "extra_wifi_tcl.h"
+#include "network_linux.h"
 
 #define SSID_SIZE 32
 #define PASSWORD_SIZE 64
@@ -69,26 +67,10 @@ dgx_tcl_status_t dgx_tcl_wifi_wifi_station_connected(dgx_tcl_call_t *call, dgx_t
     return dgx_tcl_return_bool(call, self->connected);
 }
 
-/* The address the computer reaches other networks from; its loopback one when it reaches none. */
-static struct in_addr own_address(void)
-{
-    struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(9)};
-    socklen_t size = sizeof address;
-    struct in_addr own = {.s_addr = htonl(INADDR_LOOPBACK)};
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    if (fd < 0) return own;
-    /* connect() of a UDP socket only chooses the route and sends nothing; 192.0.2.1 is an address for documentation */
-    address.sin_addr.s_addr = htonl(0xc0000201);
-    if (connect(fd, (struct sockaddr *)&address, sizeof address) == 0 &&
-        getsockname(fd, (struct sockaddr *)&address, &size) == 0) own = address.sin_addr;
-    close(fd);
-    return own;
-}
-
 dgx_tcl_status_t dgx_tcl_wifi_wifi_station_ip(dgx_tcl_call_t *call, dgx_tcl_wifi_station_t *self)
 {
     if (!self->connected) return extra_error(call, ESP_ERR_INVALID_STATE);
-    const struct in_addr address = own_address();
+    const struct in_addr address = host_own_address();
     char text[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &address, text, sizeof text);
     return dgx_tcl_return_str(call, text, strlen(text));
