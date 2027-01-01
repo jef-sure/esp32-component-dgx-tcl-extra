@@ -2363,7 +2363,7 @@ Sends a report with all keys and modifiers released.
 
 The Wi-Fi station of the chip: scanning, connecting to a network and reading the IPv4 address. There can be one object at a time.
 
-Option: `CONFIG_DGX_TCL_EXTRA_WIFI`. On chips with a Wi-Fi radio (`SOC_WIFI_SUPPORTED`) and on the `linux` target.
+Option: `CONFIG_DGX_TCL_EXTRA_WIFI`. On chips with a Wi-Fi radio (`SOC_WIFI_SUPPORTED`), on a chip without one through a second chip, as on the ESP32-P4 (`ESP_WIFI_REMOTE_ENABLED`; [what the program needs for it](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/README.md#wi-fi-on-the-esp32-p4)), and on the `linux` target.
 
 On the `linux` target the network of the computer stands for the Wi-Fi one. `connect` checks its arguments and succeeds at once with any name and password; `ip` is the address the computer reaches other networks from, or `127.0.0.1` when it reaches none; `scan` returns an empty list and `reason` 0. An object made with `-attach` is connected from the start.
 
@@ -2386,7 +2386,7 @@ Errors:
 - `ESP_ERR_NO_MEM`.
 - Errors of `nvs_flash_init`, `esp_netif_init`, the event loop and the Wi-Fi driver, passed through.
 
-`destroy` disconnects the station; the driver is stopped and deinitialized, and its interfaces destroyed, with the last of `wifi_station`, `wifi_ap` and `esp_now`. An attached object leaves the driver and the interface to the program.
+`destroy` disconnects the station; the driver is stopped and deinitialized, and its interfaces destroyed, with the last of `wifi_station`, `wifi_ap` and `esp_now`. With the radio on a second chip the driver is only stopped, and it and the interfaces stay for the next object. An attached object leaves the driver and the interface to the program.
 
 ### scan
 
@@ -2457,7 +2457,7 @@ obj reason
 
 The chip as a Wi-Fi access point with a DHCP server: phones and other boards join it and reach the servers of the program without a router. There can be one object at a time.
 
-Option: `CONFIG_DGX_TCL_EXTRA_WIFI_AP`. On chips with a Wi-Fi radio, with `CONFIG_ESP_WIFI_SOFTAP_SUPPORT` on, as it is by default, and on the `linux` target.
+Option: `CONFIG_DGX_TCL_EXTRA_WIFI_AP`. On the same chips as `wifi_station`, with `CONFIG_ESP_WIFI_SOFTAP_SUPPORT` on, as it is by default, and on the `linux` target.
 
 It works alone or beside `wifi_station` and `esp_now`; they may be created and destroyed in any order, with the one exception that [`esp_now`](#esp_now) tells of. The radio has one channel. When the station is connected to a network, the access point works on the channel of that network, and it moves, with its clients, when the station connects to one on another channel. While the station scans, the clients wait. Packets are not passed between the two networks.
 

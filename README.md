@@ -597,7 +597,7 @@ The network classes work over a network interface that is already set up: Wi-Fi 
 
 ### Wi-Fi
 
-`wifi_station` (`CONFIG_DGX_TCL_EXTRA_WIFI`, chips with Wi-Fi) controls the Wi-Fi station. There can be one object, and `destroy` releases the driver unless `wifi_ap` or `esp_now` uses it.
+`wifi_station` (`CONFIG_DGX_TCL_EXTRA_WIFI`, chips with Wi-Fi and the [ESP32-P4 with a second chip](#wi-fi-on-the-esp32-p4)) controls the Wi-Fi station. There can be one object, and `destroy` releases the driver unless `wifi_ap` or `esp_now` uses it.
 
 ```tcl
 wifi_station create wifi
@@ -616,7 +616,7 @@ If the program has already created the default station interface `WIFI_STA_DEF`,
 
 ### Access point
 
-`wifi_ap` (`CONFIG_DGX_TCL_EXTRA_WIFI_AP`, chips with Wi-Fi) makes the board an access point with a DHCP server, for a device that works where there is no router. A phone joins it and opens the page of the board:
+`wifi_ap` (`CONFIG_DGX_TCL_EXTRA_WIFI_AP`, the same chips) makes the board an access point with a DHCP server, for a device that works where there is no router. A phone joins it and opens the page of the board:
 
 ```tcl
 oo::class create door {
@@ -639,6 +639,38 @@ while 1 {
 [`captive_dns`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/tcl/captive_dns.tcl) is written in Tcl over `udp_socket`. It gives the address of the board for every name, so the phone finds the page of the board in place of its own check page and offers to open it, with the notification "Sign in to network" on Android. That is why the server above answers any path with the page. Android takes only a public address for that, which is why the example has `-address 4.3.2.1` and not the usual 192.168.4.1. The file is named in `dgx_tcl_need()` beside the script, as `servo.tcl` is.
 
 The access point works beside `wifi_station` and `esp_now`. The radio has one channel, and when the station is connected it is that of its network.
+
+### Wi-Fi on the ESP32-P4
+
+The ESP32-P4 has no radio, and its boards carry a second chip for that, usually an ESP32-C6. `wifi_station` and `wifi_ap` work through it as on a chip with its own radio, and so does everything that uses the network: the servers and clients, MQTT, SNTP, internet radio. ESP-IDF 5.5 or later is needed, and two components of Espressif in the `idf_component.yml` of the program:
+
+```yaml
+dependencies:
+  espressif/esp_hosted: "^3.0.9"
+  espressif/esp_wifi_remote:
+    version: "^1.3.1"
+    rules:
+      - if: "idf_version <6.1"   # part of ESP-IDF since 6.1
+```
+
+The pins that lead to the second chip go to `sdkconfig.defaults`. These are the ones of the ESP32-P4-Function-EV-Board, the Guition JC8012P4A1C and many others:
+
+```ini
+CONFIG_DGX_TCL_EXTRA_WIFI=y
+CONFIG_ESP_HOSTED_SDIO_SLOT_1=y
+CONFIG_ESP_HOSTED_HOST_SDIO_BUS_WIDTH_4=y
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_CLK=18
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_CMD=19
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D0=14
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D1=15
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D2=16
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D3=17
+CONFIG_ESP_HOSTED_HOST_RESET_GPIO=54
+```
+
+The second chip runs the firmware of [esp_hosted](https://components.espressif.com/components/espressif/esp_hosted), which must suit the version in the program; at the start the log shows both. A program made with [boards](https://github.com/jef-sure/esp32-component-boards) needs none of this by hand: with `CONFIG_BOARD_RADIO=y` it brings in the components and the pins of the board, and `idf.py flash` updates the second chip as well.
+
+`esp_now` does not work through a second chip.
 
 ### ESP-NOW
 

@@ -141,6 +141,14 @@ idf.py -B build-point -D IDF_TARGET=esp32s3 -D SDKCONFIG=build-point/sdkconfig -
 idf.py -B build-client -D IDF_TARGET=esp32s3 -D SDKCONFIG=build-client/sdkconfig -D "SDKCONFIG_DEFAULTS=$defaults" -D DGX_EXTRA_SCRIPT=wifi_ap_client -p PORT build flash monitor
 ```
 
+## Wi-Fi на ESP32-P4
+
+`sdkconfig.esp_hosted.defaults` добавляет esp_hosted и задаёт выводы ESP32-C6, подключённого к ESP32-P4 по SDIO. Поставьте его последним в списке, и проверки `wifi_station` и `wifi_ap` пойдут на этом чипе, в том числе проверка на двух платах:
+
+```sh
+idf.py -B build-p4 -D IDF_TARGET=esp32p4 -D SDKCONFIG=build-p4/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.wifi_ap.defaults;sdkconfig.esp_hosted.defaults" -p PORT build flash monitor
+```
+
 ## Перезапуск, сторожевой таймер и глубокий сон
 
 Эта прошивка перезапускает плату, даёт сторожевому таймеру сработать и спит две секунды, а после каждого запуска проверяет его причину и байты в памяти RTC. Нужен чип, у которого такая память есть. Последний запуск выводит `Power cycle checks passed`.

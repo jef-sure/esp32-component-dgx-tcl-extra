@@ -141,6 +141,14 @@ idf.py -B build-point -D IDF_TARGET=esp32s3 -D SDKCONFIG=build-point/sdkconfig -
 idf.py -B build-client -D IDF_TARGET=esp32s3 -D SDKCONFIG=build-client/sdkconfig -D "SDKCONFIG_DEFAULTS=$defaults" -D DGX_EXTRA_SCRIPT=wifi_ap_client -p PORT build flash monitor
 ```
 
+## Wi-Fi of the ESP32-P4
+
+`sdkconfig.esp_hosted.defaults` brings in esp_hosted and gives the pins of an ESP32-C6 on the SDIO of an ESP32-P4. Put it last in the list, and the checks of `wifi_station` and `wifi_ap` run there, those between two boards too:
+
+```sh
+idf.py -B build-p4 -D IDF_TARGET=esp32p4 -D SDKCONFIG=build-p4/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.wifi_ap.defaults;sdkconfig.esp_hosted.defaults" -p PORT build flash monitor
+```
+
 ## Restart, watchdog and deep sleep
 
 This firmware restarts the board, lets the watchdog expire and sleeps for two seconds, and after each start checks the reason and the bytes in the RTC memory. It needs a chip that has that memory. The last start prints `Power cycle checks passed`.

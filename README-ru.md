@@ -597,7 +597,7 @@ keyboard destroy
 
 ### Wi-Fi
 
-`wifi_station` (`CONFIG_DGX_TCL_EXTRA_WIFI`, чипы с Wi-Fi) управляет станцией Wi-Fi. Объект может быть один, при `destroy` он освобождает драйвер, если им не пользуются `wifi_ap` или `esp_now`.
+`wifi_station` (`CONFIG_DGX_TCL_EXTRA_WIFI`, чипы с Wi-Fi и [ESP32-P4 со вторым чипом](#wi-fi-на-esp32-p4)) управляет станцией Wi-Fi. Объект может быть один, при `destroy` он освобождает драйвер, если им не пользуются `wifi_ap` или `esp_now`.
 
 ```tcl
 wifi_station create wifi
@@ -616,7 +616,7 @@ wifi destroy
 
 ### Точка доступа
 
-`wifi_ap` (`CONFIG_DGX_TCL_EXTRA_WIFI_AP`, чипы с Wi-Fi) делает плату точкой доступа с сервером DHCP. Это нужно устройству, которое работает там, где нет роутера. Телефон подключается к ней и открывает страницу платы:
+`wifi_ap` (`CONFIG_DGX_TCL_EXTRA_WIFI_AP`, те же чипы) делает плату точкой доступа с сервером DHCP. Это нужно устройству, которое работает там, где нет роутера. Телефон подключается к ней и открывает страницу платы:
 
 ```tcl
 oo::class create door {
@@ -639,6 +639,38 @@ while 1 {
 [`captive_dns`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/tcl/captive_dns.tcl) написан на Tcl поверх `udp_socket`. На любое имя он отвечает адресом платы, поэтому телефон вместо своей проверочной страницы находит страницу платы и предлагает её открыть - на Android уведомлением о входе в сеть. Для этого сервер в примере отдаёт страницу по любому пути. Android принимает такой ответ только с публичного адреса, поэтому в примере `-address 4.3.2.1`, а не обычный 192.168.4.1. Файл называется в `dgx_tcl_need()` рядом со скриптом, как и `servo.tcl`.
 
 Точка доступа работает и вместе с `wifi_station` и `esp_now`. Канал у радио один, и когда станция подключена, это канал её сети.
+
+### Wi-Fi на ESP32-P4
+
+У ESP32-P4 нет своего радио, и на платах с ним для этого стоит второй чип, обычно ESP32-C6. Через него `wifi_station` и `wifi_ap` работают так же, как на чипе с Wi-Fi, а вместе с ними и всё остальное: серверы и клиенты, MQTT, SNTP, интернет-радио. Нужны ESP-IDF 5.5 или новее и два компонента Espressif в `idf_component.yml` программы:
+
+```yaml
+dependencies:
+  espressif/esp_hosted: "^3.0.9"
+  espressif/esp_wifi_remote:
+    version: "^1.3.1"
+    rules:
+      - if: "idf_version <6.1"   # с 6.1 входит в ESP-IDF
+```
+
+Выводы, которыми соединены чипы, указываются в `sdkconfig.defaults`. Здесь они для ESP32-P4-Function-EV-Board, Guition JC8012P4A1C и многих других плат:
+
+```ini
+CONFIG_DGX_TCL_EXTRA_WIFI=y
+CONFIG_ESP_HOSTED_SDIO_SLOT_1=y
+CONFIG_ESP_HOSTED_HOST_SDIO_BUS_WIDTH_4=y
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_CLK=18
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_CMD=19
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D0=14
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D1=15
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D2=16
+CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D3=17
+CONFIG_ESP_HOSTED_HOST_RESET_GPIO=54
+```
+
+На втором чипе стоит прошивка [esp_hosted](https://components.espressif.com/components/espressif/esp_hosted), и она должна подходить к версии компонента в программе; обе версии видны в журнале при старте. В программе с [boards](https://github.com/jef-sure/esp32-component-boards) делать это вручную не нужно: с `CONFIG_BOARD_RADIO=y` он сам добавляет компоненты и выводы платы, а `idf.py flash` обновляет и второй чип.
+
+`esp_now` через второй чип не работает.
 
 ### ESP-NOW
 

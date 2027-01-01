@@ -23,6 +23,10 @@ fi
 net="sdkconfig.defaults;sdkconfig.wifi.defaults;sdkconfig.network.defaults;sdkconfig.http_client.defaults"
 net+=";sdkconfig.mqtt.defaults;sdkconfig.tcp_socket.defaults;sdkconfig.udp_socket.defaults;sdkconfig.http_ws.defaults"
 net+=";sdkconfig.websocket_client.defaults;sdkconfig.modbus_tcp.defaults;sdkconfig.esp_now.defaults;sdkconfig.wifi_ap.defaults"
+# the ESP32-P4 has Wi-Fi through a second chip, by esp_hosted for ESP-IDF 5.5 and later
+if [[ $IDF_TARGET == esp32p4 && ! $version =~ v5\.[0-4] ]]; then
+    net+=";sdkconfig.esp_hosted.defaults"
+fi
 ble="sdkconfig.defaults;sdkconfig.ble_gatt.defaults;sdkconfig.ble_client.defaults"
 
 camera="sdkconfig.defaults;sdkconfig.camera.defaults"

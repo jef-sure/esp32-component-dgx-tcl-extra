@@ -1,0 +1,4 @@
+# A number, so every sdkconfig holds it, 0 included, as the conditions of idf_component.yml need.
+config TEST_ESP_HOSTED
+    int "Wi-Fi through a second chip by esp_hosted: 1 to bring it in"
+    default 0

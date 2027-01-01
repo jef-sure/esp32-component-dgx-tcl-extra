@@ -15,9 +15,18 @@
 
 ESP_EVENT_DEFINE_BASE(EXTRA_WIFI_EVENT);
 
+/* On a second chip the driver is only stopped and keeps its interfaces: up to 3.0 the firmware of esp_hosted does not
+ * start it again after esp_wifi_deinit(), though esp_wifi_init() succeeds. */
+#if CONFIG_ESP_WIFI_REMOTE_ENABLED
+#define KEPT 1
+#else
+#define KEPT 0
+#endif
+
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static unsigned users;
 static bool owned;
+static bool kept; /* initialized here and stopped, with nobody using it */
 static bool started;
 static esp_netif_t *station_netif;
 static esp_netif_t *point_netif;
@@ -61,6 +70,11 @@ static void drain_events(void)
 
 static esp_err_t start_driver(void)
 {
+    if (kept) {
+        kept = false;
+        owned = true;
+        return ESP_OK;
+    }
     wifi_mode_t mode;
     esp_err_t err = esp_wifi_get_mode(&mode);
     if (err == ESP_OK) return ESP_ERR_INVALID_STATE;
@@ -80,6 +94,11 @@ static void stop_driver(void)
 {
     if (started) log_cleanup(esp_wifi_stop());
     started = false;
+    if (KEPT) {
+        kept = owned;
+        owned = false;
+        return;
+    }
     if (owned) log_cleanup(esp_wifi_deinit());
     owned = false;
     if (station_netif || point_netif) drain_events();

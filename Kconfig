@@ -45,18 +45,22 @@ config DGX_TCL_EXTRA_TOUCH
         Add the touch TclOO class using the ESP-IDF touch sensor driver
         available in ESP-IDF 5.5 and later.
 
+# ESP_WIFI_REMOTE_ENABLED is there when the Wi-Fi driver works through a second chip: of ESP-IDF 6.1, before it of
+# espressif/esp_wifi_remote.
 config DGX_TCL_EXTRA_WIFI
     bool "Wi-Fi station"
-    depends on SOC_WIFI_SUPPORTED || IDF_TARGET_LINUX
+    depends on SOC_WIFI_SUPPORTED || ESP_WIFI_REMOTE_ENABLED || IDF_TARGET_LINUX
     default n
     help
         Add the wifi_station TclOO class for scanning and connecting to
-        Wi-Fi networks on chips with a Wi-Fi radio. On the linux target the
-        network of the computer stands for the Wi-Fi one.
+        Wi-Fi networks. A chip without a radio, as the ESP32-P4, needs a
+        second one and espressif/esp_hosted in the program, with
+        espressif/esp_wifi_remote before ESP-IDF 6.1. On the linux target
+        the network of the computer stands for the Wi-Fi one.
 
 config DGX_TCL_EXTRA_WIFI_AP
     bool "Wi-Fi access point"
-    depends on (SOC_WIFI_SUPPORTED && ESP_WIFI_SOFTAP_SUPPORT) || IDF_TARGET_LINUX
+    depends on ((SOC_WIFI_SUPPORTED || ESP_WIFI_REMOTE_ENABLED) && ESP_WIFI_SOFTAP_SUPPORT) || IDF_TARGET_LINUX
     default n
     help
         Add the wifi_ap TclOO class: the chip as a Wi-Fi access point with
