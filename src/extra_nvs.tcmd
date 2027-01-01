@@ -2,7 +2,7 @@ prefix dgx_tcl_nvs_
 include extra_priv.h
 type nvs {dgx_tcl_nvs_t *} dgx_tcl_nvs_free
 class nvs nvs
-constructor nvs {-namespace any} {-readonly bool 0}
+constructor nvs {-namespace any} {-readonly}
 instance nvs get_int {key any} {fallback int 0}
 instance nvs get_string {key any} {fallback any {}}
 instance nvs get_bytes {key any} {fallback bytes {}}

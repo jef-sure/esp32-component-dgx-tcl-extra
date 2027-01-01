@@ -12,7 +12,7 @@ instance ble_server advertising
 class ble_service ble_service
 constructor ble_service {-server ble_server} {-uuid any}
 class ble_characteristic ble_characteristic
-constructor ble_characteristic {-service ble_service} {-uuid any} {-read bool 1} {-write bool 1} {-notify bool 0} {-events bool 0} {-max_size int 512} {-value bytes {}}
+constructor ble_characteristic {-service ble_service} {-uuid any} {-read bool 1} {-write bool 1} {-notify} {-events} {-max_size int 512} {-value bytes {}}
 instance ble_characteristic get
 instance ble_characteristic set {value bytes}
 instance ble_characteristic notify

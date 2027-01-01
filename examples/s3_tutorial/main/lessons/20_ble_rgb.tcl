@@ -31,7 +31,7 @@ set last_color [binary format cu3 {0 0 0}]
 ble_server create radio -device_name DGX-RGB
 ble_service create rgb_service -server radio -uuid $service_uuid
 color_value create color -service rgb_service -uuid $color_uuid \
-    -max_size 3 -events true -value $last_color
+    -max_size 3 -events -value $last_color
 radio start -timeout 10000
 puts "Advertising as DGX-RGB"
 set was_connected 0

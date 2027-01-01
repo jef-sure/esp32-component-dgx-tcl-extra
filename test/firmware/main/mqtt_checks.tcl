@@ -17,7 +17,7 @@ oo::class create mqtt_probe {
 }
 set mqtt_notifications {}
 mqtt_fixture start
-mqtt_probe create mq -uri mqtt://127.0.0.1:18883 -max_message 2100 -notify true
+mqtt_probe create mq -uri mqtt://127.0.0.1:18883 -max_message 2100 -notify
 try {
     if {[mq connected]} {error "new MQTT client is connected"}
     check_invalid [catch {mq subscribe dgx/test -qos 3} message options] $options
@@ -40,11 +40,11 @@ try {
     if {[mq lost] != 1 || [mq wait] ne {}} {error "MQTT oversized message limit"}
     set data [binary format H* 00ff807f]
     foreach qos {1 2} {
-        set id [mq publish dgx/test $data -qos $qos -retain [expr {$qos == 1}]]
+        set id [mq publish dgx/test $data -qos $qos -options -retain [expr {$qos == 1}]]
         set event [mqtt_expect mq published]
         if {[dict get $event id] != $id} {error "MQTT publish acknowledgement"}
     }
-    if {[mq publish dgx/test {} -retain true] != 0} {error "MQTT QoS 0 message ID"}
+    if {[mq publish dgx/test {} -retain] != 0} {error "MQTT QoS 0 message ID"}
     set id [mq unsubscribe dgx/test]
     set event [mqtt_expect mq unsubscribed]
     if {[dict get $event id] != $id} {error "MQTT unsubscribe acknowledgement"}

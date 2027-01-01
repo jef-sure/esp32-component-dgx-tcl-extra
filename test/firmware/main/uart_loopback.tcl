@@ -19,7 +19,7 @@ oo::class create uart_receiver {
 proc test_uart {tx rx} {
     global rx_events heartbeat
     set rx_events 0
-    uart_receiver create serial -port 1 -tx $tx -rx $rx -baud 115200 -notify 1
+    uart_receiver create serial -port 1 -tx $tx -rx $rx -baud 115200 -notify
     try {
         set status [catch {uart create duplicate_uart -port 1 -tx $tx -rx $rx} message options]
         same $status 1 "UART duplicate port"

@@ -8,7 +8,7 @@ try {
     ble_service create rgb_service -server radio_ble -uuid 12345678-1234-5678-1234-56789abcdef0
     try {
         check_invalid [catch {ble_characteristic create invalid_chr -service rgb_service -uuid 12345678-1234-5678-1234-56789abcdef1 -max_size 0} message options] $options
-        ble_characteristic create rgb_value -service rgb_service -uuid 12345678-1234-5678-1234-56789abcdef1 -notify true -events true -max_size 3
+        ble_characteristic create rgb_value -service rgb_service -uuid 12345678-1234-5678-1234-56789abcdef1 -notify -events -max_size 3
         try {
             rgb_value set [binary format H* 00ff80]
             binary scan [rgb_value get] H* contents

@@ -3,7 +3,7 @@ check_invalid [catch {mcpwm create bad_mcpwm} message options] $options
 check_invalid [catch {mcpwm create bad_mcpwm -pin 17 -pin_b 17} message options] $options
 check_invalid [catch {mcpwm create bad_mcpwm -pin 17 -frequency 0} message options] $options
 foreach center {0 1} {
-    mcpwm create motor -pin 17 -pin_b 18 -frequency 1000 -center $center -duty 25 -duty_b 75
+    mcpwm create motor -pin 17 -pin_b 18 -frequency 1000 -duty 25 -duty_b 75 -options -center $center
     try {
         if {[motor frequency] != 1000 || [motor running]} {error "MCPWM initial state"}
         motor start

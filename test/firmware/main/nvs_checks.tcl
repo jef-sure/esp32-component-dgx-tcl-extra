@@ -9,7 +9,7 @@ try {
 } finally {
     storage destroy
 }
-nvs create storage -namespace dgx_extra_test -readonly true
+nvs create storage -namespace dgx_extra_test -readonly
 try {
     binary scan [storage get_bytes bytes] H* contents
     if {[storage get_int number] != -1234 || [storage get_string text] ne "NVS text with spaces" || $contents ne "00ff807f"} {

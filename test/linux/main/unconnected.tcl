@@ -30,6 +30,24 @@ clock timezone UTC-2
 if {$utc - [dict get [esp firmware] built] != 7200} {error "the time of the build two hours east"}
 if {[clock format [dict get [esp firmware] built] -format {%F %T}] ne $digits} {error "the digits of the time of the build"}
 clock timezone {CET-1CEST,M3.5.0,M10.5.0/3}
+# a flag has no value, but for one after -options
+udp_socket create flagged -broadcast -address 127.0.0.1
+flagged destroy
+# the class named when the script runs, or the build would refuse the last one
+set class udp_socket
+foreach {words code} {
+    {-port 0 -broadcast -address 127.0.0.1}     {}
+    {-options -broadcast 1 -address 127.0.0.1}  {}
+    {-options -broadcast 0}                     {}
+    {-family ipv6 -broadcast}                   ESP_ERR_INVALID_ARG
+    {-broadcast -family ipv6}                   ESP_ERR_INVALID_ARG
+    {-options -family ipv6 -broadcast 1}        ESP_ERR_INVALID_ARG
+    {-broadcast true}                           {wrong # args}
+} {
+    set refused [catch {$class new {*}$words} socket]
+    if {$refused != ($code ne {}) || ($refused && ![string match "*$code*" $socket])} {error "udp_socket new $words: $socket"}
+    if {!$refused} {$socket destroy}
+}
 proc check_scan {expected text args} {
     set got [clock scan $text -options {*}$args]
     if {$got != $expected} {error "clock scan $text $args: $got"}

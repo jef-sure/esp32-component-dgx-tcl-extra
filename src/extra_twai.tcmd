@@ -6,6 +6,6 @@ constructor twai {-tx int -1} {-rx int -1} {-port int 0} {-baud int 500000} {-mo
 instance twai start
 instance twai stop
 instance twai recover
-instance twai send {id int} {data bytes} {-extended bool 0} {-remote bool 0} {-dlc int -1} {-timeout int 1000}
+instance twai send {id int} {data bytes} {-extended} {-remote} {-dlc int -1} {-timeout int 1000}
 instance twai receive {-timeout int 0}
 instance twai status

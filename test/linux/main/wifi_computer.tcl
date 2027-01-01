@@ -16,7 +16,7 @@ if {[radio connected] || ![catch {radio ip}]} {error "still connected"}
 radio connect -ssid home
 radio destroy
 
-wifi_station create radio -attach 1
+wifi_station create radio -attach
 if {![radio connected]} {error "the computer is on the network"}
 radio ip
 if {![catch {radio disconnect}] || ![catch {radio connect -ssid home}]} {error "an attached station leaves the network to the program"}

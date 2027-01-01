@@ -141,7 +141,7 @@ try {
 }
 ```
 
-Some classes can report events on their own: UART on received bytes, MQTT on messages, BLE on a write to a characteristic, ESP-NOW on packets. The object is created with `-notify true` (`-events true` for BLE), and a subclass defines `on_data`, `on_event`, `on_write` or `on_packet`. Notifications go through the interpreter's message ring, so the program must create one with `dgx_tcl_ring_init()` and pass it in the `ring` field of the interpreter's configuration, as described in [the C API of DGX Tcl](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-c-api-en.md). A notification only says that something happened; the method fetches the data itself with an ordinary call through `my`. The tasks that post notifications must stop before `dgx_tcl_deinit()`, as DGX requires, so a program that ends the interpreter destroys its objects with `-notify true` first.
+Some classes can report events on their own: UART on received bytes, MQTT on messages, BLE on a write to a characteristic, ESP-NOW on packets. The object is created with `-notify` (`-events` for BLE), and a subclass defines `on_data`, `on_event`, `on_write` or `on_packet`. Notifications go through the interpreter's message ring, so the program must create one with `dgx_tcl_ring_init()` and pass it in the `ring` field of the interpreter's configuration, as described in [the C API of DGX Tcl](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-c-api-en.md). A notification only says that something happened; the method fetches the data itself with an ordinary call through `my`. The tasks that post notifications must stop before `dgx_tcl_deinit()`, as DGX requires, so a program that ends the interpreter destroys its objects with `-notify` first.
 
 The pin numbers in the examples are for the ESP32, except `led_strip`, which uses the RGB LED of an ESP32-S3 board. The program and the scripts share buses, pins and peripherals. The program gives a script what it may use, or uses it after the Tcl objects are destroyed.
 
@@ -198,7 +198,7 @@ set nonce [crypto random 16]
 
 ### Settings and buffers
 
-`nvs` opens a namespace in the default NVS partition. `get_int`, `get_string` and `get_bytes` take a key and a value to return if the key is missing (0 or empty without one). `set_int`, `set_string` and `set_bytes` write, `erase` removes a key, and `commit` puts the changes in flash. Binary data, NUL bytes included, is stored with `set_bytes`. `-readonly true` opens the namespace for reading only. If the NVS partition cannot be initialized, the script gets the error.
+`nvs` opens a namespace in the default NVS partition. `get_int`, `get_string` and `get_bytes` take a key and a value to return if the key is missing (0 or empty without one). `set_int`, `set_string` and `set_bytes` write, `erase` removes a key, and `commit` puts the changes in flash. Binary data, NUL bytes included, is stored with `set_bytes`. `-readonly` opens the namespace for reading only. If the NVS partition cannot be initialized, the script gets the error.
 
 ```tcl
 nvs create settings -namespace my_app
@@ -312,7 +312,7 @@ serial destroy
 
 Besides the pins and the baud rate, `uart` takes `-bits` (5-8, default 8), `-parity none|even|odd`, `-stop one|two`, and the receive buffer size `-rx_buffer` (1024 bytes, must be larger than the hardware FIFO). `available` returns the number of bytes waiting in the buffer. `read count ?-timeout ms?` reads up to `count` bytes and, if fewer arrive by the deadline, returns what has arrived; the default timeout is 0. `write data ?-timeout ms?` returns the number of bytes handed to the FIFO; the default timeout is 1000 ms. `flush` clears the receive buffer. A port can have one read and one write in progress at the same time.
 
-With `-notify true`, a subclass gets `on_data count` with the number of bytes available at the moment of the event and fetches them with `my read $count`.
+With `-notify`, a subclass gets `on_data count` with the number of bytes available at the moment of the event and fetches them with `my read $count`.
 
 ### RS-485 and Modbus RTU
 
@@ -360,7 +360,7 @@ rgb clear
 rgb destroy
 ```
 
-The options are `-pin`, `-count` (1), `-model ws2812|sk6812|ws2811`, `-order grb|rgb|grbw|rgbw` and `-dma` (false; not every chip has DMA for RMT). `set index red green blue ?-white value?` changes one LED in the buffer and `fill red green blue ?-white value?` all of them; each component is 0-255. `count` returns the number of LEDs, `show` sends the buffer to the strip and `clear` turns it off. While a frame is being sent the script waits; after that the buffer can be changed again.
+The options are `-pin`, `-count` (1), `-model ws2812|sk6812|ws2811`, `-order grb|rgb|grbw|rgbw` and the flag `-dma` (not every chip has DMA for RMT). `set index red green blue ?-white value?` changes one LED in the buffer and `fill red green blue ?-white value?` all of them; each component is 0-255. `count` returns the number of LEDs, `show` sends the buffer to the strip and `clear` turns it off. While a frame is being sent the script waits; after that the buffer can be changed again.
 
 ### Touch pins
 
@@ -381,9 +381,9 @@ Objects on one controller share its continuous scan, and `read` returns the late
 
 ### RMT pulses
 
-`rmt_tx` (`CONFIG_DGX_TCL_EXTRA_RMT_TX`) sends a sequence of pulses. `rmt_tx create tx -pin 17 ?-resolution hz? ?-invert bool? ?-idle bool?` creates a transmitter with a resolution of 1 MHz by default. `send pulses ?-timeout ms?` takes a list of pairs "duration in ticks, level 0 or 1", durations 1-32767, waits until the transmission ends and returns the number of pulses. The default timeout is 1000 ms, -1 waits without a limit, 0 is not allowed. `busy` tells whether a transmission is in progress.
+`rmt_tx` (`CONFIG_DGX_TCL_EXTRA_RMT_TX`) sends a sequence of pulses. `rmt_tx create tx -pin 17 ?-resolution hz? ?-invert? ?-idle bool?` creates a transmitter with a resolution of 1 MHz by default. `send pulses ?-timeout ms?` takes a list of pairs "duration in ticks, level 0 or 1", durations 1-32767, waits until the transmission ends and returns the number of pulses. The default timeout is 1000 ms, -1 waits without a limit, 0 is not allowed. `busy` tells whether a transmission is in progress.
 
-`rmt_rx` (`CONFIG_DGX_TCL_EXTRA_RMT_RX`) receives. `rmt_rx create rx -pin 16 ?-resolution hz? ?-invert bool? ?-symbols count?` (1 MHz and 256 symbols by default). `receive ?-min_ns ns? ?-max_ns ns? ?-timeout ms?` waits for a complete sequence (1000 ms at most by default, -1 without a limit) and returns the same pairs, or an empty list on timeout. Pulses shorter than `-min_ns` (1000 ns) are ignored as glitches. `busy` tells whether reception is in progress.
+`rmt_rx` (`CONFIG_DGX_TCL_EXTRA_RMT_RX`) receives. `rmt_rx create rx -pin 16 ?-resolution hz? ?-invert? ?-symbols count?` (1 MHz and 256 symbols by default). `receive ?-min_ns ns? ?-max_ns ns? ?-timeout ms?` waits for a complete sequence (1000 ms at most by default, -1 without a limit) and returns the same pairs, or an empty list on timeout. Pulses shorter than `-min_ns` (1000 ns) are ignored as glitches. `busy` tells whether reception is in progress.
 
 How many pulses fit: an RMT symbol holds two pulses, and at the end of a frame the receiver writes a zero duration, which takes a place too. So `-symbols n` holds up to 2n - 1 pulses, and a longer sequence raises `ESP_ERR_INVALID_SIZE`. On the ESP32 and ESP32-S2 the receiver keeps the whole frame in RMT memory, and every 64 symbols take the memory of one channel (8 channels on the ESP32, 4 on the ESP32-S2): with `-symbols 64` the other channels stay free. Newer chips receive into the two halves of a buffer in turn (ping-pong) and need one block for any `-symbols`.
 
@@ -391,13 +391,13 @@ A frame ends with a pause longer than `-max_ns` (20 ms). The receiver's idle cou
 
 ### MCPWM
 
-`mcpwm` (`CONFIG_DGX_TCL_EXTRA_MCPWM`). `mcpwm create motor -pin 17 ?-pin_b 18? ?-group n? ?-frequency hz? ?-resolution hz? ?-center bool? ?-duty percent? ?-duty_b percent?` takes a timer and one or two outputs with a common period and separate duty cycles. The default frequency is 1000 Hz and the counter clock 1 MHz; `-center` selects symmetric up-down counting. After creation the outputs are held low. `start` starts the waveform, `stop` drives both outputs low, and `duty percent ?-output a|b?` sets the duty from 0 to 100. `frequency` returns the frequency computed from the counter clock and the period rounded to whole ticks, so it may differ slightly from the one requested. `running` tells whether the timer runs.
+`mcpwm` (`CONFIG_DGX_TCL_EXTRA_MCPWM`). `mcpwm create motor -pin 17 ?-pin_b 18? ?-group n? ?-frequency hz? ?-resolution hz? ?-center? ?-duty percent? ?-duty_b percent?` takes a timer and one or two outputs with a common period and separate duty cycles. The default frequency is 1000 Hz and the counter clock 1 MHz; `-center` selects symmetric up-down counting. After creation the outputs are held low. `start` starts the waveform, `stop` drives both outputs low, and `duty percent ?-output a|b?` sets the duty from 0 to 100. `frequency` returns the frequency computed from the counter clock and the period rounded to whole ticks, so it may differ slightly from the one requested. `running` tells whether the timer runs.
 
 ### TWAI (CAN)
 
 `twai` (`CONFIG_DGX_TCL_EXTRA_TWAI`) is a CAN 2.0 controller on the classic TWAI driver. Chips with a CAN FD controller, such as the ESP32-C5, do not have it. The controller connects to the bus through a CAN transceiver.
 
-`twai create can -tx 21 -rx 22 ?-port n? ?-baud rate? ?-mode normal|noack|listen?`, with driver queue lengths `-tx_queue` and `-rx_queue` (8 frames each). The bit rates are 50000, 100000, 125000, 250000, 500000 (the default) and 1000000. `start`, `stop` and `recover` control the controller. `status` returns a dictionary with `state`, the frames in the queues `tx_pending` and `rx_pending`, and the error counters `tx_errors` and `rx_errors`. `send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?` queues a frame of up to 8 bytes, waiting for room for up to 1000 ms. `receive ?-timeout ms?` (0) returns a dictionary with `id`, `extended`, `remote`, `dlc` and `data`, or an empty value on timeout. `destroy` waits for a recovery in progress for up to 100 ms; if the bus does not let the controller recover, it stays busy until a reset.
+`twai create can -tx 21 -rx 22 ?-port n? ?-baud rate? ?-mode normal|noack|listen?`, with driver queue lengths `-tx_queue` and `-rx_queue` (8 frames each). The bit rates are 50000, 100000, 125000, 250000, 500000 (the default) and 1000000. `start`, `stop` and `recover` control the controller. `status` returns a dictionary with `state`, the frames in the queues `tx_pending` and `rx_pending`, and the error counters `tx_errors` and `rx_errors`. `send id data ?-extended? ?-remote? ?-dlc n? ?-timeout ms?` queues a frame of up to 8 bytes, waiting for room for up to 1000 ms. `receive ?-timeout ms?` (0) returns a dictionary with `id`, `extended`, `remote`, `dlc` and `data`, or an empty value on timeout. `destroy` waits for a recovery in progress for up to 100 ms; if the bus does not let the controller recover, it stays busy until a reset.
 
 ### Sound over I²S
 
@@ -521,9 +521,9 @@ wifi disconnect
 wifi destroy
 ```
 
-`scan ?-hidden bool? ?-limit count?` returns a flat list of four items per network: SSID, RSSI in dBm, channel and security type; up to 64 networks by default. `connect -ssid name ?-password text? ?-timeout ms?` (15000) looks for access points of the network on all channels, picks them by signal strength and waits for an IPv4 address from DHCP; if the timeout expires, it raises `ESP_ERR_TIMEOUT`. Disconnect before calling `connect` again. `connected` checks for a connection and an address, `ip` returns the address, and `reason` the reason code of the last disconnection from the access point. The driver keeps the password in RAM.
+`scan ?-hidden? ?-limit count?` returns a flat list of four items per network: SSID, RSSI in dBm, channel and security type; up to 64 networks by default. `connect -ssid name ?-password text? ?-timeout ms?` (15000) looks for access points of the network on all channels, picks them by signal strength and waits for an IPv4 address from DHCP; if the timeout expires, it raises `ESP_ERR_TIMEOUT`. Disconnect before calling `connect` again. `connected` checks for a connection and an address, `ip` returns the address, and `reason` the reason code of the last disconnection from the access point. The driver keeps the password in RAM.
 
-If the program has already created the default station interface `WIFI_STA_DEF`, the object attaches to it with `-attach true`. The script can then scan and read the state (except `reason`, which is always 0 there) while the program manages the connection; `connect` and `disconnect` work only on an interface the object owns. The program and the script agree between themselves on who scans when.
+If the program has already created the default station interface `WIFI_STA_DEF`, the object attaches to it with `-attach`. The script can then scan and read the state (except `reason`, which is always 0 there) while the program manages the connection; `connect` and `disconnect` work only on an interface the object owns. The program and the script agree between themselves on who scans when.
 
 ### ESP-NOW
 
@@ -633,7 +633,7 @@ mqtt_client create mq -uri mqtt://192.168.1.10:1883 -client_id sensor1
 try {
     mq connect
     mq subscribe sensors/temperature -qos 1
-    mq publish sensors/status online -qos 1 -retain true
+    mq publish sensors/status online -qos 1 -retain
     while {[mq connected]} {
         set event [mq wait -timeout 1000]
         if {$event ne {} && [dict get $event type] eq "message"} {
@@ -645,9 +645,9 @@ try {
 }
 ```
 
-The options are `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-username`, `-password`, a CA certificate `-ca` in PEM, `-keepalive` (60 seconds), `-reconnect` (true), the largest message `-max_message` (16384 bytes for topic and payload together), the event queue length `-queue` (8) and `-notify` (false). With `mqtts://` the broker's certificate is checked against `-ca` or the ESP certificate bundle, and, as with HTTPS, the clock must be set.
+The options are `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-username`, `-password`, a CA certificate `-ca` in PEM, `-keepalive` (60 seconds), `-reconnect` (true), the largest message `-max_message` (16384 bytes for topic and payload together), the event queue length `-queue` (8) and the flag `-notify`. With `mqtts://` the broker's certificate is checked against `-ca` or the ESP certificate bundle, and, as with HTTPS, the clock must be set.
 
-`connect ?-timeout ms?` (15000) waits for the connection to the broker, `connected` returns its state, and `disconnect` stops the MQTT task. With `-reconnect false`, after a lost connection `connect` fails with `ESP_ERR_INVALID_STATE` until `disconnect` is called. An automatic reconnection starts a clean session, so subscribe again after the `connected` event. `subscribe topic ?-qos 0|1|2?`, `unsubscribe topic` and `publish topic payload ?-qos 0|1|2? ?-retain bool?` return the packet id (0 for a QoS 0 publish).
+`connect ?-timeout ms?` (15000) waits for the connection to the broker, `connected` returns its state, and `disconnect` stops the MQTT task. With `-reconnect false`, after a lost connection `connect` fails with `ESP_ERR_INVALID_STATE` until `disconnect` is called. An automatic reconnection starts a clean session, so subscribe again after the `connected` event. `subscribe topic ?-qos 0|1|2?`, `unsubscribe topic` and `publish topic payload ?-qos 0|1|2? ?-retain?` return the packet id (0 for a QoS 0 publish).
 
 `wait ?-timeout ms?` (0) returns the next event as a dictionary, or an empty value on timeout. Every event has `type` and `id`:
 
@@ -659,7 +659,7 @@ The options are `-uri` (`mqtt://` or `mqtts://`), `-client_id`, `-username`, `-p
 - `disconnected`: the connection was lost.
 - `error`: with `error_type`, `reason`, `tls_error` and `socket_error`.
 
-`lost` returns the number of lost events: messages too large or incomplete, and events that did not fit in the queue. With `-notify true`, a subclass gets `on_event type` and fetches the event with `my wait`. If the message ring is full, the notification is lost while the event stays in the queue.
+`lost` returns the number of lost events: messages too large or incomplete, and events that did not fit in the queue. With `-notify`, a subclass gets `on_event type` and fetches the event with `my wait`. If the message ring is full, the notification is lost while the event stays in the queue.
 
 ### JSON
 
@@ -696,7 +696,7 @@ This gives `{"room":"Kitchen","temp":21.5,"heating":true,"history":[21.0,21.2,21
 
 `tcp_socket` (`CONFIG_DGX_TCL_EXTRA_TCP_SOCKET`). `tcp_socket create sock ?-family ipv4|ipv6?` creates a socket. `connect host port ?-timeout ms?` resolves the name and connects within 15000 ms by default; the timeout is required here, so 0 and -1 are refused. `listen ?-address address? ?-port port? ?-backlog n?` binds and listens (port 0 picks a free one), and `accept client ?-timeout ms?` creates the object `client` for an accepted connection; its default timeout is 0, and with no connection waiting `accept` raises `ESP_ERR_TIMEOUT`. `local` and `peer` return dictionaries with the address and port. `read count` (timeout 0) and `write data` (1000 ms) pass bytes and on timeout return what they managed; when the connection breaks after some bytes have passed, they return those, and the next call raises the error. `eof` tells that the peer has closed its side, and `close` releases the descriptor so the object can connect again.
 
-`udp_socket` (`CONFIG_DGX_TCL_EXTRA_UDP_SOCKET`). `udp_socket create sock ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast bool?` binds the socket at once; `local` returns its address and port. `send host port data ?-timeout ms?` (1000) sends one datagram and returns its size. `receive ?-max_size n? ?-timeout ms?` (2048 bytes, timeout 0) returns a dictionary with the address, the port and the data; an empty datagram gives empty data, and a timeout an empty value. A datagram larger than `-max_size` raises `ESP_ERR_INVALID_SIZE`.
+`udp_socket` (`CONFIG_DGX_TCL_EXTRA_UDP_SOCKET`). `udp_socket create sock ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast?` binds the socket at once; `local` returns its address and port. `send host port data ?-timeout ms?` (1000) sends one datagram and returns its size. `receive ?-max_size n? ?-timeout ms?` (2048 bytes, timeout 0) returns a dictionary with the address, the port and the data; an empty datagram gives empty data, and a timeout an empty value. A datagram larger than `-max_size` raises `ESP_ERR_INVALID_SIZE`.
 
 ### WebSocket client
 
@@ -730,14 +730,14 @@ Both classes run on the NimBLE stack and need `CONFIG_BT_ENABLED` and `CONFIG_BT
 ble_server create radio -device_name DGX
 ble_service create service -server radio -uuid 12345678-1234-5678-1234-56789abcdef0
 ble_characteristic create value -service service \
-    -uuid 12345678-1234-5678-1234-56789abcdef1 -notify true -max_size 3
+    -uuid 12345678-1234-5678-1234-56789abcdef1 -notify -max_size 3
 value set [binary format H* ff0000]
 radio start
 ```
 
 Services and characteristics are registered when the server starts, so they are created before `start`; to add new ones, stop the server. `start ?-timeout ms?` (5000) waits until advertising begins or a client connects, `stop` stops the stack, and `advertising` and `connected` return the state. After a client disconnects, advertising starts again.
 
-A characteristic can be read (`-read`, true) and written (`-write`, true); either can be turned off. `-write` allows writes with and without response. `-notify` requires `-read`, and `-events` requires `-write`. The value holds `-max_size` bytes, 1 to 512 (512), and `-value` gives the initial bytes. `get` and `set` read and replace the bytes, and `notify` notifies subscribed clients. With `-events true`, a subclass gets `on_write count` after a client writes and reads the value with `my get`. Reads and writes use plain GATT permissions without encryption.
+A characteristic can be read (`-read`, true) and written (`-write`, true); either can be turned off. `-write` allows writes with and without response. `-notify` requires `-read`, and `-events` requires `-write`. The value holds `-max_size` bytes, 1 to 512 (512), and `-value` gives the initial bytes. `get` and `set` read and replace the bytes, and `notify` notifies subscribed clients. With `-events`, a subclass gets `on_write count` after a client writes and reads the value with `my get`. Reads and writes use plain GATT permissions without encryption.
 
 ### GATT client
 
@@ -762,9 +762,9 @@ meter destroy
 
 `connect address ?-type public|random? ?-timeout ms? ?-mtu n?` connects (10000 ms by default; `-1` waits without a limit), asks for an MTU of `-mtu` bytes (247, 23 to 517) and discovers every service, characteristic and client configuration descriptor of the server before it returns. `characteristics` then returns a flat list of three items per characteristic: the service UUID, the characteristic UUID and the list of its properties (`read`, `write`, `write_no_response`, `notify`, `indicate` and others). `mtu` returns the MTU agreed. `disconnect ?-timeout ms?` (2000) ends the connection, and `connected` tells whether there is one. A client has one connection at a time and cannot scan while connected. Between two ESP32 boards about one attempt in eight did not connect within its timeout although the server advertised, and the next attempt did; a script that must connect tries again.
 
-A characteristic is named by the UUID of its service and its own, as text: `0xfff0` or `fff0` for 16 bits, `6e400001-b5a3-f393-e0a9-e50e24dcca9e` for 128. `read service characteristic` returns its value as bytes, up to `-max_value` bytes of the constructor (512). `write service characteristic data ?-response bool?` writes with response (true) or without; a value longer than the MTU allows is written in parts, which a write without response cannot do. `subscribe service characteristic ?-indicate bool?` turns on notifications, or indications, by writing the characteristic's client configuration descriptor, and `unsubscribe` turns them off. Each of these takes `-timeout ms` (5000). A write given up by its timeout is not taken back: the server may still receive it later. A characteristic that the server does not have gives `ESP_ERR_NOT_FOUND`, one without the property needed `ESP_ERR_NOT_SUPPORTED`.
+A characteristic is named by the UUID of its service and its own, as text: `0xfff0` or `fff0` for 16 bits, `6e400001-b5a3-f393-e0a9-e50e24dcca9e` for 128. `read service characteristic` returns its value as bytes, up to `-max_value` bytes of the constructor (512). `write service characteristic data ?-response bool?` writes with response (true) or without; a value longer than the MTU allows is written in parts, which a write without response cannot do. `subscribe service characteristic ?-indicate?` turns on notifications, or indications, by writing the characteristic's client configuration descriptor, and `unsubscribe` turns them off. Each of these takes `-timeout ms` (5000). A write given up by its timeout is not taken back: the server may still receive it later. A characteristic that the server does not have gives `ESP_ERR_NOT_FOUND`, one without the property needed `ESP_ERR_NOT_SUPPORTED`.
 
-Notifications and the end of the connection come as events. `wait ?-timeout ms?` (0) returns the next one as a dictionary, or an empty value on timeout: `type notification` with `service`, `characteristic`, `data` and `indication`, or `type disconnected` with the HCI `reason`. The queue holds `-queue` events (16); `lost` counts events lost to a full queue, a lack of memory or a value over `-max_value`. With `-notify true`, a subclass gets `on_event type` and fetches the event with `my wait`.
+Notifications and the end of the connection come as events. `wait ?-timeout ms?` (0) returns the next one as a dictionary, or an empty value on timeout: `type notification` with `service`, `characteristic`, `data` and `indication`, or `type disconnected` with the HCI `reason`. The queue holds `-queue` events (16); `lost` counts events lost to a full queue, a lack of memory or a value over `-max_value`. With `-notify`, a subclass gets `on_event type` and fetches the event with `my wait`.
 
 ## Examples
 

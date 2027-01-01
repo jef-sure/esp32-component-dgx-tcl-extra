@@ -6,17 +6,20 @@
 
 ## How to read this reference
 
-A synopsis shows a call as it is written in a script. A word in `?…?` may be left out; `obj` stands for the name of an object. Options are given as `-name value` in any order after the positional arguments. The tables give each option's type and default:
+A synopsis shows a call as it is written in a script. A word in `?…?` may be left out; `obj` stands for the name of an object. Options are given as `-name value` in any order after the positional arguments; a flag is `-name` alone, and leaving it out turns it off. The tables give each option's type and default:
 
 | Type | What the value is |
 | --- | --- |
 | integer | a Tcl integer, 32 bits |
 | number | an integer or a float |
 | boolean | `0`, `1`, `true`, `false` and the other Tcl booleans |
+| flag | no value: the option is on when it is written |
 | bytes | a byte string, for example from `binary format`; NUL bytes and invalid UTF-8 pass unchanged |
 | text | a string |
 | list | a Tcl list |
 | one of `a`, `b` | one of the words listed |
+
+When the script computes whether a flag is on, write the flag after the word `-options`, where every option has a value: `mq publish $topic $text -qos 1 -options -retain $keep`.
 
 Each class is a TclOO class: an object is made with `create name` or `new` and removed with `destroy`, and a Tcl class may inherit from it. Wrong options and value types known at build time are reported by the `dgx_tclc` compiler.
 
@@ -24,7 +27,7 @@ Each class is a TclOO class: an object is made with `create name` or `new` and r
 
 **Waiting.** A method marked as waiting pauses only its script while a task of the component does the work; other scripts and the program go on. Its `-timeout ms` limits the wait. Each method's section gives its default and which of `0` (check and return at once) and `-1` (no limit) it accepts.
 
-**Notifications.** A callback method such as `on_data` is called in a subclass when the object was created with `-notify true` (or `-events true`) and the program has given the interpreter a message ring (`dgx_tcl_ring_init()`, the `ring` field of the configuration).
+**Notifications.** A callback method such as `on_data` is called in a subclass when the object was created with `-notify` (or `-events`) and the program has given the interpreter a message ring (`dgx_tcl_ring_init()`, the `ring` field of the configuration).
 
 ## Contents
 
@@ -257,14 +260,14 @@ Always built.
 ### Constructor
 
 ```
-nvs create name -namespace text ?-readonly bool?
-nvs new -namespace text ?-readonly bool?
+nvs create name -namespace text ?-readonly?
+nvs new -namespace text ?-readonly?
 ```
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `-namespace` | text | required | The namespace name. Must not be empty and must not contain a NUL byte. NVS limits names to 15 characters. |
-| `-readonly` | boolean | 0 | Open the namespace for reading only. Writes then fail with the NVS error. |
+| `-readonly` | flag | off | Open the namespace for reading only. Writes then fail with the NVS error. |
 
 The constructor calls `nvs_flash_init()` first. On an already initialized partition this does nothing. A partition that cannot be initialized (for example, one that is full or has a newer format) is not erased: the error goes to the script, and the application must recover the partition.
 
@@ -272,7 +275,7 @@ Errors:
 
 - `ESP_ERR_INVALID_ARG` when the namespace is empty or contains a NUL byte.
 - `ESP_ERR_NO_MEM`.
-- Errors of `nvs_flash_init()` and `nvs_open()`, passed through. For example, `ESP_ERR_NVS_NOT_FOUND` when `-readonly true` names a namespace that does not exist yet.
+- Errors of `nvs_flash_init()` and `nvs_open()`, passed through. For example, `ESP_ERR_NVS_NOT_FOUND` when `-readonly` names a namespace that does not exist yet.
 
 `destroy` closes the handle. It does not commit.
 
@@ -905,8 +908,8 @@ On the `linux` target the serial port is the one `DGX_UART<n>` names in the envi
 ### Constructor
 
 ```
-uart create name -port integer ?-tx integer? ?-rx integer? ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-notify bool?
-uart new -port integer ?-tx integer? ?-rx integer? ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-notify bool?
+uart create name -port integer ?-tx integer? ?-rx integer? ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-notify?
+uart new -port integer ?-tx integer? ?-rx integer? ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-notify?
 ```
 
 | Option | Type | Default | Meaning |
@@ -919,7 +922,7 @@ uart new -port integer ?-tx integer? ?-rx integer? ?-baud integer? ?-bits intege
 | `-parity` | one of `none`, `even`, `odd` | `none` | Parity. |
 | `-stop` | one of `one`, `two` | `one` | Stop bits. |
 | `-rx_buffer` | integer | 1024 | The receive buffer in bytes. Must be larger than the port's hardware FIFO. |
-| `-notify` | boolean | 0 | Call `on_data` when bytes arrive. Needs a message ring in the interpreter's configuration. |
+| `-notify` | flag | off | Call `on_data` when bytes arrive. Needs a message ring in the interpreter's configuration. |
 
 At least one of `-tx` and `-rx` must be given, and they must be different. There is no hardware flow control.
 
@@ -927,7 +930,7 @@ Errors:
 
 - `ESP_ERR_INVALID_ARG` when an option is out of range, both pins are -1, or the pins are equal.
 - `ESP_ERR_INVALID_STATE` when a UART driver is already installed on the port (by another object, `uart_rs485`, or the program).
-- A plain error `UART notifications need a Tcl message ring` for `-notify true` without a ring.
+- A plain error `UART notifications need a Tcl message ring` for `-notify` without a ring.
 - `ESP_ERR_NO_MEM`.
 - Errors of the UART driver passed through.
 
@@ -987,7 +990,7 @@ method on_data {count} { ... }
 
 Defined by a subclass of `uart`. Called when the driver reports received data and the buffer is not empty. `count` is the number of bytes in the buffer at that moment, as decimal text; the method reads them itself, for example with `my read $count`.
 
-Needs `-notify true` and a message ring in the interpreter's configuration. The call is posted to the ring and runs as a new script at global level on the interpreter's next step. If the ring is full the notification is lost. An object whose class has no `on_data` is skipped.
+Needs `-notify` and a message ring in the interpreter's configuration. The call is posted to the ring and runs as a new script at global level on the interpreter's next step. If the ring is full the notification is lost. An object whose class has no `on_data` is skipped.
 
 ## uart_rs485
 
@@ -1000,8 +1003,8 @@ On the `linux` target the port is chosen as for `uart`, and the adapter switches
 ### Constructor
 
 ```
-uart_rs485 create name -port integer -tx integer -rx integer -rts integer ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-tx_buffer integer? ?-invert_rts bool?
-uart_rs485 new -port integer -tx integer -rx integer -rts integer ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-tx_buffer integer? ?-invert_rts bool?
+uart_rs485 create name -port integer -tx integer -rx integer -rts integer ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-tx_buffer integer? ?-invert_rts?
+uart_rs485 new -port integer -tx integer -rx integer -rts integer ?-baud integer? ?-bits integer? ?-parity none|even|odd? ?-stop one|two? ?-rx_buffer integer? ?-tx_buffer integer? ?-invert_rts?
 ```
 
 | Option | Type | Default | Meaning |
@@ -1016,7 +1019,7 @@ uart_rs485 new -port integer -tx integer -rx integer -rts integer ?-baud integer
 | `-stop` | one of `one`, `two` | `one` | Stop bits. |
 | `-rx_buffer` | integer | 1024 | The receive buffer in bytes. Must be larger than the port's hardware FIFO. |
 | `-tx_buffer` | integer | 1024 | The transmit buffer in bytes. Must be larger than the port's hardware FIFO. |
-| `-invert_rts` | boolean | 0 | Invert the RTS signal, for a transceiver whose driver enable is active low. |
+| `-invert_rts` | flag | off | Invert the RTS signal, for a transceiver whose driver enable is active low. |
 
 The four pins must all be different.
 
@@ -1096,13 +1099,13 @@ led_strip new ?-option value? ...
 | `-count` | integer | 1 | Number of LEDs, at least 1. |
 | `-model` | one of `ws2812`, `sk6812`, `ws2811` | `ws2812` | LED chip timing. |
 | `-order` | one of `grb`, `rgb`, `grbw`, `rgbw` | `grb` | Order of color components on the wire. `grbw` and `rgbw` make an RGBW strip. |
-| `-dma` | boolean | false | Use DMA for the RMT channel. Not every chip has DMA for RMT. |
+| `-dma` | flag | off | Use DMA for the RMT channel. Not every chip has DMA for RMT. |
 
 Errors:
 - `ESP_ERR_INVALID_ARG` when `-pin` is not an output-capable GPIO or `-count` is less than 1.
 - `ESP_ERR_INVALID_STATE` when another `led_strip` object already uses the pin.
 - `ESP_ERR_NO_MEM` when the frame buffer (`-count` times 3 or 4 bytes) is larger than the largest free heap block, or an allocation fails.
-- Errors of `led_strip_new_rmt_device()` are passed through (for example when no RMT channel is free, or `-dma true` on a chip without RMT DMA).
+- Errors of `led_strip_new_rmt_device()` are passed through (for example when no RMT channel is free, or `-dma` on a chip without RMT DMA).
 
 ### count
 
@@ -1298,7 +1301,7 @@ rmt_tx new ?-option value? ...
 | --- | --- | --- | --- |
 | `-pin` | integer | required | Output GPIO. Must be output-capable. |
 | `-resolution` | integer | 1000000 | Tick frequency in Hz; one tick is the unit of a pulse duration. Must be positive. |
-| `-invert` | boolean | false | Invert the output signal. |
+| `-invert` | flag | off | Invert the output signal. |
 | `-idle` | boolean | false | Level of the output after the last pulse (false: low, true: high). |
 
 The channel uses one RMT memory block (64 symbols) and is enabled only while it sends.
@@ -1347,7 +1350,7 @@ rmt_rx new ?-option value? ...
 | --- | --- | --- | --- |
 | `-pin` | integer | required | Input GPIO. |
 | `-resolution` | integer | 1000000 | Tick frequency in Hz. Must be positive. |
-| `-invert` | boolean | false | Invert the input signal. |
+| `-invert` | flag | off | Invert the input signal. |
 | `-symbols` | integer | 256 | Size of the receive buffer in RMT symbols, at least 1. A symbol holds two pulses, and the end of a frame takes one pulse place, so a frame of up to 2 × `-symbols` - 1 pulses fits. |
 
 On chips without RX ping-pong (ESP32, ESP32-S2) the whole frame must fit in RMT memory: the channel reserves one 64-symbol block for every 64 symbols of `-symbols`, and `-symbols` cannot exceed 64 × the number of channels (512 on the ESP32, 256 on the ESP32-S2). Other chips receive through one block in ping-pong mode for any `-symbols`.
@@ -1402,7 +1405,7 @@ mcpwm new ?-option value? ...
 | `-group` | integer | 0 | MCPWM group. Must not be negative; the driver rejects a group the chip does not have. |
 | `-frequency` | integer | 1000 | PWM frequency in Hz. Must be positive. |
 | `-resolution` | integer | 1000000 | Counter clock in Hz. Must be positive. |
-| `-center` | boolean | false | Symmetric up-down counting instead of counting up. |
+| `-center` | flag | off | Symmetric up-down counting instead of counting up. |
 | `-duty` | number | 0.0 | Duty cycle of output A in percent, 0 to 100. |
 | `-duty_b` | number | 0.0 | Duty cycle of output B in percent, 0 to 100. |
 
@@ -1521,15 +1524,15 @@ Starts bus-off recovery. When recovery ends the controller is stopped and needs 
 ### send
 
 ```
-obj send id data ?-extended bool? ?-remote bool? ?-dlc n? ?-timeout ms?
+obj send id data ?-extended? ?-remote? ?-dlc n? ?-timeout ms?
 ```
 
 Puts a frame in the transmit queue.
 
-- `id`: 0 to 0x7FF, or 0 to 0x1FFFFFFF with `-extended true`.
+- `id`: 0 to 0x7FF, or 0 to 0x1FFFFFFF with `-extended`.
 - `data`: bytes, at most 8.
-- `-extended` (default false): 29-bit identifier.
-- `-remote` (default false): remote frame; `data` must then be empty.
+- `-extended`: 29-bit identifier.
+- `-remote`: remote frame; `data` must then be empty.
 - `-dlc` (default -1): data length code, 0 to 8. -1 takes the length of `data`. For a data frame it must equal the length of `data`; for a remote frame it gives the requested length.
 
 **Returns:** empty.
@@ -2095,23 +2098,23 @@ The Wi-Fi station of the chip: scanning, connecting to a network and reading the
 
 Option: `CONFIG_DGX_TCL_EXTRA_WIFI`. On chips with a Wi-Fi radio (`SOC_WIFI_SUPPORTED`) and on the `linux` target.
 
-On the `linux` target the network of the computer stands for the Wi-Fi one. `connect` checks its arguments and succeeds at once with any name and password; `ip` is the address the computer reaches other networks from, or `127.0.0.1` when it reaches none; `scan` returns an empty list and `reason` 0. An object made with `-attach true` is connected from the start.
+On the `linux` target the network of the computer stands for the Wi-Fi one. `connect` checks its arguments and succeeds at once with any name and password; `ip` is the address the computer reaches other networks from, or `127.0.0.1` when it reaches none; `scan` returns an empty list and `reason` 0. An object made with `-attach` is connected from the start.
 
 ### Constructor
 
 ```
-wifi_station create name ?-attach boolean?
-wifi_station new ?-attach boolean?
+wifi_station create name ?-attach?
+wifi_station new ?-attach?
 ```
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `-attach` | boolean | 0 | false: the object initializes NVS, the network interface, the default event loop and the Wi-Fi driver, creates the station interface, sets station mode with storage in RAM and starts the driver; Wi-Fi must not be initialized yet. true: the object uses the station interface `WIFI_STA_DEF` that the program has already created; the driver must be in station or station plus access point mode. |
+| `-attach` | flag | off | Without it the object initializes NVS, the network interface, the default event loop and the Wi-Fi driver, creates the station interface, sets station mode with storage in RAM and starts the driver; Wi-Fi must not be initialized yet. With it the object uses the station interface `WIFI_STA_DEF` that the program has already created; the driver must be in station or station plus access point mode. |
 
 Errors:
-- `ESP_ERR_INVALID_STATE` when another `wifi_station` object exists; with `-attach false`, when Wi-Fi is already initialized; with `-attach true`, when the driver is in another mode.
-- `ESP_ERR_WIFI_NOT_INIT` with `-attach true` when the program has not initialized Wi-Fi.
-- `ESP_ERR_NOT_FOUND` with `-attach true` when there is no `WIFI_STA_DEF` interface.
+- `ESP_ERR_INVALID_STATE` when another `wifi_station` object exists; without `-attach`, when Wi-Fi is already initialized; with `-attach`, when the driver is in another mode.
+- `ESP_ERR_WIFI_NOT_INIT` with `-attach` when the program has not initialized Wi-Fi.
+- `ESP_ERR_NOT_FOUND` with `-attach` when there is no `WIFI_STA_DEF` interface.
 - `ESP_ERR_TIMEOUT` when the driver does not report the station start within 1 s.
 - `ESP_ERR_NO_MEM`.
 - Errors of `nvs_flash_init`, `esp_netif_init`, the event loop and the Wi-Fi driver, passed through.
@@ -2121,10 +2124,10 @@ Errors:
 ### scan
 
 ```
-obj scan ?-hidden boolean? ?-limit count?
+obj scan ?-hidden? ?-limit count?
 ```
 
-Runs a blocking scan of all channels. `-hidden` (0) includes networks with a hidden SSID. `-limit` (64), 1 to 65535, is the most networks returned.
+Runs a blocking scan of all channels. `-hidden` includes networks with a hidden SSID. `-limit` (64), 1 to 65535, is the most networks returned.
 
 **Returns:** a flat list of four items per network: SSID (text), RSSI in dBm (integer), primary channel (integer), security (one of `open`, `wep`, `wpa`, `wpa2`, `wpa_wpa2`, `enterprise`, `wpa3`, `wpa2_wpa3`, `owe`, `other`). An empty list when nothing is found.
 **Waits:** yes, for the scan to finish, in a network task. There is no timeout option. Not allowed in a light context.
@@ -2206,7 +2209,7 @@ esp_now new ?-option value? ...
 | --- | --- | --- | --- |
 | `-channel` | integer | 0 | Wi-Fi channel; 0: the current one, which is 1 when the object starts the driver. |
 | `-queue` | integer | 8 | Packets that wait for `receive`, 1 to 256. |
-| `-notify` | boolean | 0 | Call `on_packet` for each packet. |
+| `-notify` | flag | off | Call `on_packet` for each packet. |
 
 Errors:
 - `ESP_ERR_INVALID_ARG` for a channel or a queue out of range.
@@ -2290,7 +2293,7 @@ obj lost
 method on_packet count
 ```
 
-Called in the task of the interpreter for each packet put in the queue, when the object was created with `-notify true`. `count` is the number of packets that wait. The callback takes them with `my receive`. A subclass defines the method. If the message ring of the interpreter is full, the notification is lost and the packet stays in the queue.
+Called in the task of the interpreter for each packet put in the queue, when the object was created with `-notify`. `count` is the number of packets that wait. The callback takes them with `my receive`. A subclass defines the method. If the message ring of the interpreter is full, the notification is lost and the packet stays in the queue.
 
 ## http_server
 
@@ -2800,14 +2803,14 @@ Sends a request and reads the whole response. `url` starts with `http://` or `ht
 
 ## mqtt_client
 
-An MQTT 3.1.1 client on ESP-MQTT. Events from the broker go into a queue that the script reads with `wait`; with `-notify true` a subclass is also told of each event.
+An MQTT 3.1.1 client on ESP-MQTT. Events from the broker go into a queue that the script reads with `wait`; with `-notify` a subclass is also told of each event.
 
 Option: `CONFIG_DGX_TCL_EXTRA_MQTT`. On ESP-IDF 5 ESP-MQTT is part of the SDK; on ESP-IDF 6 the component manager adds `espressif/mqtt`.
 
 ### Constructor
 
 ```
-mqtt_client create name -uri uri ?-client_id id? ?-username user? ?-password text? ?-ca pem? ?-keepalive s? ?-reconnect boolean? ?-max_message bytes? ?-queue count? ?-notify boolean?
+mqtt_client create name -uri uri ?-client_id id? ?-username user? ?-password text? ?-ca pem? ?-keepalive s? ?-reconnect boolean? ?-max_message bytes? ?-queue count? ?-notify?
 mqtt_client new -uri uri ?-option value? ...
 ```
 
@@ -2822,12 +2825,12 @@ mqtt_client new -uri uri ?-option value? ...
 | `-reconnect` | boolean | 1 | Reconnect automatically after the connection is lost. Each connection starts a clean session. |
 | `-max_message` | integer | 16384 | Largest received message, topic and payload together, in bytes, above 0. Also limits what `subscribe`, `unsubscribe` and `publish` accept. The outbox holds up to `-max_message` × `-queue` + 1024 bytes. |
 | `-queue` | integer | 8 | Length of the event queue, above 0. |
-| `-notify` | boolean | 0 | Call `on_event` of the object for each queued event. Needs the message ring of the interpreter. |
+| `-notify` | flag | off | Call `on_event` of the object for each queued event. Needs the message ring of the interpreter. |
 
 Errors:
 - `ESP_ERR_INVALID_ARG` for a URI with another scheme, a NUL byte in any text option, a value out of range, or `-ca` with `mqtt://`.
 - `ESP_ERR_NOT_SUPPORTED` for `mqtts://` without `-ca` in a build without the certificate bundle.
-- A Tcl error without an ESP code (`MQTT notifications need a Tcl message ring`) for `-notify true` when the interpreter has no message ring.
+- A Tcl error without an ESP code (`MQTT notifications need a Tcl message ring`) for `-notify` when the interpreter has no message ring.
 - `ESP_ERR_NO_MEM`; `ESP_FAIL` when ESP-MQTT cannot create the client; errors of `esp_netif_init` passed through.
 
 ### connect
@@ -2890,10 +2893,10 @@ Sends UNSUBSCRIBE for `topic`. The broker's answer comes as an `unsubscribed` ev
 ### publish
 
 ```
-obj publish topic payload ?-qos 0|1|2? ?-retain boolean?
+obj publish topic payload ?-qos 0|1|2? ?-retain?
 ```
 
-Publishes `payload` (bytes) to `topic` with `-qos` (0) and `-retain` (0). The topic must not contain `+` or `#`, and topic and payload together must not exceed `-max_message`. For QoS 1 and 2 the acknowledgement comes as a `published` event.
+Publishes `payload` (bytes) to `topic` with `-qos` (0); with `-retain` the broker keeps the message for new subscribers. The topic must not contain `+` or `#`, and topic and payload together must not exceed `-max_message`. For QoS 1 and 2 the acknowledgement comes as a `published` event.
 
 **Returns:** integer: the packet id; 0 for QoS 0.
 **Waits:** as `subscribe`.
@@ -2938,7 +2941,7 @@ obj lost
 method on_event type
 ```
 
-Called in the task of the interpreter for each event put in the queue, when the object was created with `-notify true`. The argument is the event type (`connected`, `message` and so on). The callback reads the event itself with `my wait`. A subclass defines the method. The notification goes through the message ring of the interpreter; if the ring is full, the notification is lost and the event stays in the queue.
+Called in the task of the interpreter for each event put in the queue, when the object was created with `-notify`. The argument is the event type (`connected`, `message` and so on). The callback reads the event itself with `my wait`. A subclass defines the method. The notification goes through the message ring of the interpreter; if the ring is full, the notification is lost and the event stays in the queue.
 
 
 ## tcp_socket
@@ -3077,7 +3080,7 @@ Option: `CONFIG_DGX_TCL_EXTRA_UDP_SOCKET`.
 ### Constructor
 
 ```
-udp_socket create name ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast boolean?
+udp_socket create name ?-family ipv4|ipv6? ?-address address? ?-port port? ?-broadcast?
 udp_socket new ?-option value? ...
 ```
 
@@ -3086,10 +3089,10 @@ udp_socket new ?-option value? ...
 | `-family` | one of `ipv4`, `ipv6` | `ipv4` | Address family. |
 | `-address` | text | empty | Numeric local address to bind; empty: any address. |
 | `-port` | integer | 0 | Local port, 0 to 65535; 0: a free port chosen by the stack. |
-| `-broadcast` | boolean | 0 | Allow sending to broadcast addresses. Only with `ipv4`. |
+| `-broadcast` | flag | off | Allow sending to broadcast addresses. Only with `ipv4`. |
 
 Errors:
-- `ESP_ERR_INVALID_ARG` for a port out of range, `-broadcast true` with `ipv6`, an address that is not numeric or not of the family, or `ipv6` when lwIP is built without IPv6.
+- `ESP_ERR_INVALID_ARG` for a port out of range, `-broadcast` with `ipv6`, an address that is not numeric or not of the family, or `ipv6` when lwIP is built without IPv6.
 - POSIX errors of `socket`, `setsockopt` and `bind` (`-errorcode {POSIX message errno}`).
 - `ESP_ERR_NO_MEM`; errors of `esp_netif_init` passed through.
 
@@ -3250,7 +3253,7 @@ modbus_rtu_client new ?-option value? ...
 | `-bits` | integer | 8 | Data bits, 5 to 8. |
 | `-parity` | one of `none`, `even`, `odd` | `even` | Parity. |
 | `-stop` | one of `one`, `two` | `one` | Stop bits. |
-| `-invert_rts` | boolean | 0 | Inverts the RTS signal, for a transceiver that transmits on a low level. |
+| `-invert_rts` | flag | off | Inverts the RTS signal, for a transceiver that transmits on a low level. |
 | `-turnaround` | integer | 100 | Milliseconds of silence kept on the line after a broadcast and after a request that timed out, 0 or more. |
 
 `-tx`, `-rx` and `-rts` must be three different pins. The UART driver gets a 512-byte receive buffer and a 512-byte transmit buffer.
@@ -3656,8 +3659,8 @@ ble_characteristic new ?-option value? ...
 | `-uuid` | text | required | UUID of the characteristic, in the forms of `ble_service`. It must differ from the UUIDs of the other characteristics of the service. |
 | `-read` | boolean | 1 | Clients can read the value. |
 | `-write` | boolean | 1 | Clients can write the value, with and without response. |
-| `-notify` | boolean | 0 | Clients can subscribe to notifications. Requires `-read`. |
-| `-events` | boolean | 0 | Calls `on_write` after each client write. Requires `-write`. |
+| `-notify` | flag | off | Clients can subscribe to notifications. Requires `-read`. |
+| `-events` | flag | off | Calls `on_write` after each client write. Requires `-write`. |
 | `-max_size` | integer | 512 | Capacity of the value in bytes, 1 to 512. |
 | `-value` | bytes | empty | Initial value, at most `-max_size` bytes. |
 
@@ -3665,9 +3668,9 @@ At least one of `-read` and `-write` must be true. Reads and writes use plain GA
 
 Errors:
 
-- `ESP_ERR_INVALID_ARG` when `-service` is not given; both `-read` and `-write` are false; `-notify` is true without `-read`; `-events` is true without `-write`; `-max_size` is outside 1 to 512; `-value` is longer than `-max_size`; the UUID cannot be parsed; or another characteristic of the service has the same UUID.
+- `ESP_ERR_INVALID_ARG` when `-service` is not given; both `-read` and `-write` are false; `-notify` is given without `-read`, or `-events` without `-write`; `-max_size` is outside 1 to 512; `-value` is longer than `-max_size`; the UUID cannot be parsed; or another characteristic of the service has the same UUID.
 - `ESP_ERR_INVALID_STATE` when the service has been destroyed, the server is started, a `start` or `stop` is in progress, the server is being destroyed, or a deinitialization of NimBLE failed earlier.
-- A Tcl error `BLE write events need a Tcl message ring` when `-events` is true and the interpreter has no message ring.
+- A Tcl error `BLE write events need a Tcl message ring` when `-events` is given and the interpreter has no message ring.
 - `ESP_ERR_NO_MEM`.
 
 Client access: a read returns the current value. A write longer than `-max_size` is refused with the ATT error "invalid attribute value length"; otherwise it replaces the value. Access to a characteristic that was destroyed while the server runs, or whose service was destroyed, is refused with an ATT error.
@@ -3704,7 +3707,7 @@ Sends the current value to the clients subscribed to notifications.
 
 **Returns:** an empty result. Does not wait.
 
-**Errors:** `ESP_ERR_INVALID_STATE` when the characteristic was created without `-notify true`, the server is not started or a `start` or `stop` is in progress, the characteristic was not registered by the current start, or the characteristic or its service has been destroyed.
+**Errors:** `ESP_ERR_INVALID_STATE` when the characteristic was created without `-notify`, the server is not started or a `start` or `stop` is in progress, the characteristic was not registered by the current start, or the characteristic or its service has been destroyed.
 
 ### on_write (callback)
 
@@ -3712,7 +3715,7 @@ Sends the current value to the clients subscribed to notifications.
 on_write count
 ```
 
-Called on the object after a client wrote the value, when the characteristic was created with `-events true`. `count` is the number of bytes written, which is now the size of the value; read the value with `my get`. Define the method in a subclass. The call is posted through the interpreter's message ring (required by `-events true`) and runs in the interpreter's task, after the write has been accepted.
+Called on the object after a client wrote the value, when the characteristic was created with `-events`. `count` is the number of bytes written, which is now the size of the value; read the value with `my get`. Define the method in a subclass. The call is posted through the interpreter's message ring (required by `-events`) and runs in the interpreter's task, after the write has been accepted.
 
 ## ble_client
 
@@ -3729,15 +3732,15 @@ On the `linux` target there is no radio: `scan` lasts its time and finds nobody,
 ### Constructor
 
 ```
-ble_client create name ?-queue n? ?-max_value bytes? ?-notify bool?
-ble_client new ?-queue n? ?-max_value bytes? ?-notify bool?
+ble_client create name ?-queue n? ?-max_value bytes? ?-notify?
+ble_client new ?-queue n? ?-max_value bytes? ?-notify?
 ```
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `-queue` | integer | 16 | Events the queue holds, 1 to 256. |
 | `-max_value` | integer | 512 | The largest value `read` returns and a notification carries, 1 to 512 bytes. |
-| `-notify` | boolean | 0 | Call `on_event` in a subclass for each event queued. Needs a message ring. |
+| `-notify` | flag | off | Call `on_event` in a subclass for each event queued. Needs a message ring. |
 
 The constructor claims the stack but does not start it: the first `scan` or `connect` initializes NVS and NimBLE and starts the host, and `destroy` stops it.
 
@@ -3746,7 +3749,7 @@ Errors:
 - `ESP_ERR_INVALID_ARG` for `-queue` or `-max_value` out of range.
 - `ESP_ERR_INVALID_STATE` when a `ble_server` or another `ble_client` exists, or an earlier stop could not deinitialize NimBLE.
 - `ESP_ERR_NO_MEM`.
-- With `-notify true` and no message ring: the plain error `BLE client notifications need a message ring`.
+- With `-notify` and no message ring: the plain error `BLE client notifications need a message ring`.
 
 Destroying the object ends the connection, stops the host in a network worker task and frees the queued events; `destroy` does not wait for it.
 
@@ -3861,10 +3864,10 @@ Writes `data`, up to 512 bytes. With `-response true` (the default) it waits for
 ### subscribe
 
 ```
-obj subscribe service characteristic ?-indicate bool? ?-timeout ms?
+obj subscribe service characteristic ?-indicate? ?-timeout ms?
 ```
 
-Turns on notifications, or with `-indicate true` indications, by writing the characteristic's client configuration descriptor. Each one that comes is queued as a `notification` event.
+Turns on notifications, or with `-indicate` indications, by writing the characteristic's client configuration descriptor. Each one that comes is queued as a `notification` event.
 
 **Waits:** for the server's response, up to `-timeout` ms (5000; `-1` without a limit, `0` is not allowed).
 
@@ -3905,4 +3908,4 @@ obj lost
 
 ### on_event (callback)
 
-Called in a subclass, with the event type (`notification` or `disconnected`) as `type`, each time an event is queued, when the object was created with `-notify true`. The method fetches the event with `my wait`. A notification lost to a full message ring leaves the event in the queue.
+Called in a subclass, with the event type (`notification` or `disconnected`) as `type`, each time an event is queued, when the object was created with `-notify`. The method fetches the event with `my wait`. A notification lost to a full message ring leaves the event in the queue.
