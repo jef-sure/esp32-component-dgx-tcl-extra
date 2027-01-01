@@ -2469,17 +2469,17 @@ clock seconds
 
 ### Часовые пояса clock
 
-`clock tm`, `format`, `scan` и `add` считают в часовом поясе программы, который задаёт `clock timezone`. Другой пояс на один вызов задаёт ключ:
-
-- `-gmt 1`: UTC.
-- `-timezone zone`: строка TZ в формате POSIX, как у `clock timezone`, либо `UTC` или `GMT`, с двоеточием впереди или без него. Пустая строка - пояс программы. Сам пояс программы не меняется, в том числе для других задач.
+`clock tm`, `format`, `scan` и `add` считают в часовом поясе программы, который задаёт `clock timezone`. Другой пояс на один вызов задаёт ключ `-timezone zone`: строка TZ в формате POSIX, как у `clock timezone`, либо `UTC` или `GMT`, с двоеточием впереди или без него. Пустая строка - пояс программы. Сам пояс программы не меняется, в том числе для других задач.
 
 ```tcl
 set tokyo [clock tm [clock seconds] -timezone JST-9]
 puts [clock format [clock seconds] -timezone {EST5EDT,M3.2.0,M11.1.0} -format {%H:%M %Z}]
+puts [clock format [clock seconds] -timezone UTC]
 ```
 
-Базы часовых поясов на чипе нет, поэтому имена вроде `:Europe/Berlin` не принимаются. Строка, которая не задаёт пояс, и оба ключа в одном вызове - ошибка `ESP_ERR_INVALID_ARG`.
+Базы часовых поясов на чипе нет, поэтому имена вроде `:Europe/Berlin` не принимаются. Строка, которая не задаёт пояс, - ошибка `ESP_ERR_INVALID_ARG`.
+
+**Устарело:** `-gmt boolean`, прежний ключ Tcl. `-gmt 1` - то же, что `-timezone GMT`, а `-gmt 0` ничего не меняет. В версии 1.0 ключа не будет, а до неё первый вызов с `-gmt 1` пишет в лог предупреждение. Оба ключа в одном вызове - ошибка `ESP_ERR_INVALID_ARG`.
 
 ### clock milliseconds, clock microseconds
 
@@ -2497,7 +2497,7 @@ clock microseconds
 ### clock tm
 
 ```
-clock tm seconds ?-gmt boolean? ?-timezone zone?
+clock tm seconds ?-timezone zone?
 ```
 
 Дата и время структурой из чисел: `struct tm` из C, имена полей без `tm_`.
@@ -2524,10 +2524,10 @@ puts [format "%02d:%02d, %d.%d.%d" $t(hour) $t(min) $t(mday) [expr {$t(mon) + 1}
 ### clock format
 
 ```
-clock format seconds ?-format pattern? ?-gmt boolean? ?-timezone zone?
+clock format seconds ?-format pattern? ?-timezone zone?
 ```
 
-Форматирует `seconds` (целое, секунды с 1970 года) через `strftime` из ESP-IDF. `-format` (`%a %b %d %H:%M:%S %Z %Y`) принимает преобразования `strftime`; пустой шаблон даёт пустой результат. `%Z`, `%z` и `%s` учитывают ключи пояса.
+Форматирует `seconds` (целое, секунды с 1970 года) через `strftime` из ESP-IDF. `-format` (`%a %b %d %H:%M:%S %Z %Y`) принимает преобразования `strftime`; пустой шаблон даёт пустой результат. `%Z`, `%z` и `%s` учитывают `-timezone`.
 
 **Возвращает:** текст.
 **Ждёт:** нет.
@@ -2536,7 +2536,7 @@ clock format seconds ?-format pattern? ?-gmt boolean? ?-timezone zone?
 ### clock scan
 
 ```
-clock scan text -format pattern ?-gmt boolean? ?-timezone zone?
+clock scan text -format pattern ?-timezone zone?
 ```
 
 Обратное к `clock format`: читает `text` по шаблону `pattern` и даёт секунды с 1970 года. Шаблону должен соответствовать весь текст.
@@ -2550,7 +2550,7 @@ clock scan text -format pattern ?-gmt boolean? ?-timezone zone?
 | `%I`, `%p` | часы 1-12, `AM` или `PM` в любом регистре |
 | `%F`, `%T`, `%R` | то же, что `%Y-%m-%d`, `%H:%M:%S`, `%H:%M` |
 | `%a`, `%A` | английское название дня недели; с датой оно не сверяется |
-| `%z` | смещение от UTC: `Z`, `+01`, `+0100` или `+01:00`; действует вместо часового пояса, в том числе заданного ключом |
+| `%z` | смещение от UTC: `Z`, `+01`, `+0100` или `+01:00`; действует вместо часового пояса, в том числе заданного ключом `-timezone` |
 | `%s` | секунды с 1970 года; остальные поля тогда не учитываются |
 | `%%` | знак процента |
 | пробел | любое число пробелов, табуляций и переводов строки, в том числе ни одного |
@@ -2568,7 +2568,7 @@ clock scan text -format pattern ?-gmt boolean? ?-timezone zone?
 ### clock add
 
 ```
-clock add seconds ?count unit ...? ?-gmt boolean? ?-timezone zone?
+clock add seconds ?count unit ...? ?-timezone zone?
 ```
 
 Сдвигает время `seconds` на каждую пару `count unit`, слева направо. `count` - целое, может быть отрицательным; `unit` - `seconds`, `minutes`, `hours`, `days`, `weeks`, `months` или `years`, можно и без `s`. Часовой пояс важен для дней, недель, месяцев и лет.

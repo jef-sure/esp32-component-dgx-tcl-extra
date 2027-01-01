@@ -21,7 +21,7 @@ try {
         if {[catch {external_ntp wait -timeout 60000} message]} {
             puts "FAIL external SNTP: $message"
         } else {
-            puts "PASS external SNTP: [clock format [clock seconds] -gmt true]"
+            puts "PASS external SNTP: [clock format [clock seconds] -timezone UTC]"
         }
     } finally {
         external_ntp destroy

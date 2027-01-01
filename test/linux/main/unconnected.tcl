@@ -16,7 +16,7 @@ buffer create cells -size 5
 cells fill [binary format H* 0102]
 if {[cells sum] != 7} {error "buffer"}
 cells destroy
-if {[clock format 0 -gmt true -format {%Y-%m-%d %H:%M:%S}] ne "1970-01-01 00:00:00"} {error "UTC clock format"}
+if {[clock format 0 -timezone UTC -format {%Y-%m-%d %H:%M:%S}] ne "1970-01-01 00:00:00"} {error "UTC clock format"}
 clock timezone {CET-1CEST,M3.5.0,M10.5.0/3}
 if {[clock format 0 -format {%H:%M}] ne "01:00"} {error "local clock format"}
 if {[clock seconds] < 1767225600} {error "the time of the computer"}
@@ -39,28 +39,28 @@ proc refuse_scan {code text args} {
     if {![string match "*$code*" $message]} {error "clock scan $text $args: $message"}
 }
 set iso {%Y-%m-%d %H:%M:%S}
-check_scan 0 {1970-01-01 00:00:00} -format $iso -gmt 1
+check_scan 0 {1970-01-01 00:00:00} -format $iso -timezone UTC
 check_scan -3600 {1970-01-01 00:00:00} -format $iso
-check_scan 1798372800 {2026-12-27 12:00:00} -format $iso -gmt 1
+check_scan 1798372800 {2026-12-27 12:00:00} -format $iso -timezone UTC
 check_scan 1798369200 {2026-12-27 12:00:00} -format $iso
 check_scan 1782554400 {2026-06-27 12:00:00} -format {%F %T}
-check_scan 951782400 {29 Feb 2000} -format {%d %b %Y} -gmt 1
-check_scan 784111777 {Sun, 06 Nov 1994 08:49:37 GMT} -format {%a, %d %b %Y %T GMT} -gmt 1
+check_scan 951782400 {29 Feb 2000} -format {%d %b %Y} -timezone UTC
+check_scan 784111777 {Sun, 06 Nov 1994 08:49:37 GMT} -format {%a, %d %b %Y %T GMT} -timezone UTC
 check_scan 1798372800 {2026-12-27T14:30:00+02:30} -format {%FT%T%z}
 check_scan 1798372800 {2026-12-27T12:00:00Z} -format {%FT%T%z}
 check_scan 1798372800 {2026-12-27 07:00 -0500} -format {%F %R %z}
-check_scan 1798329900 {december 27 26, 12:05 am} -format {%B %e %y, %I:%M %p} -gmt 1
-check_scan 1798373100 {December 27 26, 12:05 PM} -format {%B %e %y, %I:%M %p} -gmt 1
+check_scan 1798329900 {december 27 26, 12:05 am} -format {%B %e %y, %I:%M %p} -timezone UTC
+check_scan 1798373100 {December 27 26, 12:05 PM} -format {%B %e %y, %I:%M %p} -timezone UTC
 check_scan 1798372800 1798372800 -format %s
-check_scan 2147483647 {2038-01-19 03:14:07} -format $iso -gmt 1
-check_scan -2147483648 {1901-12-13 20:45:52} -format $iso -gmt 1
+check_scan 2147483647 {2038-01-19 03:14:07} -format $iso -timezone UTC
+check_scan -2147483648 {1901-12-13 20:45:52} -format $iso -timezone UTC
 check_scan -2147483648 -2147483648 -format %s
 # the seconds that 32 bits do not hold
-check_scan [int64_t 2147483648] {2038-01-19 03:14:08} -format $iso -gmt 1
+check_scan [int64_t 2147483648] {2038-01-19 03:14:08} -format $iso -timezone UTC
 check_scan [int64_t 2147483648] 2147483648 -format %s
-check_scan [int64_t 4102444800] {2100-01-01 00:00:00} -format $iso -gmt 1
-check_scan [int64_t 253402300799] {9999-12-31 23:59:59} -format $iso -gmt 1
-check_scan [int64_t -62167219200] {0000-01-01 00:00:00} -format $iso -gmt 1
+check_scan [int64_t 4102444800] {2100-01-01 00:00:00} -format $iso -timezone UTC
+check_scan [int64_t 253402300799] {9999-12-31 23:59:59} -format $iso -timezone UTC
+check_scan [int64_t -62167219200] {0000-01-01 00:00:00} -format $iso -timezone UTC
 # local time goes on after 2038, with its winter and summer time
 check_scan [int64_t 2147482800] {2038-01-19 04:00:00} -format $iso
 check_scan [int64_t 2224144800] {2040-06-24 12:00:00} -format $iso
@@ -70,7 +70,7 @@ check_scan 1774747800 {2026-03-29 02:30:00} -format $iso
 # what is not in the pattern: the date of today, the start of the day or of the year
 set today [clock format [clock seconds] -format %F]
 if {[clock format [clock scan 07:15 -format %H:%M] -format {%F %T}] ne "$today 07:15:00"} {error "clock scan of today"}
-check_scan 1767225600 2026 -format %Y -gmt 1
+check_scan 1767225600 2026 -format %Y -timezone UTC
 refuse_scan ESP_ERR_INVALID_ARG {2026-02-29} -format %F
 refuse_scan ESP_ERR_INVALID_ARG {1900-02-29} -format %F
 refuse_scan ESP_ERR_INVALID_ARG {2026-13-01} -format %F
@@ -105,7 +105,7 @@ check_add {2026-03-29 13:00:00} {2026-03-28 12:00:00} 24 hours
 check_add {2026-10-25 12:00:00} {2026-10-26 12:00:00} -1 day
 check_add {2026-03-29 03:30:00} {2026-03-28 02:30:00} 1 day
 if {[clock add 1792891800 0 days] != 1792891800} {error "clock add of nothing"}
-if {[clock add 1774695600 1 day -gmt 1] != 1774782000} {error "clock add in UTC"}
+if {[clock add 1774695600 1 day -timezone UTC] != 1774782000} {error "clock add in UTC"}
 foreach {code from count unit} {
     ESP_ERR_INVALID_ARG 0 1 fortnight ESP_ERR_INVALID_ARG 0 1 s ESP_ERR_INVALID_ARG 0 1 {}
     ESP_ERR_INVALID_SIZE 253402300799 1 second ESP_ERR_INVALID_SIZE 0 2147483647 weeks
@@ -125,14 +125,14 @@ proc check_tm {expected seconds args} {
     set got [list $t(year) $t(mon) $t(mday) $t(hour) $t(min) $t(sec) $t(wday) $t(yday) [expr {$t(isdst) > 0}]]
     if {$got ne $expected} {error "clock tm $seconds $args: $got"}
 }
-check_tm {70 0 1 0 0 0 4 0 0} 0 -gmt 1
+check_tm {70 0 1 0 0 0 4 0 0} 0 -timezone UTC
 check_tm {70 0 1 1 0 0 4 0 0} 0
 check_tm {126 5 27 12 0 0 6 177 1} 1782554400
-check_tm {138 0 19 3 14 8 2 18 0} [int64_t 2147483648] -gmt 1
+check_tm {138 0 19 3 14 8 2 18 0} [int64_t 2147483648] -timezone UTC
 check_tm {140 5 24 12 0 0 0 175 1} [int64_t 2224144800]
-check_tm {200 11 31 23 59 59 5 364 0} [int64_t 4133980799] -gmt 1
+check_tm {200 11 31 23 59 59 5 364 0} [int64_t 4133980799] -timezone UTC
 if {![catch {clock tm [int64_t 253402300800]} message] || ![string match "*ESP_ERR_INVALID_SIZE*" $message]} {error "clock tm of the year 10000"}
-if {[clock format [int64_t 4102444800] -gmt 1 -format $iso] ne "2100-01-01 00:00:00"} {error "clock format of 2100"}
+if {[clock format [int64_t 4102444800] -timezone UTC -format $iso] ne "2100-01-01 00:00:00"} {error "clock format of 2100"}
 # the same moment in three units, and a difference that fits an integer
 set s [clock seconds]
 set ms [clock milliseconds]
@@ -166,6 +166,7 @@ foreach t {1773568799 1773568800 1793523599 1793523600} {
 }
 if {[clock format 0 -format {%H:%M %Z}] ne "05:30 IST"} {error "the zone of the program"}
 if {[clock format 0 -timezone :UTC -format {%H:%M %Z %z %s %%Z}] ne "00:00 UTC +0000 0 %Z"} {error "clock format -timezone :UTC"}
+# deprecated: -timezone GMT takes its place
 if {[clock format 86400 -gmt 1 -format {%F %Z %s}] ne "1970-01-02 GMT 86400"} {error "clock format -gmt"}
 if {[clock format 0 -timezone {} -format %H] ne "05"} {error "an empty zone"}
 foreach zone {Europe/Berlin CE-1 CET CET-1CEST,M3.5.0 CET-1CEST,M13.5.0,M10.5.0 CET-1CEST,M3.5.0,M10.5.0x <+03-3 CET-25 : {CET -1}} {

@@ -2469,17 +2469,17 @@ All of `clock` works with the years 0000 to 9999; a time outside them is `ESP_ER
 
 ### Time zones of clock
 
-`clock tm`, `format`, `scan` and `add` count in the time zone of the program, which `clock timezone` sets. An option gives one call another:
-
-- `-gmt 1`: UTC.
-- `-timezone zone`: a POSIX TZ string, as for `clock timezone`, or `UTC` or `GMT`, with a colon before it or without. An empty one is the zone of the program. The time zone of the program stays as it is, for other tasks too.
+`clock tm`, `format`, `scan` and `add` count in the time zone of the program, which `clock timezone` sets. The option `-timezone zone` gives one call another: a POSIX TZ string, as for `clock timezone`, or `UTC` or `GMT`, with a colon before it or without. An empty one is the zone of the program. The time zone of the program stays as it is, for other tasks too.
 
 ```tcl
 set tokyo [clock tm [clock seconds] -timezone JST-9]
 puts [clock format [clock seconds] -timezone {EST5EDT,M3.2.0,M11.1.0} -format {%H:%M %Z}]
+puts [clock format [clock seconds] -timezone UTC]
 ```
 
-A chip has no database of time zones, so names such as `:Europe/Berlin` are refused. `ESP_ERR_INVALID_ARG` is the error for a string that is not a zone, and for both options in one call.
+A chip has no database of time zones, so names such as `:Europe/Berlin` are refused. `ESP_ERR_INVALID_ARG` is the error for a string that is not a zone.
+
+**Deprecated:** `-gmt boolean`, the older option of Tcl. `-gmt 1` is `-timezone GMT`, and `-gmt 0` changes nothing. It will be removed in version 1.0; until then the first call with `-gmt 1` writes a warning to the log. Both options in one call are `ESP_ERR_INVALID_ARG`.
 
 ### clock milliseconds, clock microseconds
 
@@ -2497,7 +2497,7 @@ The same moment as `clock seconds` in milliseconds or in microseconds. The syste
 ### clock tm
 
 ```
-clock tm seconds ?-gmt boolean? ?-timezone zone?
+clock tm seconds ?-timezone zone?
 ```
 
 The date and time as a structure of numbers, `struct tm` of C with its names without `tm_`.
@@ -2524,10 +2524,10 @@ puts [format "%02d:%02d, %d.%d.%d" $t(hour) $t(min) $t(mday) [expr {$t(mon) + 1}
 ### clock format
 
 ```
-clock format seconds ?-format pattern? ?-gmt boolean? ?-timezone zone?
+clock format seconds ?-format pattern? ?-timezone zone?
 ```
 
-Formats `seconds` (an integer, seconds since 1970) with `strftime` of ESP-IDF. `-format` (`%a %b %d %H:%M:%S %Z %Y`) takes the conversions of `strftime`; an empty pattern gives an empty result. `%Z`, `%z` and `%s` follow the options of the zone.
+Formats `seconds` (an integer, seconds since 1970) with `strftime` of ESP-IDF. `-format` (`%a %b %d %H:%M:%S %Z %Y`) takes the conversions of `strftime`; an empty pattern gives an empty result. `%Z`, `%z` and `%s` follow `-timezone`.
 
 **Returns:** text.
 **Waits:** no.
@@ -2536,7 +2536,7 @@ Formats `seconds` (an integer, seconds since 1970) with `strftime` of ESP-IDF. `
 ### clock scan
 
 ```
-clock scan text -format pattern ?-gmt boolean? ?-timezone zone?
+clock scan text -format pattern ?-timezone zone?
 ```
 
 The reverse of `clock format`: reads `text` by `pattern` and gives the seconds since 1970. The whole text has to match the pattern.
@@ -2550,7 +2550,7 @@ The reverse of `clock format`: reads `text` by `pattern` and gives the seconds s
 | `%I`, `%p` | hours 1-12, `AM` or `PM` in any case |
 | `%F`, `%T`, `%R` | the same as `%Y-%m-%d`, `%H:%M:%S`, `%H:%M` |
 | `%a`, `%A` | the English name of the day of the week; it is not compared with the date |
-| `%z` | the offset from UTC: `Z`, `+01`, `+0100` or `+01:00`; it is used instead of the time zone, that of an option too |
+| `%z` | the offset from UTC: `Z`, `+01`, `+0100` or `+01:00`; it is used instead of the time zone, that of `-timezone` too |
 | `%s` | seconds since 1970; the other fields are then ignored |
 | `%%` | a percent sign |
 | a space | any number of spaces, tabs and line ends, none too |
@@ -2568,7 +2568,7 @@ When the clocks are moved back, one hour comes twice: `clock scan` gives the fir
 ### clock add
 
 ```
-clock add seconds ?count unit ...? ?-gmt boolean? ?-timezone zone?
+clock add seconds ?count unit ...? ?-timezone zone?
 ```
 
 Moves the time `seconds` by each `count` of `unit`, from left to right. `count` is an integer and may be negative; `unit` is `seconds`, `minutes`, `hours`, `days`, `weeks`, `months` or `years`, also without the `s`. The time zone matters for days, weeks, months and years.

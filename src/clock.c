@@ -7,6 +7,7 @@
 #include <sys/time.h>
 #include <time.h>
 
+#include "esp_log.h"
 #include "extra_clock_tcl.h"
 
 static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -199,9 +200,14 @@ static bool zone_parse(reader_t *in, zone_t *zone)
            in->at == in->end;
 }
 
-/* The zone of the options -gmt and -timezone; its names lie in `text`. */
+/* The zone of the option -timezone, or of -gmt, which is deprecated; its names lie in `text`. */
 static esp_err_t zone_of(dgx_tcl_str_t text, bool gmt, zone_t *zone)
 {
+    static bool warned;
+    if (gmt && !warned) {
+        warned = true;
+        ESP_LOGW("tcl_clock", "-gmt is deprecated and will be removed in version 1.0: use -timezone GMT");
+    }
     *zone = (zone_t){.system = !gmt && !text.len, .name = {"GMT", ""}, .len = {3, 0}};
     if (!text.len) return ESP_OK;
     if (gmt) return ESP_ERR_INVALID_ARG;
