@@ -20,6 +20,16 @@ if {[clock format 0 -gmt true -format {%Y-%m-%d %H:%M:%S}] ne "1970-01-01 00:00:
 clock timezone {CET-1CEST,M3.5.0,M10.5.0/3}
 if {[clock format 0 -format {%H:%M}] ne "01:00"} {error "local clock format"}
 if {[clock seconds] < 1767225600} {error "the time of the computer"}
+# the time of the build is local time of the program, whatever zone the computer that built it has
+set built [dict get [esp firmware] built]
+if {$built < 1767225600 || $built > [clock seconds] + 14 * 3600} {error "the time of the build: $built"}
+clock timezone UTC0
+set digits [clock format [dict get [esp firmware] built] -format {%F %T}]
+set utc [dict get [esp firmware] built]
+clock timezone UTC-2
+if {$utc - [dict get [esp firmware] built] != 7200} {error "the time of the build two hours east"}
+if {[clock format [dict get [esp firmware] built] -format {%F %T}] ne $digits} {error "the digits of the time of the build"}
+clock timezone {CET-1CEST,M3.5.0,M10.5.0/3}
 proc check_scan {expected text args} {
     set got [clock scan $text -options {*}$args]
     if {$got != $expected} {error "clock scan $text $args: $got"}

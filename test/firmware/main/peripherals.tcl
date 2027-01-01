@@ -20,6 +20,15 @@ if {[string length [dict get $chip mac]] != 17 || [dict get $chip psram_free] > 
     error "bad chip memory or MAC information"
 }
 puts "Chip information checks passed"
+set firmware [esp firmware]
+puts "firmware: $firmware"
+if {[dict keys $firmware] ne {name version idf built}} {error "esp firmware"}
+foreach key {name version idf} {
+    if {[dict get $firmware $key] eq {}} {error "esp firmware without $key"}
+}
+# 2026-01-01 and later
+if {[dict get $firmware built] < 1767225600} {error "the time the firmware was built"}
+puts "Firmware information checks passed"
 buffer create check_buffer -size 5
 check_buffer fill [binary format H* 0102]
 binary scan [check_buffer read 0 5] H* contents

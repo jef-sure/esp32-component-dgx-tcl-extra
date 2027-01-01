@@ -75,7 +75,7 @@ The monitor shows `Tcl on esp32`. While the script waits in `after`, the `app_ma
 
 ## Building
 
-Each command set has its own option in menuconfig, under "DGX Tcl Modules", and is built only when enabled. With no options set, the firmware has the `esp` commands (chip information, sleep, watchdog), `crypto`, `json`, NVS, buffers, ADC, PWM with the servo class, I²C, SPI and UART. Everything else, from addressable LEDs to BLE, is enabled by a `CONFIG_DGX_TCL_EXTRA_*` option named at the start of its section below. A set that needs a peripheral the chip lacks does not appear in the menu.
+Each command set has its own option in menuconfig, under "DGX Tcl Modules", and is built only when enabled. With no options set, the firmware has the `esp` commands (chip and firmware information, sleep, watchdog), `crypto`, `json`, NVS, buffers, ADC, PWM with the servo class, I²C, SPI and UART. Everything else, from addressable LEDs to BLE, is enabled by a `CONFIG_DGX_TCL_EXTRA_*` option named at the start of its section below. A set that needs a peripheral the chip lacks does not appear in the menu.
 
 Some sets need other components: the LEDs need `led_strip`, mDNS needs `mdns`, the USB keyboard `esp_tinyusb`, the mixer `jef-sure/fm-synthesizer`, and MQTT on ESP-IDF 6 needs `mqtt`, which moved out of the SDK there. There is no need to add them by hand. In this component's manifest each of these dependencies has a condition on the option of its set, and the component manager adds it only when the set is enabled. The manager of ESP-IDF 5.4 cannot read options in such conditions yet, so on 5.4 these components are always added, even when the set is off.
 
@@ -156,6 +156,8 @@ puts [dict get $chip mac]
 ```
 
 It holds the model (`chip`), the revision (`revision`, major × 100 + minor), the number of cores (`cores`), the current CPU clock (`cpu_mhz`), the flash and PSRAM sizes in bytes (`flash_bytes`, `psram_bytes`), the total and free internal 8-bit heap (`heap_internal_total`, `heap_internal_free`), the free PSRAM (`psram_free`) and the factory MAC address (`mac`).
+
+`esp firmware` tells about the firmware: the project (`name`), its version (`version`), the version of ESP-IDF (`idf`) and when it was built (`built`, in seconds as `clock` counts them).
 
 ### Sleep, restart and watchdog
 

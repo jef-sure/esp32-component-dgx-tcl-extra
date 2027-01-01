@@ -1,6 +1,9 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
+#include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -52,4 +55,41 @@ dgx_tcl_status_t dgx_tcl_esp_info(dgx_tcl_call_t *call)
             dgx_tcl_append_int(call, numbers[i].value) != DGX_TCL_OK) return DGX_TCL_ERROR;
     }
     return DGX_TCL_OK;
+}
+
+/*
+ * The seconds of the date and time of the compiler, "Jan  1 2027" and "14:05:33", which name no time zone: they count
+ * as local time of the program. 0 without a date, as a reproducible build has none.
+ */
+static int64_t built_seconds(const char *date, const char *clock)
+{
+    static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    if (strlen(date) != 11 || strlen(clock) != 8) return 0;
+    const char  name[4] = {date[0], date[1], date[2]};
+    const char *month   = strstr(months, name);
+    if (!month) return 0;
+    struct tm tm = {
+        .tm_year  = atoi(date + 7) - 1900,
+        .tm_mon   = (month - months) / 3,
+        .tm_mday  = atoi(date + 4),
+        .tm_hour  = atoi(clock),
+        .tm_min   = atoi(clock + 3),
+        .tm_sec   = atoi(clock + 6),
+        .tm_isdst = -1,
+    };
+    return mktime(&tm);
+}
+
+dgx_tcl_status_t dgx_tcl_esp_firmware(dgx_tcl_call_t *call)
+{
+    const esp_app_desc_t *app = esp_app_get_description();
+    const struct {
+        const char *key, *text;
+    } texts[] = {{"name", app->project_name}, {"version", app->version}, {"idf", app->idf_ver}};
+    for (size_t i = 0; i < sizeof texts / sizeof texts[0]; ++i) {
+        if (dgx_tcl_append_str(call, texts[i].key, strlen(texts[i].key)) != DGX_TCL_OK ||
+            dgx_tcl_append_str(call, texts[i].text, strlen(texts[i].text)) != DGX_TCL_OK) return DGX_TCL_ERROR;
+    }
+    if (dgx_tcl_append_str(call, DGX_TCL_LIT("built")) != DGX_TCL_OK) return DGX_TCL_ERROR;
+    return dgx_tcl_append_int64(call, built_seconds(app->date, app->time));
 }

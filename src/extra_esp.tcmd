@@ -1,6 +1,7 @@
 prefix dgx_tcl_esp_
 include extra_priv.h
 command esp info
+command esp firmware
 command esp restart
 command esp reset_reason
 command esp deep_sleep {-time int 0} {-pins list {}} {-level {enum low high} low} {-pull bool 1}

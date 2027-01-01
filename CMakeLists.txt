@@ -89,7 +89,7 @@ if(IDF_TARGET STREQUAL "linux")
         SRCS ${srcs}
         INCLUDE_DIRS "include"
         PRIV_INCLUDE_DIRS "src" "host" "host/include"
-        PRIV_REQUIRES esp_timer nvs_flash esp_partition esp_event esp_http_server esp_http_client tcp_transport esp-tls http_parser mbedtls esp_hw_support ${mqtt}
+        PRIV_REQUIRES esp_app_format esp_timer nvs_flash esp_partition esp_event esp_http_server esp_http_client tcp_transport esp-tls http_parser mbedtls esp_hw_support ${mqtt}
     )
     if(CONFIG_DGX_ENABLE_TCL)
         dgx_tcl_commands(src/extra_uart.tcmd INIT dgx_tcl_extra_uart_init)
@@ -264,7 +264,7 @@ idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"
-    PRIV_REQUIRES ${drivers} driver esp_adc esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client tcp_transport esp-tls http_parser mbedtls bt lwip
+    PRIV_REQUIRES ${drivers} driver esp_adc esp_app_format esp_timer pthread esp_hw_support spi_flash esp_psram nvs_flash esp_wifi esp_netif esp_event esp_http_server esp_http_client tcp_transport esp-tls http_parser mbedtls bt lwip
 )
 
 if(CONFIG_DGX_ENABLE_TCL)

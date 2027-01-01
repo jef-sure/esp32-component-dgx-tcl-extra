@@ -71,6 +71,39 @@ Takes no arguments.
 
 **Errors:** the error of `esp_flash_get_size()` or `esp_efuse_mac_get_default()`, passed through.
 
+### esp firmware
+
+Returns information about the firmware that runs, from the description ESP-IDF puts into it.
+
+```
+esp firmware
+```
+
+Takes no arguments.
+
+**Returns:** a dictionary with these keys, in this order:
+
+| Key | Value |
+| --- | --- |
+| `name` | the name of the project, from `project()` of its `CMakeLists.txt` |
+| `version` | the version of the project: `PROJECT_VER`, the text of `version.txt`, or what `git describe` gives |
+| `idf` | the version of ESP-IDF, for example `v5.5.4` |
+| `built` | when the firmware was built, in seconds since 1970, as `clock seconds` counts them: an `int64_t`; 0 when the firmware holds no date |
+
+- The firmware holds the date and time as the clock of the computer showed them, without a time zone. `built` takes them as local time of the program, so `clock format` shows the same digits after `clock timezone`, and the seconds are right when both are in one zone.
+- It is the time when ESP-IDF compiled the description. A build that compiles only what has changed may leave it as it was; `idf.py fullclean` before the build makes it new.
+- The firmware holds no date with `CONFIG_APP_REPRODUCIBLE_BUILD` on or `CONFIG_APP_COMPILE_TIME_DATE` off.
+
+```tcl
+set firmware [esp firmware]
+puts "[dict get $firmware name] [dict get $firmware version]"
+puts [clock format [dict get $firmware built] -format {%Y-%m-%d %H:%M}]
+```
+
+**Waits:** no.
+
+**Errors:** none of its own.
+
 ### esp restart
 
 ```
