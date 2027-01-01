@@ -18,6 +18,7 @@ dgx_tcl_need(outside.tcl)
 dgx_tcl_need(${shared}/peripherals.tcl ${shared}/adc_checks.tcl ${shared}/touch_checks.tcl ${shared}/pcnt_checks.tcl ${shared}/rmt_tx_checks.tcl
     ${shared}/rmt_rx_checks.tcl ${shared}/mcpwm_checks.tcl ${shared}/twai_checks.tcl ${shared}/usb_hid_keyboard_checks.tcl ${shared}/mdns_checks.tcl
     ${shared}/i2s_tx_checks.tcl ${shared}/i2s_rx_checks.tcl ${shared}/pwm_audio_checks.tcl ${shared}/ble_gatt_checks.tcl ${shared}/ble_client_checks.tcl)
+dgx_tcl_need(${shared}/camera_checks.tcl)
 dgx_tcl_need(silence.tcl)
 dgx_tcl_need(thermometers.tcl ${shared}/ds18b20_checks.tcl)
 dgx_tcl_need(${shared}/esp_now_pair.tcl)

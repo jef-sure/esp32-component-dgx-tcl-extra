@@ -26,6 +26,7 @@ tags:
   - twai
   - can
   - led-strip
+  - camera
   - ds18b20
   - onewire
   - touch
@@ -83,6 +84,14 @@ dependencies:
     matches:
       - if: "idf_version < 5.5"
       - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_TINYUSB} == 1"
+  espressif/esp32-camera:
+    version: "^2.2.0"
+    require: private
+    rules:
+      - if: "target in [esp32, esp32s2, esp32s3]"
+    matches:
+      - if: "idf_version < 5.5"
+      - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_CAMERA} == 1"
 license: MIT
 files:
   exclude:

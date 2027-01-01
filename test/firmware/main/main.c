@@ -1,6 +1,7 @@
 #include "dgx_assets.h"
 #include "dgx_tcl.h"
 #include "dgx_tcl_freertos.h"
+#include "esp_heap_caps.h"
 #include "sdkconfig.h"
 #if defined(CONFIG_DGX_TCL_EXTRA_I2S_TX) || defined(CONFIG_DGX_TCL_EXTRA_PWM_AUDIO)
 #include "dgx_tcl_extra.h"
@@ -35,7 +36,13 @@ static const dgx_tcl_pcm_t pcm_sample = {
 
 void app_main(void)
 {
+#ifdef CONFIG_DGX_TCL_EXTRA_CAMERA /* a picture is a value of the script, larger than the internal RAM holds */
+    static const uint32_t psram = MALLOC_CAP_SPIRAM;
+    static dgx_tcl_memory_t memory = DGX_TCL_MEMORY_HEAP(2 * 1024 * 1024);
+    memory.arg = (void *)&psram;
+#else
     static dgx_tcl_memory_t memory = DGX_TCL_MEMORY_HEAP(80 * 1024);
+#endif
     static dgx_tcl_t tcl;
     static dgx_tcl_unit_t module;
     dgx_tcl_config_t config = dgx_tcl_config_default(&memory);

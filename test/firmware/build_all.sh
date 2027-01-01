@@ -1,7 +1,8 @@
 #!/bin/bash
-# Builds the test firmware for $IDF_TARGET with every command set the chip has, in three firmwares: the peripherals,
-# the network and BLE, each with an application partition of 3 MB. A warning in a file of the component fails the build. Runs from
-# this directory with ESP-IDF active: IDF_TARGET=esp32c3 ./build_all.sh [--preview]
+# Builds the test firmware for $IDF_TARGET with every command set the chip has: the peripherals, the network, BLE and,
+# on the chips whose camera port the driver supports, the camera, each with an application partition of 3 MB. A warning
+# in a file of the component fails the build. Runs from this directory with ESP-IDF active:
+# IDF_TARGET=esp32c3 ./build_all.sh [--preview]
 set -eo pipefail
 cd "$(dirname "$0")"
 : "${IDF_TARGET:?set IDF_TARGET}"
@@ -24,7 +25,13 @@ net+=";sdkconfig.mqtt.defaults;sdkconfig.tcp_socket.defaults;sdkconfig.udp_socke
 net+=";sdkconfig.websocket_client.defaults;sdkconfig.modbus_tcp.defaults;sdkconfig.esp_now.defaults;sdkconfig.wifi_ap.defaults"
 ble="sdkconfig.defaults;sdkconfig.ble_gatt.defaults;sdkconfig.ble_client.defaults"
 
-for group in periph net ble; do
+camera="sdkconfig.defaults;sdkconfig.camera.defaults"
+groups="periph net ble"
+case $IDF_TARGET in
+    esp32 | esp32s2 | esp32s3) groups+=" camera" ;;
+esac
+
+for group in $groups; do
     dir="build-ci-$IDF_TARGET-$group"
     echo "== $IDF_TARGET: $group on $version"
     mkdir -p "$dir"

@@ -1,6 +1,6 @@
 # DGX Tcl Extra checked: the test firmware built with every command set for every chip under the oldest ESP-IDF the
 # manifest promises, the newest of 5.x and the newest, on main, on a pull request and by hand. The firmware is built in
-# three parts, the peripherals, the network and BLE, by test/firmware/build_all.sh, which runs the same way on a
+# parts, the peripherals, the network, BLE and the camera, by test/firmware/build_all.sh, which runs the same way on a
 # computer.
 name: check
 

@@ -249,6 +249,7 @@ def main():
         lambda: run(program, "network", "Captive DNS checks passed"),
         lambda: run(program, "portal", "Portal checks passed"),
         lambda: outside(program),
+        lambda: run(program, "camera_checks", "Camera checks passed"),
         lambda: run(program, "peripherals", "BLE client constructor, argument and scan checks passed", SDL_AUDIODRIVER="dummy"),
         lambda: run(program, "silence", "SILENCE DONE"),
         lambda: run(program, "thermometers", "DS18B20 constructor checks passed", DGX_DS18B20="21.5 -10.125 85"),

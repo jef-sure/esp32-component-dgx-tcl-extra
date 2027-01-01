@@ -32,7 +32,7 @@ Each class is a TclOO class: an object is made with `create name` or `new` and r
 ## Contents
 
 - Chip, memory and storage: [`esp`](#esp), [`crypto`](#crypto), [`nvs`](#nvs), [`buffer`](#buffer)
-- Peripherals: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`i2s_rx`](#i2s_rx), [`usb_hid_keyboard`](#usb_hid_keyboard)
+- Peripherals: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`i2s_rx`](#i2s_rx), [`camera`](#camera), [`usb_hid_keyboard`](#usb_hid_keyboard)
 - Network: [`wifi_station`](#wifi_station), [`wifi_ap`](#wifi_ap), [`captive_dns`](#captive_dns), [`esp_now`](#esp_now), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`json`](#json), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
 - Bluetooth: [`ble_server`](#ble_server), [`ble_service`](#ble_service), [`ble_characteristic`](#ble_characteristic), [`ble_client`](#ble_client)
 
@@ -2015,6 +2015,99 @@ obj stop
 Ends the current `read`, which returns the whole frames received so far, empty when there are none. When nothing is read, it has no effect on the next `read`.
 
 **Returns:** empty. **Waits:** no.
+
+## camera
+
+JPEG pictures from a sensor on the parallel (DVP) camera port of the chip. There can be one object at a time.
+
+Option: `CONFIG_DGX_TCL_EXTRA_CAMERA`. ESP32, ESP32-S2 and ESP32-S3 with PSRAM turned on (`CONFIG_SPIRAM`). The driver is the component `espressif/esp32-camera`; the component manager adds it when the option is on. It finds the sensor by itself, and the sensor must give JPEG: OV2640, OV3640, OV3660, OV5640, NT99141 or the Mega CCM. The options of the driver in menuconfig leave out the sensors the program does not need.
+
+The driver controls the sensor over an I2C controller of its own, number 1 unless menuconfig says otherwise, so an `i2c_bus` takes another one. XCLK takes a channel and a timer of `pwm`.
+
+On the `linux` target a picture is eight color bars with a white strip that moves down, 25 pictures a second; `-quality` and `adjust` do not change it, and `sensor` returns `color bars`.
+
+### Constructor
+
+```
+camera create name -data pins -vsync pin -href pin -pclk pin -sda pin -scl pin ?-option value? ...
+camera new -data pins -vsync pin -href pin -pclk pin -sda pin -scl pin ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-data` | list | required | GPIO of the data lines D0 to D7, eight numbers. Boards that name them Y2 to Y9 give Y2 first. |
+| `-vsync` | integer | required | GPIO of VSYNC. |
+| `-href` | integer | required | GPIO of HREF. |
+| `-pclk` | integer | required | GPIO of the pixel clock PCLK. |
+| `-sda` | integer | required | SDA of the control bus (SCCB) of the sensor. |
+| `-scl` | integer | required | SCL of the control bus. |
+| `-xclk` | integer | -1 | GPIO of the clock XCLK that the chip gives to the sensor. -1: the sensor has a clock of its own. |
+| `-pwdn` | integer | -1 | Power-down line of the sensor. -1: not connected. |
+| `-reset` | integer | -1 | Reset line of the sensor. -1: not connected. |
+| `-frequency` | integer | 20000000 | Frequency of XCLK in Hz. |
+| `-size` | one of `96x96`, `160x120`, `240x240`, `320x240`, `400x296`, `480x320`, `640x480`, `800x600`, `1024x768`, `1280x720`, `1280x1024`, `1600x1200`, `1920x1080`, `2048x1536`, `2560x1440`, `2560x1920` | `640x480` | Width and height of the picture. |
+| `-quality` | integer | 12 | 1 to 63 on the scale of the sensor: the smaller the number, the finer and larger the picture. |
+| `-frames` | integer | 2 | Frame buffers in PSRAM, 1 to 4. With 2 or more the camera works all the time, and `capture` returns its last picture. With 1 `capture` waits for a picture begun after the call. |
+| `-mirror` | flag | off | Mirror the picture left to right. |
+| `-flip` | flag | off | Turn the picture upside down. With `-mirror` it is a turn by 180 degrees. |
+
+All pins must be different. A frame buffer is a fifth of the number of pixels in bytes, and half of it with `-quality` below 10: 61 KB or 154 KB at 640x480.
+
+The constructor takes about half a second, and the program waits for it. The sensor adjusts exposure and colors over its first pictures, so the first second of them may be dark or tinted.
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when `-data` does not have eight elements, a pin is invalid for its use or named twice, or a number is out of its range; a Tcl error when an element of `-data` is not an integer.
+- `ESP_ERR_INVALID_STATE` when another `camera` object exists, or no channel or timer of `pwm` is free.
+- `ESP_ERR_NOT_SUPPORTED` when no sensor that the driver knows answers, or the sensor gives no JPEG, no picture of this size, or cannot mirror or flip.
+- `ESP_ERR_NO_MEM`; `ESP_FAIL`, also when there is no memory for the frame buffers; other errors of the driver, passed through.
+
+### capture
+
+```
+obj capture ?-timeout ms?
+```
+
+Takes a picture.
+
+**Returns:** bytes: a JPEG file. It is a value of the script, so the memory of the interpreter must have room for it: 5 to 20 KB at 640x480 and 60 KB at 1600x1200 with the default quality, up to ten times more with the finest. Give the interpreter memory in PSRAM.
+**Waits:** yes. `-timeout` defaults to 2000 ms; -1 waits without a limit; 0 returns a picture that is ready or ends with `ESP_ERR_TIMEOUT`.
+**Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_TIMEOUT`, also when the pictures do not fit in the frame buffer: the driver then drops them; `ESP_ERR_INVALID_STATE` when a `capture` of this object is in progress, or the object is destroyed during it; `ESP_ERR_NO_MEM`. In a light context the method fails with the message `a camera capture requires a script that can wait`.
+
+### quality
+
+```
+obj quality value
+```
+
+Sets the quality of the next pictures, 1 to 63 as `-quality`. The frame buffers keep their size: for a value below 10, create the camera with one.
+
+**Returns:** empty. **Waits:** no. **Errors:** `ESP_ERR_INVALID_ARG` for a value out of range; `ESP_ERR_NOT_SUPPORTED` when the sensor refuses it.
+
+### adjust
+
+```
+obj adjust what level
+```
+
+Sets one property of the next pictures. `what` is one of `brightness`, `contrast`, `saturation`, `exposure`; `level` is -2 to 2, and 0 is the usual one. `exposure` shifts the target of the automatic exposure.
+
+**Returns:** empty. **Waits:** no. **Errors:** `ESP_ERR_INVALID_ARG` for a level out of range; `ESP_ERR_NOT_SUPPORTED` when the sensor does not have the property.
+
+### sensor
+
+```
+obj sensor
+```
+
+**Returns:** the name of the sensor, for example `OV2640`. **Waits:** no. **Errors:** `ESP_ERR_NOT_FOUND`.
+
+### size
+
+```
+obj size
+```
+
+**Returns:** a list of the width and the height of the pictures. **Waits:** no.
 
 ## usb_hid_keyboard
 

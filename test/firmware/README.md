@@ -6,7 +6,7 @@ The default build checks that constructors reject bad arguments and that an obje
 
 ## Building for every chip
 
-`build_all.sh` builds the firmware for the chip in `IDF_TARGET` with every command set that chip has. It produces three firmwares: peripherals, network and BLE, each with a 3 MB application partition (`partitions_ci.csv`). A warning in a source file of the component fails the build. CI (`.github/workflows/check.yml`) runs the same build on ESP-IDF 5.4, 5.5 and 6.1. The build directories are named `build-ci-<chip>-<part>`.
+`build_all.sh` builds the firmware for the chip in `IDF_TARGET` with every command set that chip has. It produces a firmware each for the peripherals, the network, BLE and, on ESP32, ESP32-S2 and ESP32-S3, the camera, with a 3 MB application partition (`partitions_ci.csv`). A warning in a source file of the component fails the build. CI (`.github/workflows/check.yml`) runs the same build on ESP-IDF 5.4, 5.5 and 6.1. The build directories are named `build-ci-<chip>-<part>`.
 
 ```sh
 IDF_TARGET=esp32c3 ./build_all.sh
@@ -237,6 +237,12 @@ Add `sdkconfig.websocket_client.defaults`. The test connects twice to a local We
 ## MCPWM
 
 Add `sdkconfig.mcpwm.defaults`. The test uses GPIO17 and GPIO18. It creates two outputs on a shared timer in up and up-down counting modes, changes the duty cycle, stops, and creates the resources again. Measuring the waveforms is done separately.
+
+## Camera
+
+Add `sdkconfig.camera.defaults`. It turns on PSRAM, and on the ESP32-S3 in the octal mode of the modules with 8 MB. The test runs on the Seeed XIAO ESP32S3 Sense. It checks the constructor's arguments, takes 21 pictures at each of four sizes and reads the size from their headers, prints the time a picture takes, changes quality, brightness, contrast, saturation and exposure, destroys a camera during a capture, and checks that the camera returns its internal RAM.
+
+`camera_web.tcl` shows the camera on a page of the board's own access point, as in the README. Build it with `-D DGX_EXTRA_SCRIPT=camera_web` and with `sdkconfig.wifi_ap.defaults`, `sdkconfig.udp_socket.defaults` and `sdkconfig.network.defaults` besides. Join the network `Camera` with the password `look-at-me` from a phone.
 
 ## I²S receive
 

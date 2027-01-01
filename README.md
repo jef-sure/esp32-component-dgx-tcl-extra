@@ -77,7 +77,7 @@ The monitor shows `Tcl on esp32`. While the script waits in `after`, the `app_ma
 
 Each command set has its own option in menuconfig, under "DGX Tcl Modules", and is built only when enabled. With no options set, the firmware has the `esp` commands (chip and firmware information, sleep, watchdog), `crypto`, `json`, NVS, buffers, ADC, PWM with the servo class, I²C, SPI and UART. Everything else, from addressable LEDs to BLE, is enabled by a `CONFIG_DGX_TCL_EXTRA_*` option named at the start of its section below. A set that needs a peripheral the chip lacks does not appear in the menu.
 
-Some sets need other components: the LEDs need `led_strip`, mDNS needs `mdns`, the USB keyboard `esp_tinyusb`, the mixer `jef-sure/fm-synthesizer`, and MQTT on ESP-IDF 6 needs `mqtt`, which moved out of the SDK there. There is no need to add them by hand. In this component's manifest each of these dependencies has a condition on the option of its set, and the component manager adds it only when the set is enabled. The manager of ESP-IDF 5.4 cannot read options in such conditions yet, so on 5.4 these components are always added, even when the set is off.
+Some sets need other components: the LEDs need `led_strip`, the camera `esp32-camera`, mDNS needs `mdns`, the USB keyboard `esp_tinyusb`, the mixer `jef-sure/fm-synthesizer`, and MQTT on ESP-IDF 6 needs `mqtt`, which moved out of the SDK there. There is no need to add them by hand. In this component's manifest each of these dependencies has a condition on the option of its set, and the component manager adds it only when the set is enabled. The manager of ESP-IDF 5.4 cannot read options in such conditions yet, so on 5.4 these components are always added, even when the set is off.
 
 Scripts are compiled at build time by the CMake function `dgx_tcl_need()` of DGX; how to embed a script in the firmware and run it from `main.c` is told in [the first steps with Tcl in DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-start-en.md). The compiler sees which commands the scripts call, and `dgx_tcl_init()` adds only those sets to the interpreter. The usual DGX `KEEP` rules apply to modules loaded at run time and to command and object names a script computes. If no scripts are compiled into the firmware, the program adds the sets it needs itself after `dgx_tcl_init()`, with the `dgx_tcl_extra_*_init()` functions from `dgx_tcl_extra.h`.
 
@@ -488,6 +488,41 @@ The firmware has only the FM synthesizer unless `fm_synth_use(chip nes fm)` in `
 ### I²S input
 
 `i2s_rx` (`CONFIG_DGX_TCL_EXTRA_I2S_RX`) receives sound, for example from a digital microphone. `i2s_rx create mic -bclk 21 -ws 22 -din 16 ?-mclk pin? ?-port n? ?-rate hz? ?-bits 16|32? ?-slot stereo|left|right? ?-role master|slave?` sets up the standard Philips I²S format (16 kHz, 16-bit stereo, master by default). A microphone with a 24-bit value in a 32-bit slot needs `-bits 32` and its slot. `read frames ?-timeout ms?` (1000) returns whole frames of signed little-endian samples, interleaved for stereo. On timeout it returns what has arrived; `-1` waits without a limit, and `0` returns an empty value without starting reception. `busy` tells whether reception is in progress and `stop` ends it: `read` returns the frames recorded so far, which suits recording while a button is held. Each receiver has its own task, so receivers wait neither for each other nor for playback.
+
+### Camera
+
+`camera` (`CONFIG_DGX_TCL_EXTRA_CAMERA`, ESP32, ESP32-S2 and ESP32-S3 with PSRAM) takes JPEG pictures with a sensor on the parallel camera port, such as OV2640, OV3660 or OV5640, through the driver `espressif/esp32-camera`. `capture` returns a picture as bytes, which `dgx jpeg draw` shows on a screen and `http_server` sends. This script for the Seeed XIAO ESP32S3 Sense shows the camera on a phone without a router: the phone joins the network `Camera` and opens the page, and the page asks for the next picture as soon as it has shown the last one.
+
+```tcl
+wifi_ap create point -ssid Camera -password look-at-me -address 4.3.2.1
+captive_dns create names -address [point ip]
+camera create eye -data {15 17 18 16 14 12 11 48} -vsync 38 -href 47 -pclk 13 -sda 40 -scl 39 -xclk 10 -size 640x480
+http_server create web
+set page {<!doctype html><meta name="viewport" content="width=device-width"><title>Camera</title>
+<body style="margin:0;background:black">
+<img src="/shot" style="width:100%" onload="setTimeout(() => this.src = '/shot?' + Date.now(), 20)">}
+while 1 {
+    set request [web wait]
+    set id [dict get $request id]
+    catch {
+        if {[dict get $request path] eq "/shot"} {
+            web respond $id -type image/jpeg -body [eye capture]
+        } else {
+            web respond $id -type text/html -body $page
+        }
+    }
+}
+```
+
+The XIAO has no antenna on the board: connect the one that comes with it, or the network is hardly seen a few steps away. The pins are in the schematic of the board; `-data` lists D0 to D7, called Y2 to Y9 on many boards. `-size` is the size of the picture, up to what the sensor has, `-quality` goes from 1, the finest, to 63, and `-mirror -flip` turn the picture by 180 degrees. `eye adjust brightness 1` changes brightness, contrast, saturation or exposure while the camera works.
+
+On the XIAO ESP32S3 Sense with the OV3660 a picture takes 37 ms at 640x480 and 72 ms at 1600x1200. Two frame buffers lie in PSRAM, and the driver takes 22 KB of internal RAM while the camera is on. With every sensor it knows the driver is 78 KB of flash and 12 KB of static RAM, most of it the tables of the sensors: turn off those the program does not need in menuconfig. A picture is a value of the script, 5 to 20 KB at 640x480, so give the interpreter memory in PSRAM, as `test/firmware/main/main.c` does:
+
+```c
+static const uint32_t psram = MALLOC_CAP_SPIRAM;
+static dgx_tcl_memory_t memory = DGX_TCL_MEMORY_HEAP(2 * 1024 * 1024);
+memory.arg = (void *)&psram;
+```
 
 ### USB HID keyboard
 

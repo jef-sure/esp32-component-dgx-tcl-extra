@@ -248,6 +248,15 @@ config DGX_TCL_EXTRA_I2S_RX
 
 endmenu
 
+config DGX_TCL_EXTRA_CAMERA
+    bool "Camera"
+    depends on ((IDF_TARGET_ESP32 || IDF_TARGET_ESP32S2 || IDF_TARGET_ESP32S3) && SPIRAM) || IDF_TARGET_LINUX
+    default n
+    help
+        Add the camera class: JPEG pictures from a sensor on the parallel
+        (DVP) camera port, through espressif/esp32-camera. The frames lie in
+        PSRAM. On the linux target the pictures are color bars.
+
 # The conditions of the dependencies in idf_component.yml read these. They have no prompt and no dependency and are
 # numbers, so every sdkconfig holds them, 0 included, as the component manager needs; the options above are missing on
 # a chip without the peripheral and in a program without the Tcl interpreter. Of these components the linux target
@@ -255,6 +264,11 @@ endmenu
 config DGX_TCL_EXTRA_NEEDS_LED_STRIP
     int
     default 1 if DGX_TCL_EXTRA_LED_STRIP && !IDF_TARGET_LINUX
+    default 0
+
+config DGX_TCL_EXTRA_NEEDS_CAMERA
+    int
+    default 1 if DGX_TCL_EXTRA_CAMERA && !IDF_TARGET_LINUX
     default 0
 
 config DGX_TCL_EXTRA_NEEDS_MDNS

@@ -1,0 +1,3 @@
+# the modules with 8 MB of PSRAM
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y

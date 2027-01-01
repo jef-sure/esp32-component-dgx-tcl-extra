@@ -20,7 +20,7 @@ void app_main(void)
 {
     const struct {const char *name; const uint8_t *data; size_t size;} modules[] = {
         MODULE(unconnected), MODULE(storage), MODULE(uart_loopback), MODULE(pair), MODULE(port_errors), MODULE(cut_wire),
-        MODULE(network), MODULE(portal), MODULE(mqtt), MODULE(outside), MODULE(peripherals), MODULE(silence), MODULE(sound_i2s),
+        MODULE(network), MODULE(portal), MODULE(mqtt), MODULE(outside), MODULE(peripherals), MODULE(camera_checks), MODULE(silence), MODULE(sound_i2s),
         MODULE(sound_pwm), MODULE(pack), MODULE(mixer), MODULE(mixer_i2s), MODULE(mixer_pwm),
         MODULE(thermometers), MODULE(esp_now_pair), MODULE(restart), MODULE(watchdog), MODULE(deep_sleep),
     };
