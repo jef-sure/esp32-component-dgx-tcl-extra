@@ -43,7 +43,6 @@ try {
 } finally {
     player destroy
 }
-after 200
 if {[mp3_speaker write [binary format s 0]] != 1} {error "the output after the player"}
 mp3_speaker destroy
 

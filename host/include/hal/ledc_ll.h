@@ -18,7 +18,7 @@ extern ledc_dev_t ledc_linux;
 /* The duty the task set last: each timer calls back from a task of its own. */
 extern _Thread_local uint32_t ledc_linux_duty;
 
-#if ESP_IDF_VERSION_MAJOR >= 6
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0)
 #define LEDC_LL_GET_HW(group) ((void)(group), &ledc_linux)
 #else
 #define LEDC_LL_GET_HW() (&ledc_linux)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdatomic.h>
+
 #include "pack.h"
 #include "pcm.h"
 
@@ -19,9 +21,15 @@ typedef struct {
     esp_err_t (*write)(void *output, const int16_t *samples, size_t frames);
     /* what was written sounds to its end, or is dropped when the output was stopped; then the output is quiet */
     void (*end)(void *output);
+    /* the holder is destroyed, and release() follows from its task once the sound has ended: who wants the output
+     * meanwhile waits for that */
+    void (*leave)(void *output);
     /* the output given back, free for write and play again */
     void (*release)(void *output);
 } extra_audio_sink_t;
+
+/* Whether an output is free, after a wait when it is being given back. */
+bool extra_audio_idle(const atomic_bool *busy, const atomic_bool *leaving);
 
 /* Frames kept between the driver and the ear: the DMA buffers on a chip, and on the linux target the audio device of the
  * computer, for which host/sound.c keeps up to a tenth of a second ahead. */

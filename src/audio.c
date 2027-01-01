@@ -1,6 +1,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "audio.h"
 #ifdef CONFIG_DGX_TCL_EXTRA_I2S_TX
 #include "extra_i2s_tx_tcl.h"
@@ -8,6 +10,9 @@
 #ifdef CONFIG_DGX_TCL_EXTRA_PWM_AUDIO
 #include "extra_pwm_audio_tcl.h"
 #endif
+
+/* the longest wait for an output being given back: far more than its buffers hold */
+enum { LEAVE_MS = 1000 };
 
 static uint32_t u32_at(const uint8_t *p)
 {
@@ -75,6 +80,16 @@ esp_err_t extra_wav_open(const dgx_romfs_t *pack, const char *path, dgx_tcl_pcm_
         *copy = NULL;
     }
     return err;
+}
+
+bool extra_audio_idle(const atomic_bool *busy, const atomic_bool *leaving)
+{
+    const TickType_t start = xTaskGetTickCount();
+    while (atomic_load(busy)) {
+        if (!atomic_load(leaving) || xTaskGetTickCount() - start > pdMS_TO_TICKS(LEAVE_MS)) return false;
+        vTaskDelay(1);
+    }
+    return true;
 }
 
 esp_err_t extra_audio_hold(dgx_tcl_call_t *call, dgx_tcl_value_t output, int32_t rate, int32_t factor, bool linear,

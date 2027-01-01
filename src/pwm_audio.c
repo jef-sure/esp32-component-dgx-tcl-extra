@@ -25,6 +25,7 @@ struct dgx_tcl_pwm_audio {
     bool enabled;
     atomic_uint refs;
     atomic_bool busy;
+    atomic_bool leaving; /* the one that holds it is destroyed and gives it back in a moment */
     atomic_bool stopping;
     atomic_bool closed;  /* the script destroyed it */
     atomic_uint stops;   /* the stops, the destruction one of them: a stream ends when there is one more */
@@ -49,7 +50,7 @@ typedef struct {
  * Update the duty registers directly because ledc_set_duty is not an ISR API. */
 static void IRAM_ATTR set_sample(ledc_channel_t channel, uint8_t duty)
 {
-#if ESP_IDF_VERSION_MAJOR >= 6
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 1, 0)
     ledc_dev_t *hw = LEDC_LL_GET_HW(0);
 #else
     ledc_dev_t *hw = LEDC_LL_GET_HW();
@@ -178,6 +179,7 @@ dgx_tcl_status_t dgx_tcl_pwm_audio_pwm_audio_new(dgx_tcl_call_t *call, int32_t p
     if (!output) return extra_error(call, ESP_ERR_NO_MEM);
     atomic_init(&output->refs, 1);
     atomic_init(&output->busy, false);
+    atomic_init(&output->leaving, false);
     atomic_init(&output->stopping, false);
     atomic_init(&output->done, false);
     atomic_init(&output->underrun, false);
@@ -292,7 +294,7 @@ static dgx_tcl_status_t start_play(dgx_tcl_call_t *call, dgx_tcl_pwm_audio_t *ou
         pcm->rate * factor > output->carrier / 2 || extra_pcm_frames(pcm) > INT32_MAX / factor)
         return extra_error(call, ESP_ERR_INVALID_ARG);
     if (!pcm->size) return dgx_tcl_return_int(call, 0);
-    if (atomic_load(&output->busy)) return extra_error(call, ESP_ERR_INVALID_STATE);
+    if (!extra_audio_idle(&output->busy, &output->leaving)) return extra_error(call, ESP_ERR_INVALID_STATE);
     if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("PWM audio requires a script that can wait"));
     if (copy && pcm->size > SIZE_MAX - sizeof(audio_clip_t)) return extra_error(call, ESP_ERR_INVALID_SIZE);
     extra_io_job_t *job = extra_io_job_new(NULL, sizeof(audio_clip_t) + (copy ? pcm->size : 0), 0);
@@ -476,10 +478,16 @@ static void stream_end(void *object)
     atomic_store(&output->stream, false);
 }
 
+static void stream_leave(void *object)
+{
+    atomic_store(&((pwm_stream_t *)object)->output->leaving, true);
+}
+
 static void stream_release(void *object)
 {
     pwm_stream_t *stream = object;
     dgx_tcl_pwm_audio_t *output = stream->output;
+    atomic_store(&output->leaving, false);
     free(stream);
     atomic_store(&output->busy, false);
     release_output(output);
@@ -493,7 +501,8 @@ esp_err_t extra_pwm_audio_hold(dgx_tcl_pwm_audio_t *output, uint32_t rate, unsig
     pwm_stream_t *stream = calloc(1, sizeof *stream);
     if (!stream) return ESP_ERR_NO_MEM;
     bool idle = false;
-    if (atomic_load(&output->closed) || !atomic_compare_exchange_strong(&output->busy, &idle, true)) {
+    if (atomic_load(&output->closed) || !extra_audio_idle(&output->busy, &output->leaving) ||
+        !atomic_compare_exchange_strong(&output->busy, &idle, true)) {
         free(stream);
         return ESP_ERR_INVALID_STATE;
     }
@@ -502,7 +511,8 @@ esp_err_t extra_pwm_audio_hold(dgx_tcl_pwm_audio_t *output, uint32_t rate, unsig
     *sink = (extra_audio_sink_t){
         .output = stream, .rate = rate, .channels = 1, .latency = AUDIO_RING / factor + 2 + EXTRA_AUDIO_DRIVER_FRAMES(rate, 0),
         .stops = stream_stops, .closed = stream_closed,
-        .begin = stream_begin, .write = stream_write, .end = stream_end, .release = stream_release,
+        .begin = stream_begin, .write = stream_write, .end = stream_end,
+        .leave = stream_leave, .release = stream_release,
     };
     return ESP_OK;
 }

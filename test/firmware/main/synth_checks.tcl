@@ -82,8 +82,6 @@ try {
 } finally {
     mix destroy
 }
-# the mixer's task gives the output back a moment later
-after 100
 if {[mix_speaker write [binary format s 0]] != 1} {error "the output after the mixer"}
 mix_speaker destroy
 

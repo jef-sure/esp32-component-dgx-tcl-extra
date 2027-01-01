@@ -35,6 +35,34 @@ mp3_player create player -output mp3_tone -rate 16000 -factor 4
 player play &res sounds/tone.mp3
 if {![player wait -timeout 3000]} {error "the tone on PWM"}
 player destroy
-after 100
 mp3_tone destroy
+
+# the output goes from one to the next, each destroyed while it plays
+proc hand_over {output} {
+    foreach wait {0 30 120} {
+        mp3_player create player -output $output
+        player play &res sounds/tone.mp3
+        after $wait
+        player destroy
+        mixer create next_mix -sounds next_bank -output $output
+        next_mix play beep
+        foreach turn {1 2} {
+            mp3_player create player -output next_mix
+            player play &res sounds/tone.mp3
+            after $wait
+            player destroy
+        }
+        next_mix destroy
+    }
+}
+sounds create next_bank &test
+i2s_tx create next_speaker -bclk 4 -ws 18 -dout 17 -rate 16000
+hand_over next_speaker
+if {[next_speaker write [binary format s 0]] != 1} {error "the output after the mixers"}
+next_speaker destroy
+pwm_audio create next_tone -pin 17
+hand_over next_tone
+if {[next_tone write [binary format c 0]] != 1} {error "the PWM output after the mixers"}
+next_tone destroy
+next_bank destroy
 puts "MP3 player checks passed"

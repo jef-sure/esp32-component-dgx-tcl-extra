@@ -17,6 +17,7 @@ struct dgx_tcl_i2s_tx {
     uint32_t rate;
     atomic_uint refs;
     atomic_bool busy;
+    atomic_bool leaving; /* the one that holds it is destroyed and gives it back in a moment */
     atomic_bool stopping;
     atomic_bool closed; /* the script destroyed it */
     atomic_uint stops;  /* the stops, the destruction one of them: a stream ends when there is one more */
@@ -69,6 +70,7 @@ dgx_tcl_status_t dgx_tcl_i2s_tx_i2s_tx_new(dgx_tcl_call_t *call, int32_t bclk, i
     if (!output) return extra_error(call, ESP_ERR_NO_MEM);
     atomic_init(&output->refs, 1);
     atomic_init(&output->busy, false);
+    atomic_init(&output->leaving, false);
     atomic_init(&output->stopping, false);
     atomic_init(&output->closed, false);
     atomic_init(&output->stops, 0);
@@ -181,7 +183,7 @@ static dgx_tcl_status_t start_play(dgx_tcl_call_t *call, dgx_tcl_i2s_tx_t *outpu
         return dgx_tcl_error_code(call, message, "ESP_ERR", "ESP_ERR_INVALID_ARG", ESP_ERR_INVALID_ARG);
     }
     if (!pcm->size) return dgx_tcl_return_int(call, 0);
-    if (atomic_load(&output->busy)) return extra_error(call, ESP_ERR_INVALID_STATE);
+    if (!extra_audio_idle(&output->busy, &output->leaving)) return extra_error(call, ESP_ERR_INVALID_STATE);
     if (call->tcl->lights) return dgx_tcl_error(call, DGX_TCL_LIT("I2S playback requires a script that can wait"));
     if (copy && pcm->size > SIZE_MAX - sizeof *pcm) return extra_error(call, ESP_ERR_INVALID_SIZE);
     extra_io_job_t *job = extra_io_job_new(NULL, sizeof *pcm + (copy ? pcm->size : 0), 0);
@@ -299,9 +301,15 @@ static void stream_end(void *object)
     i2s_channel_disable(output->channel);
 }
 
+static void stream_leave(void *object)
+{
+    atomic_store(&((dgx_tcl_i2s_tx_t *)object)->leaving, true);
+}
+
 static void stream_release(void *object)
 {
     dgx_tcl_i2s_tx_t *output = object;
+    atomic_store(&output->leaving, false);
     atomic_store(&output->busy, false);
     release_output(output);
 }
@@ -309,14 +317,16 @@ static void stream_release(void *object)
 esp_err_t extra_i2s_tx_hold(dgx_tcl_i2s_tx_t *output, extra_audio_sink_t *sink)
 {
     bool idle = false;
-    if (atomic_load(&output->closed) || !atomic_compare_exchange_strong(&output->busy, &idle, true))
+    if (atomic_load(&output->closed) || !extra_audio_idle(&output->busy, &output->leaving) ||
+        !atomic_compare_exchange_strong(&output->busy, &idle, true))
         return ESP_ERR_INVALID_STATE;
     atomic_fetch_add(&output->refs, 1);
     *sink = (extra_audio_sink_t){
         .output = output, .rate = output->rate, .channels = 2,
         .latency = EXTRA_AUDIO_DRIVER_FRAMES(output->rate, DMA_FRAMES * DMA_BUFFERS),
         .stops = stream_stops, .closed = stream_closed,
-        .begin = stream_begin, .write = stream_write, .end = stream_end, .release = stream_release,
+        .begin = stream_begin, .write = stream_write, .end = stream_end,
+        .leave = stream_leave, .release = stream_release,
     };
     return ESP_OK;
 }

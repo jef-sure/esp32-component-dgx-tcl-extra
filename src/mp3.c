@@ -39,6 +39,7 @@ struct dgx_tcl_mp3_player {
     SemaphoreHandle_t wake;
     extra_mp3_track_t *track; /* the last one asked for, NULL before it; this and next are under the lock */
     extra_mp3_track_t *next;  /* for the task */
+    bool sounding;            /* the task has the output; under the lock */
 };
 
 /* What the task needs while it plays. */
@@ -215,6 +216,26 @@ static bytes_t next_bytes(dgx_tcl_mp3_player_t *self, extra_mp3_track_t *track, 
 
 /* ---- the task */
 
+/* The output is the task's while a track plays. Of the two, destroy and the end of a track, the later gives it back: no
+ * connection that is still to be closed keeps it. */
+static bool output_take(dgx_tcl_mp3_player_t *self)
+{
+    lock();
+    self->sounding = !atomic_load(&self->closing);
+    const bool taken = self->sounding;
+    unlock();
+    return taken;
+}
+
+static void output_give(dgx_tcl_mp3_player_t *self)
+{
+    lock();
+    self->sounding = false;
+    const bool closing = atomic_load(&self->closing);
+    unlock();
+    if (closing) self->sink.release(self->sink.output);
+}
+
 static esp_err_t play_track(dgx_tcl_mp3_player_t *self, work_t *work, extra_mp3_track_t *track)
 {
     const extra_audio_sink_t *sink = &self->sink;
@@ -292,7 +313,10 @@ static void player_task(void *arg)
             const bool receives = err == ESP_OK && track->url;
             if (receives) err = extra_mp3_receive(track);
 #endif
-            if (err == ESP_OK) err = play_track(self, work, track);
+            if (err == ESP_OK && output_take(self)) {
+                err = play_track(self, work, track);
+                output_give(self);
+            }
             atomic_store(&track->error, err);
             atomic_store(&track->state, EXTRA_MP3_ENDED);
             atomic_store(&track->cancelled, true);
@@ -306,7 +330,6 @@ static void player_task(void *arg)
         }
         if (atomic_load(&self->closing)) break;
     }
-    self->sink.release(self->sink.output);
     /* dgx_tcl_mp3_player_free() may still be giving wake */
     lock();
     unlock();
@@ -332,6 +355,8 @@ static void replace(dgx_tcl_mp3_player_t *self, extra_mp3_track_t *track)
 void dgx_tcl_mp3_player_free(dgx_tcl_mp3_player_t *self)
 {
     lock();
+    if (self->sounding) self->sink.leave(self->sink.output);
+    else self->sink.release(self->sink.output);
     atomic_store(&self->closing, true);
     replace(self, NULL);
     extra_mp3_track_release(self->track);

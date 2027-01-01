@@ -41,7 +41,8 @@ typedef struct {
     StreamBufferHandle_t samples;
     size_t frame_size;
     uint32_t latency_ms;     /* of the output of the mixer */
-    bool held;
+    atomic_bool held;
+    atomic_bool leaving;     /* the one that writes it is destroyed and gives it back in a moment */
     bool active;             /* between begin and end */
     atomic_uint stops;
     unsigned stream_stops;
@@ -314,6 +315,7 @@ void dgx_tcl_mixer_free(dgx_tcl_mixer_t *self)
         self->input->mixer = NULL;
         atomic_fetch_add(&self->input->stops, 1);
     }
+    self->sink.leave(self->sink.output);
     atomic_store(&self->closing, true);
     xSemaphoreGive(self->wake);
     synth_lock(false);
@@ -417,12 +419,16 @@ static void input_end(void *object)
     synth_lock(false);
 }
 
+static void input_leave(void *object)
+{
+    atomic_store(&((mixer_input_t *)object)->leaving, true);
+}
+
 static void input_free(void *object)
 {
     mixer_input_t *input = object;
-    synth_lock(true);
-    input->held = false;
-    synth_lock(false);
+    atomic_store(&input->leaving, false);
+    atomic_store(&input->held, false);
     input_release(input);
 }
 
@@ -436,6 +442,8 @@ esp_err_t extra_mixer_hold(dgx_tcl_mixer_t *self, extra_audio_sink_t *sink)
         if (!input) return ESP_ERR_NO_MEM;
         atomic_init(&input->refs, 1);
         atomic_init(&input->stops, 0);
+        atomic_init(&input->held, false);
+        atomic_init(&input->leaving, false);
         input->mixer = self;
         input->frame_size = output->channels * sizeof(int16_t);
         input->latency_ms = (output->latency + BLOCK_FRAMES) * 1000 / output->rate;
@@ -448,17 +456,16 @@ esp_err_t extra_mixer_hold(dgx_tcl_mixer_t *self, extra_audio_sink_t *sink)
         self->input = input;
         synth_lock(false);
     }
-    synth_lock(true);
-    const bool held = input->held;
-    input->held = true;
-    synth_lock(false);
-    if (held) return ESP_ERR_INVALID_STATE;
+    bool idle = false;
+    if (!extra_audio_idle(&input->held, &input->leaving) || !atomic_compare_exchange_strong(&input->held, &idle, true))
+        return ESP_ERR_INVALID_STATE;
     atomic_fetch_add(&input->refs, 1);
     *sink = (extra_audio_sink_t){
         .output = input, .rate = output->rate, .channels = output->channels,
         .latency = INPUT_FRAMES + BLOCK_FRAMES + output->latency,
         .stops = input_stops, .closed = input_closed,
-        .begin = input_begin, .write = input_write, .end = input_end, .release = input_free,
+        .begin = input_begin, .write = input_write, .end = input_end,
+        .leave = input_leave, .release = input_free,
     };
     return ESP_OK;
 }
