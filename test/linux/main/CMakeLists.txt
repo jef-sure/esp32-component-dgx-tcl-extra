@@ -31,6 +31,13 @@ dgx_tcl_need(pack.tcl ${shared}/pack_checks.tcl ${shared}/i2s_wav_checks.tcl ${s
 dgx_tcl_need(mixer.tcl ${shared}/pack_checks.tcl ${shared}/synth_checks.tcl)
 dgx_tcl_need(mixer_i2s.tcl)
 dgx_tcl_need(mixer_pwm.tcl)
+dgx_tcl_need(mp3.tcl ${shared}/pack_checks.tcl ${shared}/mp3_checks.tcl ${shared}/mp3_mixer_checks.tcl)
+# the rate of the MP3 file, a higher one and a lower one
+foreach(rate 22050 48000 16000)
+    configure_file(mp3_rate.tcl.in "${CMAKE_CURRENT_BINARY_DIR}/mp3_${rate}.tcl" @ONLY)
+    dgx_tcl_need("${CMAKE_CURRENT_BINARY_DIR}/mp3_${rate}.tcl")
+endforeach()
+dgx_tcl_need(radio.tcl)
 include(${shared}/test_pack.cmake)
 dgx_tcl_commands(${shared}/network_fixture.tcmd INIT network_fixture_init)
 dgx_tcl_commands(${shared}/mqtt_fixture.tcmd INIT mqtt_fixture_init)

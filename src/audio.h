@@ -41,6 +41,15 @@ esp_err_t extra_pwm_audio_hold(dgx_tcl_pwm_audio_t *output, uint32_t rate, unsig
     extra_audio_sink_t *sink);
 #endif
 
+#ifdef CONFIG_DGX_TCL_EXTRA_SYNTH
+/* A stream that the mixer adds to its sounds, of frames as its output takes them, one at a time. */
+esp_err_t extra_mixer_hold(dgx_tcl_mixer_t *mixer, extra_audio_sink_t *sink);
+#endif
+/* The output a value of the script names, an i2s_tx, or a pwm_audio at the rate, the factor and the joining given;
+ * ESP_ERR_NOT_FOUND when it is neither. */
+esp_err_t extra_audio_hold(dgx_tcl_call_t *call, dgx_tcl_value_t output, int32_t rate, int32_t factor, bool linear,
+    extra_audio_sink_t *sink);
+
 /* A WAV file of PCM, 8 or 16 bits, mono or stereo, in a pack: its samples where they lie when the pack is mapped, or
  * read into *copy, which the caller frees. ESP_ERR_NOT_SUPPORTED for a file that is no such WAV. */
 esp_err_t extra_wav_open(const dgx_romfs_t *pack, const char *path, dgx_tcl_pcm_t *pcm, uint8_t **copy);

@@ -77,7 +77,7 @@ The monitor shows `Tcl on esp32`. While the script waits in `after`, the `app_ma
 
 Each command set has its own option in menuconfig, under "DGX Tcl Modules", and is built only when enabled. With no options set, the firmware has the `esp` commands (chip and firmware information, sleep, watchdog), `crypto`, `json`, NVS, buffers, ADC, PWM with the servo class, I²C, SPI and UART. Everything else, from addressable LEDs to BLE, is enabled by a `CONFIG_DGX_TCL_EXTRA_*` option named at the start of its section below. A set that needs a peripheral the chip lacks does not appear in the menu.
 
-Some sets need other components: the LEDs need `led_strip`, the camera `esp32-camera`, mDNS needs `mdns`, the USB keyboard `esp_tinyusb`, the mixer `jef-sure/fm-synthesizer`, and MQTT on ESP-IDF 6 needs `mqtt`, which moved out of the SDK there. There is no need to add them by hand. In this component's manifest each of these dependencies has a condition on the option of its set, and the component manager adds it only when the set is enabled. The manager of ESP-IDF 5.4 cannot read options in such conditions yet, so on 5.4 these components are always added, even when the set is off.
+Some sets need other components: the LEDs need `led_strip`, the camera `esp32-camera`, mDNS needs `mdns`, the USB keyboard `esp_tinyusb`, the mixer `jef-sure/fm-synthesizer`, the MP3 player `esphome/micro-mp3`, and MQTT on ESP-IDF 6 needs `mqtt`, which moved out of the SDK there. There is no need to add them by hand. In this component's manifest each of these dependencies has a condition on the option of its set, and the component manager adds it only when the set is enabled. The manager of ESP-IDF 5.4 cannot read options in such conditions yet, so on 5.4 these components are always added, even when the set is off.
 
 Scripts are compiled at build time by the CMake function `dgx_tcl_need()` of DGX; how to embed a script in the firmware and run it from `main.c` is told in [the first steps with Tcl in DGX](https://github.com/jef-sure/esp32-component-dgx/blob/main/docs/tcl-start-en.md). The compiler sees which commands the scripts call, and `dgx_tcl_init()` adds only those sets to the interpreter. The usual DGX `KEEP` rules apply to modules loaded at run time and to command and object names a script computes. If no scripts are compiled into the firmware, the program adds the sets it needs itself after `dgx_tcl_init()`, with the `dgx_tcl_extra_*_init()` functions from `dgx_tcl_extra.h`.
 
@@ -90,7 +90,7 @@ The `linux` target of ESP-IDF, 5.5 or later here, builds the program for the com
 - `uart`, `uart_rs485` and `modbus_rtu_client`, over a serial port of the computer;
 - `http_server`, `http_client`, `websocket_client`, `mqtt_client`, `tcp_socket`, `udp_socket` and `modbus_tcp_client`, over the network of the computer;
 - `wifi_station` and `wifi_ap`, with the network of the computer in place of a Wi-Fi one;
-- `i2s_tx`, `pwm_audio` and the `mixer` that plays through them, through its default audio device;
+- `i2s_tx`, `pwm_audio`, and the `mixer` and the `mp3_player` that play through them, through its default audio device;
 - `nvs`, `buffer`, `json`, `crypto`, `clock` and `sntp`. The computer keeps its own time, so `sntp` asks no server and is synchronized at once.
 
 The other sets behave as on a board with nothing connected to its pins. They check their arguments and raise the same errors as on a chip, and when an object is created the log tells what it is not connected to:
@@ -484,6 +484,46 @@ mix destroy
 The output belongs to the mixer while the mixer lives, and its own `write` and `play` fail with `ESP_ERR_INVALID_STATE`. An `i2s_tx` plays in stereo at its own `-rate`. For a `pwm_audio`, which plays in mono, the constructor of the mixer takes `-rate` (16000), `-factor` (4) and `-linear` (true), with the same limits as in `pwm_audio write`. Each mixer has a task with a stack of 4 KB.
 
 The firmware has only the FM synthesizer unless `fm_synth_use(chip nes fm)` in `main/CMakeLists.txt` names others. The file of sounds can also lie in a pack, `sounds create bank &res sounds/clock.bin`; the [command-line tool](https://github.com/jef-sure/esp32-component-fm-synthesizer/blob/main/docs/api-en.md#the-command-line) of fm-synthesizer makes it from the folder.
+
+### MP3 and internet radio
+
+`mp3_player` (`CONFIG_DGX_TCL_EXTRA_MP3`) plays MP3 files of a pack and radio stations through an `i2s_tx`, a `pwm_audio` or a `mixer`:
+
+```tcl
+i2s_tx create speaker -bclk 7 -ws 8 -dout 9 -rate 44100
+mp3_player create player -output speaker
+player volume 120
+player play &res music/morning.mp3
+player wait
+```
+
+`play` returns when the sound begins, so a missing file or a server that does not answer is an error of `play` itself. It waits up to 10 s; `-timeout` sets another limit, and `-timeout 0` does not wait at all. `wait` waits for the end, and `stop` ends the sound at once. The sound is converted to the rate of the output, so an MP3 of any rate plays on the same `i2s_tx`.
+
+A station is given by its address, `http://` or `https://`; the address of its `.m3u` or `.pls` playlist works as well. With `-notify` the object calls `on_title` when the next song begins:
+
+```tcl
+oo::class create radio {
+    superclass mp3_player
+    method on_title {title} {puts "[my station]: $title"}
+}
+radio create tuner -output speaker -notify
+tuner play https://ice1.somafm.com/groovesalad-128-mp3
+```
+
+The network must be up first, for example through `wifi_station`. The program gives the interpreter a ring of messages for `on_title`, as for the other notifications. When a station breaks off, the player connects to it again until `stop`; `state` returns `waiting` meanwhile. `-buffer` (16384) is how many bytes are received ahead: at 128 kbit/s, 16 KB bridge a pause of one second. With PSRAM the buffer lies there and can be far larger. Stations that send AAC or HLS do not play.
+
+To hear the radio together with a song of the synthesizer and short sounds, give the player a `mixer` as its output:
+
+```tcl
+sounds create bank &clock
+mixer create mix -sounds bank -output speaker
+radio create tuner -output mix
+tuner play https://ice1.somafm.com/groovesalad-128-mp3
+tuner volume 60                  ;# the radio quieter under the bell
+mix play bell
+```
+
+On an ESP32-S3-Zero at 240 MHz, decoding 128 kbit/s stereo at 44.1 kHz takes 9 to 12 % of one core, and receiving it another 2 % over HTTP or 4 % over HTTPS. The player takes 4 KB of RAM, 31 KB while it plays a file, and up to 61 KB while it plays a station over HTTP or 66 KB over HTTPS, the 16 KB buffer included. `CONFIG_DGX_TCL_EXTRA_MP3_HTTP` turned off leaves only the files of packs; in a program that uses neither the HTTP client nor TLS for anything else it saves 182 KB of flash.
 
 ### I²S input
 

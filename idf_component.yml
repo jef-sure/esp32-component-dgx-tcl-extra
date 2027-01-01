@@ -20,6 +20,7 @@ tags:
   - rs485
   - i2s
   - audio
+  - mp3
   - rmt
   - pcnt
   - mcpwm
@@ -70,6 +71,12 @@ dependencies:
     matches:
       - if: "idf_version < 5.5"
       - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_FM_SYNTH} == 1"
+  esphome/micro-mp3:
+    version: "^0.7.0"
+    require: private
+    matches:
+      - if: "idf_version < 5.5"
+      - if: "$CONFIG{DGX_TCL_EXTRA_NEEDS_MICRO_MP3} == 1"
   espressif/mqtt:
     version: "^1.0.0"
     require: private
@@ -103,6 +110,7 @@ files:
     - "include/**/*.h"
     - "src/**/*.h"
     - "src/**/*.c"
+    - "src/**/*.cpp"
     - "src/**/*.tcmd"
     - "host/**/*.h"
     - "host/**/*.c"

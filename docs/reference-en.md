@@ -32,7 +32,7 @@ Each class is a TclOO class: an object is made with `create name` or `new` and r
 ## Contents
 
 - Chip, memory and storage: [`esp`](#esp), [`crypto`](#crypto), [`nvs`](#nvs), [`buffer`](#buffer)
-- Peripherals: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`i2s_rx`](#i2s_rx), [`camera`](#camera), [`usb_hid_keyboard`](#usb_hid_keyboard)
+- Peripherals: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`mp3_player`](#mp3_player), [`i2s_rx`](#i2s_rx), [`camera`](#camera), [`usb_hid_keyboard`](#usb_hid_keyboard)
 - Network: [`wifi_station`](#wifi_station), [`wifi_ap`](#wifi_ap), [`captive_dns`](#captive_dns), [`esp_now`](#esp_now), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`json`](#json), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
 - Bluetooth: [`ble_server`](#ble_server), [`ble_service`](#ble_service), [`ble_characteristic`](#ble_characteristic), [`ble_client`](#ble_client)
 
@@ -1949,6 +1949,120 @@ Waits until everything the mixer was asked to play has left the output. A song t
 **Returns:** a boolean, true when the mixer is silent, false when the timeout has passed.
 **Waits:** `-timeout` (-1): -1 waits without a limit, 0 checks and returns at once.
 **Errors:** `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_NO_MEM`. In a light context, a non-zero timeout fails with the message `mixer wait requires a script that can wait`.
+
+## mp3_player
+
+Plays MP3 from a pack of files or from the network, including internet radio, through an `i2s_tx`, a `pwm_audio` or a [`mixer`](#mixer). One object plays one thing at a time.
+
+Options: `CONFIG_DGX_TCL_EXTRA_MP3`, and `CONFIG_DGX_TCL_EXTRA_MP3_HTTP` (on by default) for addresses. At least one of the options of `i2s_tx` and `pwm_audio` must be on. The decoder is the component `esphome/micro-mp3`; the component manager adds it when the option is on.
+
+The player holds its output from `create` to `destroy`: `write` and `play` of the output fail with `ESP_ERR_INVALID_STATE`, and `stop` of the output ends what the player plays. A `mixer` as the output goes on with its own sounds and songs, and the player sounds together with them, under the `volume` of the mixer; `effects_volume`, `music_volume` and `music_level` do not change it. After `destroy` the task of the player gives the output back a moment later.
+
+The sound is converted to the sample rate of the output, and stereo to mono where the output is mono.
+
+### Constructor
+
+```
+mp3_player create name -output object ?-option value? ...
+mp3_player new -output object ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-output` | object of class `i2s_tx`, `pwm_audio` or `mixer` | required | Where to play. |
+| `-rate` | integer | 16000 | For a `pwm_audio`: the sample rate of the sound in Hz, at least 8000. An `i2s_tx` and a `mixer` play at their own rate, and this option is ignored. |
+| `-factor` | integer | 4 | For a `pwm_audio`: output samples per sample of the sound, 1 to 8. `-rate` × `-factor` must be at most 64000 Hz and at most half of the carrier. |
+| `-linear` | boolean | true | For a `pwm_audio`: interpolate linearly between samples; false repeats each sample. |
+| `-buffer` | integer | 16384 | Bytes received ahead from the network, 4096 to 4194304. At 128 kbit/s 16 KB are one second. They lie in PSRAM when there is some. |
+| `-ca` | text | empty | CA certificate in PEM for HTTPS. Empty: the ESP certificate bundle if `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE` is enabled. |
+| `-notify` | flag | off | Call `on_title`. |
+
+Errors:
+- `ESP_ERR_INVALID_ARG` when `-output` is not an `i2s_tx`, a `pwm_audio` or a `mixer`, or another option is out of range.
+- `ESP_ERR_INVALID_STATE` when the output is playing, is destroyed, or another player or mixer holds it.
+- `ESP_ERR_NO_MEM`.
+
+### play
+
+```
+obj play pack path ?-timeout ms?
+obj play url ?-timeout ms?
+```
+
+Plays a file of a pack or what an address gives, in place of what plays now. `url` begins with `http://` or `https://`. It may be an MP3 file, a radio station, or a playlist `.m3u` or `.pls`, of which the first address is taken; redirections are followed, up to six steps in all. AAC, Ogg and HLS (`.m3u8`) are not supported.
+
+A file plays once. A station that breaks off, or sends nothing for 10 seconds, is connected to again until `stop`, after 1 second, then 2, then every 4; the output plays silence meanwhile.
+
+A pack mapped into memory is read where it lies. From a pack that is not mapped the file is copied into memory whole.
+
+**Returns:** empty, once the sound has begun.
+**Waits:** `-timeout` (10000): -1 waits without a limit; 0 returns at once, and `wait` then reports the errors. After the timeout nothing plays.
+**Errors:** `ESP_ERR_INVALID_ARG` for another kind of address, a directory of a pack, or `-timeout` below -1; `ESP_ERR_NOT_FOUND` when the pack has no such file; `ESP_ERR_NOT_SUPPORTED` when it is not MP3, or for an address in a build without `CONFIG_DGX_TCL_EXTRA_MP3_HTTP`; `ESP_ERR_INVALID_RESPONSE` with the message `the server answered with status N` for a status other than 200, or after too many redirections; `ESP_ERR_TIMEOUT`; `ESP_ERR_INVALID_STATE` when the output is destroyed, or `stop` or another `play` came before the sound; `ESP_ERR_NO_MEM`; errors of `esp_http_client`, passed through. In a light context, a non-zero timeout fails with the message `mp3_player play requires a script that can wait, or -timeout 0`.
+
+### stop
+
+```
+obj stop
+```
+
+Ends what plays. The output falls silent a moment later; `wait` waits for that.
+
+**Returns:** empty. **Waits:** no.
+
+### state
+
+```
+obj state
+```
+
+**Returns:** `idle`, `waiting` or `playing`. `waiting` is before the first sound and while the network falls behind. **Waits:** no.
+
+### station
+
+```
+obj station
+```
+
+**Returns:** the name the radio station gives itself, up to 255 bytes, or empty. **Waits:** no.
+
+### title
+
+```
+obj title
+```
+
+**Returns:** the title the station sends with what sounds now, usually the artist and the song, up to 255 bytes, or empty. **Waits:** no.
+
+### volume
+
+```
+obj volume value
+```
+
+Sets the volume, 0 to 255; it is 255 at first and stays for what is played next.
+
+**Returns:** empty. **Waits:** no.
+**Errors:** `ESP_ERR_INVALID_ARG` when `value` is out of range.
+
+### wait
+
+```
+obj wait ?-timeout ms?
+```
+
+Waits for the end of what plays. A station does not end by itself.
+
+**Returns:** a boolean, true when nothing plays any more, false when the timeout has passed.
+**Waits:** `-timeout` (-1): -1 waits without a limit, 0 checks and returns at once.
+**Errors:** the error that ended the sound, as in `play`; `ESP_ERR_INVALID_ARG` for `-timeout` below -1; `ESP_ERR_NO_MEM`. In a light context, a non-zero timeout fails with the message `mp3_player wait requires a script that can wait`.
+
+### on_title
+
+```
+method on_title {title} {...}
+```
+
+Called with `-notify` when a title that came with the stream begins to sound.
 
 ## i2s_rx
 

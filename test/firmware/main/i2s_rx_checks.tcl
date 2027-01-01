@@ -1,9 +1,9 @@
-check_invalid [catch {i2s_rx create bad_input -bclk 21 -ws 21 -din 16} message options] $options
-check_invalid [catch {i2s_rx create bad_input -bclk 21 -ws 18} message options] $options
-check_invalid [catch {i2s_rx create bad_input -bclk 21 -ws 18 -din 16 -bits 8} message options] $options
+check_invalid [catch {i2s_rx create bad_input -bclk 4 -ws 4 -din 16} message options] $options
+check_invalid [catch {i2s_rx create bad_input -bclk 4 -ws 18} message options] $options
+check_invalid [catch {i2s_rx create bad_input -bclk 4 -ws 18 -din 16 -bits 8} message options] $options
 foreach bits {16 32} {
     foreach slot {stereo left right} {
-        i2s_rx create mic -bclk 21 -ws 18 -din 16 -bits $bits -slot $slot
+        i2s_rx create mic -bclk 4 -ws 18 -din 16 -bits $bits -slot $slot
         try {
             check_invalid [catch {mic read -1} message options] $options
             if {[mic busy] || [mic read 0] ne {}} {error "I2S RX initial state"}
@@ -17,7 +17,7 @@ foreach bits {16 32} {
 }
 # A long read on one receiver must not hold up another receiver.
 i2s_rx create long_mic -bclk 4 -ws 5 -din 15 -rate 8000 -slot left
-i2s_rx create mic -bclk 21 -ws 18 -din 16
+i2s_rx create mic -bclk 4 -ws 18 -din 16
 try {
     after 0 {set long_bytes [long_mic read 8000 -timeout 3000]}
     after 20
@@ -29,7 +29,7 @@ try {
     long_mic destroy
     mic destroy
 }
-i2s_rx create mic -bclk 21 -ws 18 -din 16 -role slave
+i2s_rx create mic -bclk 4 -ws 18 -din 16 -role slave
 try {
     if {[mic read 128 -timeout 20] ne {}} {error "I2S RX slave timeout"}
     set capture_active 0
@@ -38,13 +38,13 @@ try {
     if {!$capture_active || [mic busy]} {error "I2S RX concurrent stop"}
 } finally {mic destroy}
 # A stopped read returns the whole frames recorded before the stop.
-i2s_rx create mic -bclk 21 -ws 18 -din 16 -rate 8000
+i2s_rx create mic -bclk 4 -ws 18 -din 16 -rate 8000
 try {
     after 200 {mic stop}
     set size [string length [mic read 16000 -timeout -1]]
     if {$size < 400 || $size >= 64000 || $size % 4} {error "I2S RX stopped after $size bytes"}
     if {[string length [mic read 32 -timeout 1000]] != 128} {error "I2S RX read after a stop"}
 } finally {mic destroy}
-i2s_rx create mic -bclk 21 -ws 18 -din 16
+i2s_rx create mic -bclk 4 -ws 18 -din 16
 mic destroy
 puts "I2S RX formats, timeout, stop, independent receivers and reopen checks passed"

@@ -97,6 +97,9 @@ typedef struct dgx_tcl_mixer dgx_tcl_mixer_t;
 void dgx_tcl_sounds_free(dgx_tcl_sounds_t *sounds);
 void dgx_tcl_mixer_free(dgx_tcl_mixer_t *mixer);
 
+typedef struct dgx_tcl_mp3_player dgx_tcl_mp3_player_t;
+void dgx_tcl_mp3_player_free(dgx_tcl_mp3_player_t *player);
+
 typedef struct dgx_tcl_ds18b20 dgx_tcl_ds18b20_t;
 void dgx_tcl_ds18b20_free(dgx_tcl_ds18b20_t *sensor);
 

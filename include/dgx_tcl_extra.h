@@ -88,6 +88,8 @@ dgx_tcl_status_t dgx_tcl_extra_modbus_tcp_client_init(dgx_tcl_t *tcl);
 
 /* Available when CONFIG_DGX_TCL_EXTRA_SYNTH is enabled. */
 dgx_tcl_status_t dgx_tcl_extra_synth_init(dgx_tcl_t *tcl);
+/* Available when CONFIG_DGX_TCL_EXTRA_MP3 is enabled. */
+dgx_tcl_status_t dgx_tcl_extra_mp3_init(dgx_tcl_t *tcl);
 
 /* Immutable PCM: unsigned 8-bit or signed little-endian 16-bit samples,
  * interleaved when channels is two. The descriptor and data must remain

@@ -1,7 +1,7 @@
-check_invalid [catch {i2s_tx create bad_i2s -bclk 21 -ws 21 -dout 17} message options] $options
-check_invalid [catch {i2s_tx create bad_i2s -bclk 21 -ws 18} message options] $options
-check_invalid [catch {i2s_tx create bad_i2s -bclk 21 -ws 18 -dout 17 -rate 0} message options] $options
-i2s_tx create sound -bclk 21 -ws 18 -dout 17 -rate 16000
+check_invalid [catch {i2s_tx create bad_i2s -bclk 4 -ws 4 -dout 17} message options] $options
+check_invalid [catch {i2s_tx create bad_i2s -bclk 4 -ws 18} message options] $options
+check_invalid [catch {i2s_tx create bad_i2s -bclk 4 -ws 18 -dout 17 -rate 0} message options] $options
+i2s_tx create sound -bclk 4 -ws 18 -dout 17 -rate 16000
 try {
     check_invalid [catch {sound write a -bits 16} message options] $options
     check_invalid [catch {sound write ab -channels 3} message options] $options
@@ -16,6 +16,6 @@ try {
 } finally {
     sound destroy
 }
-i2s_tx create sound -bclk 21 -ws 18 -dout 17
+i2s_tx create sound -bclk 4 -ws 18 -dout 17
 sound destroy
 puts "I2S PCM, cancellation and reopen checks passed"

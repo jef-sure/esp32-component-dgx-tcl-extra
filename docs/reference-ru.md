@@ -32,7 +32,7 @@
 ## Содержание
 
 - Чип, память и хранение: [`esp`](#esp), [`crypto`](#crypto), [`nvs`](#nvs), [`buffer`](#buffer)
-- Периферия: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM-ресурсы](#pcm-ресурсы), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`i2s_rx`](#i2s_rx), [`camera`](#camera), [`usb_hid_keyboard`](#usb_hid_keyboard)
+- Периферия: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM-ресурсы](#pcm-ресурсы), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`mp3_player`](#mp3_player), [`i2s_rx`](#i2s_rx), [`camera`](#camera), [`usb_hid_keyboard`](#usb_hid_keyboard)
 - Сеть: [`wifi_station`](#wifi_station), [`wifi_ap`](#wifi_ap), [`captive_dns`](#captive_dns), [`esp_now`](#esp_now), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`json`](#json), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
 - Bluetooth: [`ble_server`](#ble_server), [`ble_service`](#ble_service), [`ble_characteristic`](#ble_characteristic), [`ble_client`](#ble_client)
 
@@ -1949,6 +1949,120 @@ obj wait ?-timeout ms?
 **Возвращает:** логическое; истина, если всё отзвучало, ложь, если вышел срок.
 **Ждёт:** `-timeout` (-1): -1 - ждёт без ограничения, 0 - проверяет и сразу возвращается.
 **Ошибки:** `ESP_ERR_INVALID_ARG` для `-timeout` меньше -1; `ESP_ERR_NO_MEM`. В лёгком контексте ненулевой срок даёт ошибку с сообщением `mixer wait requires a script that can wait`.
+
+## mp3_player
+
+Играет MP3 из пакета файлов или из сети, в том числе интернет-радио, через `i2s_tx`, `pwm_audio` или [`mixer`](#mixer). Один объект играет что-то одно.
+
+Настройки: `CONFIG_DGX_TCL_EXTRA_MP3` и, для адресов, `CONFIG_DGX_TCL_EXTRA_MP3_HTTP` (включена по умолчанию). Нужна хотя бы одна из настроек `i2s_tx` и `pwm_audio`. Декодер - компонент `esphome/micro-mp3`; менеджер компонентов добавляет его, когда настройка включена.
+
+Выход занят от `create` до `destroy`: его `write` и `play` завершаются ошибкой `ESP_ERR_INVALID_STATE`, а его `stop` обрывает то, что играет `mp3_player`. Если выход - `mixer`, он продолжает играть свои звуки и мелодии, и MP3 звучит вместе с ними. Общая громкость `volume` у `mixer` действует и на MP3, а `effects_volume`, `music_volume` и `music_level` - нет. После `destroy` задача освобождает выход чуть позже.
+
+Звук переводится в частоту дискретизации выхода, а стерео - в моно, если выход моно.
+
+### Конструктор
+
+```
+mp3_player create name -output object ?-option value? ...
+mp3_player new -output object ?-option value? ...
+```
+
+| Опция | Тип | По умолчанию | Значение |
+| --- | --- | --- | --- |
+| `-output` | объект класса `i2s_tx`, `pwm_audio` или `mixer` | обязательно | Куда выводить звук. |
+| `-rate` | целое | 16000 | Для `pwm_audio`: частота дискретизации звука в Гц, не меньше 8000. `i2s_tx` и `mixer` играют со своей частотой, и эта опция для них не действует. |
+| `-factor` | целое | 4 | Для `pwm_audio`: сколько выходных отсчётов приходится на один отсчёт звука, от 1 до 8. `-rate` × `-factor` должно быть не больше 64000 Гц и не больше половины несущей. |
+| `-linear` | логическое | истина | Для `pwm_audio`: линейно интерполировать между отсчётами; ложь - повторять каждый отсчёт. |
+| `-buffer` | целое | 16384 | Сколько байт принимать из сети заранее, от 4096 до 4194304. При 128 кбит/с 16 КБ - это одна секунда. Если есть PSRAM, они лежат в ней. |
+| `-ca` | текст | пусто | Сертификат CA в PEM для HTTPS. Пусто: набор сертификатов ESP, если включена `CONFIG_MBEDTLS_CERTIFICATE_BUNDLE`. |
+| `-notify` | флаг | выключен | Вызывать `on_title`. |
+
+Ошибки:
+- `ESP_ERR_INVALID_ARG`, если `-output` - не `i2s_tx`, не `pwm_audio` и не `mixer` или другая опция вне диапазона.
+- `ESP_ERR_INVALID_STATE`, если выход играет, удалён или занят другим объектом `mp3_player` или `mixer`.
+- `ESP_ERR_NO_MEM`.
+
+### play
+
+```
+obj play pack path ?-timeout ms?
+obj play url ?-timeout ms?
+```
+
+Играет файл пакета или то, что отдаёт адрес, вместо того, что играет сейчас. `url` начинается с `http://` или `https://`. Там может быть файл MP3, радиостанция или список `.m3u` или `.pls`, из которого берётся первый адрес; перенаправления выполняются, всего не больше шести шагов. AAC, Ogg и HLS (`.m3u8`) не поддерживаются.
+
+Файл играет один раз. Если станция оборвалась или 10 секунд ничего не присылает, соединение с ней устанавливается заново, пока не вызван `stop`: через 1 секунду, потом через 2, дальше каждые 4. Всё это время на выходе тишина.
+
+Пакет, отображённый в память, читается на месте. Если пакет не отображён, файл целиком копируется в память.
+
+**Возвращает:** пусто, когда звук начался.
+**Ждёт:** `-timeout` (10000): -1 - ждёт без ограничения; 0 - возвращается сразу, и об ошибках тогда сообщает `wait`. Если срок вышел, ничего не играет.
+**Ошибки:** `ESP_ERR_INVALID_ARG` для адреса другого вида, каталога пакета или `-timeout` меньше -1; `ESP_ERR_NOT_FOUND`, если такого файла в пакете нет; `ESP_ERR_NOT_SUPPORTED`, если это не MP3, а также для адреса в сборке без `CONFIG_DGX_TCL_EXTRA_MP3_HTTP`; `ESP_ERR_INVALID_RESPONSE` с сообщением `the server answered with status N`, если статус не 200, или когда перенаправлений слишком много; `ESP_ERR_TIMEOUT`; `ESP_ERR_INVALID_STATE`, если выход удалён или до начала звука вызваны `stop` или другой `play`; `ESP_ERR_NO_MEM`; ошибки `esp_http_client` передаются как есть. В лёгком контексте ненулевой срок даёт ошибку с сообщением `mp3_player play requires a script that can wait, or -timeout 0`.
+
+### stop
+
+```
+obj stop
+```
+
+Прекращает игру. Выход затихает чуть позже; дождаться этого можно с помощью `wait`.
+
+**Возвращает:** пусто. **Ждёт:** нет.
+
+### state
+
+```
+obj state
+```
+
+**Возвращает:** `idle`, `waiting` или `playing`. `waiting` - до первого звука и пока сеть не успевает. **Ждёт:** нет.
+
+### station
+
+```
+obj station
+```
+
+**Возвращает:** название, которое сообщает о себе радиостанция, до 255 байт, или пусто. **Ждёт:** нет.
+
+### title
+
+```
+obj title
+```
+
+**Возвращает:** заголовок, который станция передаёт к тому, что звучит сейчас, обычно исполнитель и песня, до 255 байт, или пусто. **Ждёт:** нет.
+
+### volume
+
+```
+obj volume value
+```
+
+Задаёт громкость, от 0 до 255; вначале 255. Она сохраняется и для того, что будет играть дальше.
+
+**Возвращает:** пусто. **Ждёт:** нет.
+**Ошибки:** `ESP_ERR_INVALID_ARG`, если `value` вне диапазона.
+
+### wait
+
+```
+obj wait ?-timeout ms?
+```
+
+Ждёт конца того, что играет. Станция сама не кончается.
+
+**Возвращает:** логическое; истина, если уже ничего не играет, ложь, если вышел срок.
+**Ждёт:** `-timeout` (-1): -1 - ждёт без ограничения, 0 - проверяет и сразу возвращается.
+**Ошибки:** ошибка, на которой оборвался звук, как у `play`; `ESP_ERR_INVALID_ARG` для `-timeout` меньше -1; `ESP_ERR_NO_MEM`. В лёгком контексте ненулевой срок даёт ошибку с сообщением `mp3_player wait requires a script that can wait`.
+
+### on_title
+
+```
+method on_title {title} {...}
+```
+
+Вызывается при `-notify`, когда начинает звучать то, к чему станция прислала новый заголовок.
 
 ## i2s_rx
 

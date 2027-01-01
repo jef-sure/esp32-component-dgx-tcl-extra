@@ -171,11 +171,15 @@ Add `sdkconfig.http_client.defaults` to the test firmware configuration. A local
 
 ## I²S
 
-Add `sdkconfig.i2s_tx.defaults`. The test uses BCLK on GPIO21, WS on GPIO18 and DOUT on GPIO17. It plays an embedded PCM resource and stereo data, checks that stopping works while another script keeps running, and checks that the channel is released. The signal on the physical output can be checked separately.
+Add `sdkconfig.i2s_tx.defaults`. The test uses BCLK on GPIO4, WS on GPIO18 and DOUT on GPIO17. It plays an embedded PCM resource and stereo data, checks that stopping works while another script keeps running, and checks that the channel is released. The signal on the physical output can be checked separately.
 
 ## PWM audio
 
 Add `sdkconfig.pwm_audio.defaults`. The test plays a PCM resource and binary data on GPIO17, with and without interpolation, checks stopping, and checks that resources are shared correctly with the `pwm` class.
+
+## MP3 player
+
+Add `sdkconfig.romfs.defaults` and `sdkconfig.mp3.defaults`. The test plays a second of a 440 Hz tone from a pack on I²S (BCLK on GPIO4, WS on GPIO18, DOUT on GPIO17), through the mixer together with its own sounds, and on PWM on GPIO17. It checks the time a file takes, the errors of `play` and `wait`, stopping, replacing what plays, and destroying the output, the mixer and the player in the middle of a sound, and prints the free memory before and after eight players. Playing over the network is checked on the computer, see `test/linux`.
 
 ## USB HID
 
@@ -246,4 +250,4 @@ Add `sdkconfig.camera.defaults`. It turns on PSRAM, and on the ESP32-S3 in the o
 
 ## I²S receive
 
-Add `sdkconfig.i2s_rx.defaults`. The test uses BCLK on GPIO21, WS on GPIO18 and DIN on GPIO16. It checks the frame size for 16- and 32-bit stereo and single-slot reception, the slave-mode timeout with no clock, stopping, and reopening the channel. The PCM content can be checked with an external source.
+Add `sdkconfig.i2s_rx.defaults`. The test uses BCLK on GPIO4, WS on GPIO18 and DIN on GPIO16. It checks the frame size for 16- and 32-bit stereo and single-slot reception, the slave-mode timeout with no clock, stopping, and reopening the channel. The PCM content can be checked with an external source.

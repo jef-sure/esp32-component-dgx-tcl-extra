@@ -10,18 +10,15 @@
 #include "io.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 #include "extra_synth_tcl.h"
-#ifdef CONFIG_DGX_TCL_EXTRA_I2S_TX
-#include "extra_i2s_tx_tcl.h"
-#endif
-#ifdef CONFIG_DGX_TCL_EXTRA_PWM_AUDIO
-#include "extra_pwm_audio_tcl.h"
-#endif
 
 /* Frames a turn of the mixer's task: 16 ms at 16 kHz. The stream stops after QUIET_MS of silence, so a release or a
  * fade sounds to its end, and starts again with the next sound or music. */
 enum { BLOCK_FRAMES = 256, QUIET_MS = 100 };
+/* Frames of a stream from outside kept ahead of the mixer. */
+enum { INPUT_FRAMES = 1024 };
 #if CONFIG_IDF_TARGET_LINUX
 enum { TASK_STACK = 16384, TASK_PRIORITY = EXTRA_LINUX_TASK_PRIORITY };
 #else
@@ -36,6 +33,21 @@ struct dgx_tcl_sounds {
     uint8_t *copy;      /* the file read from a pack that is not mapped */
 };
 
+/* A stream from outside, an MP3 player's for one, added to what the mixer makes. It lives as long as the mixer or the
+ * one that writes it. What it says of the mixer, and its samples as they are read, are under the lock of every mixer. */
+typedef struct {
+    atomic_uint refs;
+    dgx_tcl_mixer_t *mixer;  /* NULL once the mixer is destroyed */
+    StreamBufferHandle_t samples;
+    size_t frame_size;
+    uint32_t latency_ms;     /* of the output of the mixer */
+    bool held;
+    bool active;             /* between begin and end */
+    atomic_uint stops;
+    unsigned stream_stops;
+    int16_t block[BLOCK_FRAMES * 2];
+} mixer_input_t;
+
 struct dgx_tcl_mixer {
     dgx_tcl_sounds_t *sounds;
     fm_synth_mixer_t mixer;
@@ -47,6 +59,7 @@ struct dgx_tcl_mixer {
     atomic_uint heard;       /* asked, as it was when all of them had gone out of the output */
     atomic_uint stops;       /* the stops of the output that have silenced the mixer; written under guard */
     atomic_bool closing;
+    mixer_input_t *input;    /* NULL before a stream was held */
     int16_t block[BLOCK_FRAMES * 2];
 };
 
@@ -167,10 +180,55 @@ static bool sounding(fm_synth_mixer_t *mixer)
     return fm_synth_mixer_busy(mixer) || fm_synth_mixer_music_now(mixer) >= 0;
 }
 
-static void silence(fm_synth_mixer_t *mixer)
+static void input_release(mixer_input_t *input)
 {
-    fm_synth_mixer_stop(mixer, -1);
-    fm_synth_mixer_music(mixer, -1, 0);
+    if (atomic_fetch_sub(&input->refs, 1) != 1) return;
+    if (input->samples) vStreamBufferDelete(input->samples);
+    free(input);
+}
+
+static bool input_stopped(const mixer_input_t *input)
+{
+    return atomic_load(&input->stops) != input->stream_stops;
+}
+
+/* Whether a stream from outside goes on. */
+static bool streaming(dgx_tcl_mixer_t *self)
+{
+    synth_lock(true);
+    const mixer_input_t *input = self->input;
+    const bool active = input && input->active && !input_stopped(input);
+    synth_lock(false);
+    return active;
+}
+
+static int16_t clipped(int32_t value)
+{
+    return value > INT16_MAX ? INT16_MAX : value < INT16_MIN ? INT16_MIN : value;
+}
+
+/* The stream from outside over the block, under the volume of all; what has not come in time is silence. */
+static void add_input(dgx_tcl_mixer_t *self)
+{
+    synth_lock(true);
+    mixer_input_t *input = self->input;
+    if (input && input->active && !input_stopped(input)) {
+        const size_t size = xStreamBufferReceive(input->samples, input->block, BLOCK_FRAMES * input->frame_size, 0);
+        const int32_t volume = self->mixer.volume;
+        for (size_t i = 0; i < size / sizeof *input->block; ++i)
+            self->block[i] = clipped(self->block[i] + input->block[i] * volume / 255);
+    }
+    synth_lock(false);
+}
+
+/* Everything stops: the sounds, the music and the stream from outside. */
+static void silence(dgx_tcl_mixer_t *self)
+{
+    fm_synth_mixer_stop(&self->mixer, -1);
+    fm_synth_mixer_music(&self->mixer, -1, 0);
+    synth_lock(true);
+    if (self->input) atomic_fetch_add(&self->input->stops, 1);
+    synth_lock(false);
 }
 
 /* What sounds is silenced when the output was stopped since the last sound or music was asked for (asking() has seen to
@@ -181,7 +239,7 @@ static unsigned settle(dgx_tcl_mixer_t *self, esp_err_t err, unsigned at)
     xSemaphoreTake(self->guard, portMAX_DELAY);
     const unsigned stops = self->sink.stops(self->sink.output), asked = atomic_load(&self->asked);
     if (stops != atomic_load(&self->stops) || (err != ESP_OK && err != ESP_ERR_NOT_FINISHED && asked == at)) {
-        silence(&self->mixer);
+        silence(self);
         atomic_store(&self->stops, stops);
     }
     xSemaphoreGive(self->guard);
@@ -203,26 +261,29 @@ static void mixer_task(void *arg)
         unsigned asked = settle(self, ESP_OK, 0);
         if (!sounding(&self->mixer)) {
             atomic_store(&self->heard, asked);
-            continue;
+            if (!streaming(self)) continue;
         }
         const unsigned stops = atomic_load(&self->stops);
         esp_err_t err = sink->begin(sink->output, stops);
         const bool begun = err == ESP_OK;
-        unsigned quiet = 0;
+        unsigned quiet = 0, silent = 0; /* blocks without any sound, and without one of the mixer's own */
         while (err == ESP_OK && quiet < quiet_blocks && !atomic_load(&self->closing)) {
             /* a sound asked for after a stop is for the next stream: no block of this one is made once it is stopped,
              * and none is asked for while a block is made */
             xSemaphoreTake(self->guard, portMAX_DELAY);
             const bool stopped = sink->stops(sink->output) != stops, sounds = sounding(&self->mixer);
+            const bool streams = streaming(self);
             if (!stopped) {
                 asked = atomic_load(&self->asked);
                 fm_synth_mixer_fill(&self->mixer, self->block, BLOCK_FRAMES);
+                add_input(self);
             }
             xSemaphoreGive(self->guard);
             err = stopped ? ESP_ERR_NOT_FINISHED : sink->write(sink->output, self->block, BLOCK_FRAMES);
             /* a block is silence when nothing sounded before it */
-            quiet = sounds ? 0 : quiet + 1;
-            if (err == ESP_OK && quiet >= out_blocks) atomic_store(&self->heard, asked);
+            quiet = sounds || streams ? 0 : quiet + 1;
+            silent = sounds ? 0 : silent + 1;
+            if (err == ESP_OK && silent >= out_blocks) atomic_store(&self->heard, asked);
         }
         if (begun) sink->end(sink->output);
         if (err != ESP_OK) {
@@ -236,6 +297,7 @@ static void mixer_task(void *arg)
     synth_lock(false);
     sink->release(sink->output);
     fm_synth_mixer_free(&self->mixer);
+    if (self->input) input_release(self->input);
     sounds_release(self->sounds);
     vSemaphoreDelete(self->wake);
     free(self);
@@ -248,25 +310,13 @@ void dgx_tcl_mixer_free(dgx_tcl_mixer_t *self)
      * silence from here on, gives the output back and frees the mixer */
     fm_synth_mixer_free(&self->mixer);
     synth_lock(true);
+    if (self->input) {
+        self->input->mixer = NULL;
+        atomic_fetch_add(&self->input->stops, 1);
+    }
     atomic_store(&self->closing, true);
     xSemaphoreGive(self->wake);
     synth_lock(false);
-}
-
-static esp_err_t hold_output(dgx_tcl_call_t *call, dgx_tcl_value_t output, int32_t rate, int32_t factor, bool linear,
-    extra_audio_sink_t *sink)
-{
-    void *object;
-#ifdef CONFIG_DGX_TCL_EXTRA_I2S_TX
-    if (dgx_tcl_value_ref(call, output, &dgx_tcl_i2s_tx_i2s_tx_type, &object) == DGX_TCL_OK)
-        return extra_i2s_tx_hold(object, sink);
-#endif
-#ifdef CONFIG_DGX_TCL_EXTRA_PWM_AUDIO
-    if (dgx_tcl_value_ref(call, output, &dgx_tcl_pwm_audio_pwm_audio_type, &object) == DGX_TCL_OK)
-        return extra_pwm_audio_hold(object, rate, factor, linear, sink);
-#endif
-    (void)object, (void)rate, (void)factor, (void)linear, (void)sink;
-    return ESP_ERR_NOT_FOUND;
 }
 
 dgx_tcl_status_t dgx_tcl_synth_mixer_new(dgx_tcl_call_t *call, dgx_tcl_sounds_t *sounds, dgx_tcl_value_t output,
@@ -276,7 +326,7 @@ dgx_tcl_status_t dgx_tcl_synth_mixer_new(dgx_tcl_call_t *call, dgx_tcl_sounds_t 
     lock_create();
     dgx_tcl_mixer_t *self = calloc(1, sizeof *self);
     if (!self) return extra_error(call, ESP_ERR_NO_MEM);
-    esp_err_t err = hold_output(call, output, rate, factor, linear, &self->sink);
+    esp_err_t err = extra_audio_hold(call, output, rate, factor, linear, &self->sink);
     if (err == ESP_ERR_NOT_FOUND) {
         free(self);
         return dgx_tcl_error_code(call, "-output is an i2s_tx or a pwm_audio", "ESP_ERR", "ESP_ERR_INVALID_ARG",
@@ -311,6 +361,108 @@ dgx_tcl_status_t dgx_tcl_synth_mixer_new(dgx_tcl_call_t *call, dgx_tcl_sounds_t 
     return dgx_tcl_return_instance(call, self);
 }
 
+/* ---- a stream from outside, as an output is held for the mixer itself */
+
+static unsigned input_stops(void *object)
+{
+    return atomic_load(&((mixer_input_t *)object)->stops);
+}
+
+static bool input_closed(void *object)
+{
+    mixer_input_t *input = object;
+    synth_lock(true);
+    const bool closed = !input->mixer || input->mixer->sink.closed(input->mixer->sink.output);
+    synth_lock(false);
+    return closed;
+}
+
+static esp_err_t input_begin(void *object, unsigned stops)
+{
+    mixer_input_t *input = object;
+    synth_lock(true);
+    input->stream_stops = stops;
+    const bool stopped = !input->mixer || input_stopped(input);
+    if (!stopped) {
+        xStreamBufferReset(input->samples);
+        input->active = true;
+        xSemaphoreGive(input->mixer->wake);
+    }
+    synth_lock(false);
+    return stopped ? ESP_ERR_NOT_FINISHED : ESP_OK;
+}
+
+static esp_err_t input_write(void *object, const int16_t *samples, size_t frames)
+{
+    mixer_input_t *input = object;
+    const uint8_t *bytes = (const uint8_t *)samples;
+    size_t left = frames * input->frame_size;
+    while (left) {
+        if (input_stopped(input)) return ESP_ERR_NOT_FINISHED;
+        const size_t sent = xStreamBufferSend(input->samples, bytes, left, pdMS_TO_TICKS(50));
+        bytes += sent;
+        left -= sent;
+    }
+    return ESP_OK;
+}
+
+static void input_end(void *object)
+{
+    mixer_input_t *input = object;
+    while (!input_stopped(input) && !xStreamBufferIsEmpty(input->samples)) vTaskDelay(1);
+    /* the last samples go through the mixer's output */
+    if (!input_stopped(input)) vTaskDelay(pdMS_TO_TICKS(input->latency_ms) + 1);
+    synth_lock(true);
+    input->active = false;
+    synth_lock(false);
+}
+
+static void input_free(void *object)
+{
+    mixer_input_t *input = object;
+    synth_lock(true);
+    input->held = false;
+    synth_lock(false);
+    input_release(input);
+}
+
+esp_err_t extra_mixer_hold(dgx_tcl_mixer_t *self, extra_audio_sink_t *sink)
+{
+    const extra_audio_sink_t *output = &self->sink;
+    if (output->closed(output->output)) return ESP_ERR_INVALID_STATE;
+    mixer_input_t *input = self->input;
+    if (!input) {
+        input = calloc(1, sizeof *input);
+        if (!input) return ESP_ERR_NO_MEM;
+        atomic_init(&input->refs, 1);
+        atomic_init(&input->stops, 0);
+        input->mixer = self;
+        input->frame_size = output->channels * sizeof(int16_t);
+        input->latency_ms = (output->latency + BLOCK_FRAMES) * 1000 / output->rate;
+        input->samples = xStreamBufferCreate(INPUT_FRAMES * input->frame_size, 1);
+        if (!input->samples) {
+            free(input);
+            return ESP_ERR_NO_MEM;
+        }
+        synth_lock(true);
+        self->input = input;
+        synth_lock(false);
+    }
+    synth_lock(true);
+    const bool held = input->held;
+    input->held = true;
+    synth_lock(false);
+    if (held) return ESP_ERR_INVALID_STATE;
+    atomic_fetch_add(&input->refs, 1);
+    *sink = (extra_audio_sink_t){
+        .output = input, .rate = output->rate, .channels = output->channels,
+        .latency = INPUT_FRAMES + BLOCK_FRAMES + output->latency,
+        .stops = input_stops, .closed = input_closed,
+        .begin = input_begin, .write = input_write, .end = input_end, .release = input_free,
+    };
+    return ESP_OK;
+}
+
 /* A sound or a music by its name, or by its number; -1 for none, and the error said. */
 static int number_of(dgx_tcl_call_t *call, dgx_tcl_mixer_t *self, dgx_tcl_str_t word, bool music)
 {
@@ -341,7 +493,7 @@ static bool asking(dgx_tcl_mixer_t *self)
     xSemaphoreTake(self->guard, portMAX_DELAY);
     const unsigned stops = sink->stops(sink->output);
     if (stops != atomic_load(&self->stops)) {
-        silence(&self->mixer);
+        silence(self);
         atomic_store(&self->stops, stops);
     }
     return true;

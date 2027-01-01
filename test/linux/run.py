@@ -236,6 +236,124 @@ def beep(program, test, last):
     return False, f"FAIL {test}: the beep is not in the {len(played)} bytes played\n{text}"
 
 
+def tone(program, rate):
+    """A second of 440 Hz out of an MP3 file: its length, its pitch and how loud it is."""
+    test = f"mp3_{rate}"
+    good, text, played = record(program, test, f"MP3 {rate} DONE")
+    if not good:
+        return good, text
+    samples = struct.unpack(f"<{len(played) // 2}h", played)[::2]
+    loud = [i for i, value in enumerate(samples) if abs(value) > 1000] or [0, 0]
+    part = samples[loud[0]:loud[-1] + 1]
+    length, pitch = len(part) / rate, sum(a < 0 <= b for a, b in zip(part, part[1:])) * rate / len(part)
+    middle = part[len(part) // 4:len(part) // 2] or [0]
+    level = (sum(value * value for value in middle) / len(middle)) ** 0.5
+    jump = max((abs(b - a) for a, b in zip(part, part[1:])), default=0)
+    # a sine of half of the full scale, which lame makes 5 % lower; no step of it is longer than 2 pi 440 / rate of its height
+    if 0.97 < length < 1.01 and abs(pitch - 440) < 3 and abs(level / 11005 - 1) < 0.02 and jump < 16384 * 2 * 3.1416 * 440 / rate * 1.1:
+        return good, text
+    return False, f"FAIL {test}: {length:.3f} s of {pitch:.1f} Hz, level {level:.0f}, the longest step {jump}\n{text}"
+
+
+class Station(http.server.BaseHTTPRequestHandler):
+    """Internet radio with what may go wrong in it. Its sound is tone.mp3, over and over."""
+    protocol_version = "HTTP/1.1"
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../firmware/main/res/sounds/tone.mp3"), "rb") as file:
+        sound = file.read()
+    ended = threading.Event()
+    back = 0  # when the station that breaks off is on the air again
+
+    def answer(self, body, status=200, **headers):
+        self.send_response(status)
+        for name, value in headers.items():
+            self.send_header(name.replace("_", "-"), value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def station(self, seconds):
+        """Sends two seconds at once and the rest as it sounds, a title every 1000 bytes, most of them empty."""
+        begin, sent, second = time.monotonic(), 0, len(self.sound)
+        while sent < seconds * second:
+            at = sent % second
+            self.wfile.write((self.sound[at:] + self.sound)[:1000])
+            sent += 1000
+            words = {1000: b"One", 5000: b"Caf\xe9 - It's two"}.get(sent)
+            title = b"StreamTitle='" + words + b"';StreamUrl='';" if words else b""
+            self.wfile.write(bytes([(len(title) + 15) // 16]) + title.ljust((len(title) + 15) // 16 * 16, b"\0"))
+            self.wfile.flush()
+            if self.ended.wait(max(0, sent / second - 2 - (time.monotonic() - begin))):
+                break
+
+    def do_GET(self):
+        here = f"http://127.0.0.1:{self.server.server_port}"
+        name = "Tone \u266b".encode().decode("latin-1")
+        try:
+            if self.path == "/tone.mp3":
+                self.answer(self.sound, Content_Type="audio/mpeg")
+            elif self.path == "/chunked":
+                self.send_response(200)
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                for at in range(0, len(self.sound), 700):
+                    part = self.sound[at:at + 700]
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+                self.wfile.write(b"0\r\n\r\n")
+            elif self.path in ("/moved", "/circle"):
+                self.answer(b"", 302, Location="/circle" if self.path == "/circle" else here + "/tone.mp3")
+            elif self.path == "/list.m3u":
+                self.answer(f"#EXTM3U\r\n#EXTINF:-1,Tone\r\n{here}/moved\r\n".encode(), Content_Type="audio/x-mpegurl")
+            elif self.path == "/list.pls":
+                self.answer(f"[playlist]\nNumberOfEntries=1\nFile1={here}/tone.mp3\nTitle1=Tone\n".encode(), Content_Type="audio/x-scpls")
+            elif self.path == "/hls.m3u8":
+                self.answer(f"#EXTM3U\n#EXT-X-VERSION:3\n{here}/tone.mp3\n".encode(), Content_Type="application/vnd.apple.mpegurl")
+            elif self.path == "/aac":
+                self.answer(bytes(1000), Content_Type="audio/aacp")
+            elif self.path == "/noise":
+                self.answer(bytes(200000))
+            elif self.path == "/silent":
+                self.ended.wait(5)
+            elif self.path == "/icy":
+                self.close_connection = True
+                self.wfile.write(f"ICY 200 OK\r\nicy-name:{name}\r\nicy-metaint:1000\r\n\r\n".encode("latin-1"))
+                self.station(1.5)
+            elif self.path == "/breaks" and time.monotonic() < Station.back:
+                self.answer(b"", 503)
+            elif self.path == "/breaks":
+                self.close_connection = True
+                self.wfile.write(b"ICY 200 OK\r\nicy-metaint:1000\r\n\r\n")
+                self.station(1.5)
+                Station.back = time.monotonic() + 3
+            elif self.path == "/http":
+                self.close_connection = True
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("icy-name", name)
+                self.send_header("icy-metaint", "1000")
+                self.end_headers()
+                self.station(60)
+            else:
+                self.answer(b"", 404)
+        except OSError:  # the player has gone
+            self.close_connection = True
+
+    def log_message(self, *_):
+        pass
+
+
+def radio(program, **variables):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 8091), Station)
+    server.daemon_threads = True
+    server.handle_error = lambda *_: None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        return run(program, "radio", "RADIO DONE", **variables)
+    finally:
+        Station.ended.set()
+        server.shutdown()
+        server.server_close()
+
+
 def main():
     program = os.path.abspath(sys.argv[1])
     tests = [
@@ -263,6 +381,11 @@ def main():
         lambda: sound(program, "sound_pwm", "SOUND PWM DONE", 1, [(50 + i % 150 - 128) * 256 for i in range(4000) for _ in range(8)]),
         lambda: beep(program, "mixer_i2s", "MIXER I2S DONE"),
         lambda: beep(program, "mixer_pwm", "MIXER PWM DONE"),
+        lambda: run(program, "mp3", "MP3 player checks passed", SDL_AUDIODRIVER="dummy"),
+        lambda: tone(program, 22050),
+        lambda: tone(program, 48000),
+        lambda: tone(program, 16000),
+        lambda: radio(program, SDL_AUDIODRIVER="dummy"),
         # no audio device: silence that lasts as long
         lambda: run(program, "mixer_i2s", "MIXER I2S DONE", SDL_AUDIODRIVER="none"),
         lambda: run(program, "sound_i2s", "SOUND I2S DONE", SDL_AUDIODRIVER="none"),

@@ -1,0 +1,13 @@
+prefix dgx_tcl_mp3_
+include extra_priv.h
+type mp3_player {dgx_tcl_mp3_player_t *} dgx_tcl_mp3_player_free
+class mp3_player mp3_player
+constructor mp3_player {-output value {}} {-rate int 16000} {-factor int 4} {-linear bool 1} {-buffer int 16384} {-ca any {}} {-notify}
+instance mp3_player play {source value} {path any {}} {-timeout int 10000}
+instance mp3_player stop
+instance mp3_player state
+instance mp3_player title
+instance mp3_player station
+instance mp3_player volume {value int}
+instance mp3_player wait {-timeout int -1}
+callback mp3_player on_title title

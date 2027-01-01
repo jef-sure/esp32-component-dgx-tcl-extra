@@ -2,6 +2,12 @@
 #include <string.h>
 
 #include "audio.h"
+#ifdef CONFIG_DGX_TCL_EXTRA_I2S_TX
+#include "extra_i2s_tx_tcl.h"
+#endif
+#ifdef CONFIG_DGX_TCL_EXTRA_PWM_AUDIO
+#include "extra_pwm_audio_tcl.h"
+#endif
 
 static uint32_t u32_at(const uint8_t *p)
 {
@@ -69,4 +75,20 @@ esp_err_t extra_wav_open(const dgx_romfs_t *pack, const char *path, dgx_tcl_pcm_
         *copy = NULL;
     }
     return err;
+}
+
+esp_err_t extra_audio_hold(dgx_tcl_call_t *call, dgx_tcl_value_t output, int32_t rate, int32_t factor, bool linear,
+    extra_audio_sink_t *sink)
+{
+    void *object;
+#ifdef CONFIG_DGX_TCL_EXTRA_I2S_TX
+    if (dgx_tcl_value_ref(call, output, &dgx_tcl_i2s_tx_i2s_tx_type, &object) == DGX_TCL_OK)
+        return extra_i2s_tx_hold(object, sink);
+#endif
+#ifdef CONFIG_DGX_TCL_EXTRA_PWM_AUDIO
+    if (dgx_tcl_value_ref(call, output, &dgx_tcl_pwm_audio_pwm_audio_type, &object) == DGX_TCL_OK)
+        return extra_pwm_audio_hold(object, rate, factor, linear, sink);
+#endif
+    (void)object, (void)rate, (void)factor, (void)linear, (void)sink;
+    return ESP_ERR_NOT_FOUND;
 }

@@ -1,0 +1,9 @@
+# run.py looks for the tone, a file at 22050 Hz, in what SDL would play.
+i2s_tx create speaker -bclk 21 -ws 18 -dout 17 -rate @rate@
+mp3_player create player -output speaker
+player play &res sounds/tone.mp3
+if {![player wait -timeout 5000]} {error "the tone at @rate@ Hz"}
+player destroy
+while {[speaker busy]} {after 1}
+speaker destroy
+puts "MP3 @rate@ DONE"

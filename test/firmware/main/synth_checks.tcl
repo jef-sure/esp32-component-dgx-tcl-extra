@@ -8,7 +8,7 @@ expect_code [catch {sounds create bad_sounds &res www/index.html} message option
 expect_code [catch {sounds create bad_sounds &res sounds/none.bin} message options] $options ESP_ERR_NOT_FOUND "no such file of sounds"
 expect_code [catch {sounds create bad_sounds &res sounds/damaged.bin} message options] $options ESP_ERR_NOT_SUPPORTED "a damaged file of sounds"
 
-i2s_tx create mix_speaker -bclk 21 -ws 18 -dout 17 -rate 16000
+i2s_tx create mix_speaker -bclk 4 -ws 18 -dout 17 -rate 16000
 check_invalid [catch {mixer create bad_mixer -sounds built -output built} message options] $options
 check_invalid [catch {mixer create bad_mixer -sounds built -output mix_speaker -voices 0} message options] $options
 mixer create mix -sounds built -output mix_speaker -voices 4
@@ -89,7 +89,7 @@ mix_speaker destroy
 
 # the output destroyed first, at different moments of the stream: the wait ends, nothing more is taken
 for {set i 0} {$i < 20} {incr i} {
-    i2s_tx create gone_speaker -bclk 21 -ws 18 -dout 17 -rate 16000
+    i2s_tx create gone_speaker -bclk 4 -ws 18 -dout 17 -rate 16000
     mixer create gone_mix -sounds built -output gone_speaker
     gone_mix music round
     after [expr {$i % 5 * 5}]

@@ -1,4 +1,4 @@
-# The pack of files res/ for the checks, a web page, a WAV file and the file of sounds of sounds/, made here for it, and
+# The pack of files res/ for the checks, a web page, a WAV file, an MP3 file and the file of sounds of sounds/, made here for it, and
 # the same sounds built into the program. Included after idf_component_register() by the test firmware and by test/linux.
 set(here "${CMAKE_CURRENT_LIST_DIR}")
 set(pack "${CMAKE_CURRENT_BINARY_DIR}/res")
@@ -23,5 +23,6 @@ if(CONFIG_DGX_TCL_EXTRA_SYNTH)
         COMMAND_ERROR_IS_FATAL ANY)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${here}/sounds/tune.mml" "${here}/sounds/round.mml")
 endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${here}/sounds/beep.wav" "${here}/res/www/index.html" "${here}/res/www/empty.css")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${here}/sounds/beep.wav" "${here}/res/www/index.html" "${here}/res/www/empty.css"
+    "${here}/res/sounds/tone.mp3")
 dgx_romfs_create_partition_image(res "${pack}" FLASH_IN_PROJECT)

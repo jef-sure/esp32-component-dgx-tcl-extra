@@ -122,6 +122,23 @@ config DGX_TCL_EXTRA_SYNTH
         jef-sure/fm-synthesizer, whose fm_synth_use() in the program's CMake
         chooses the synthesizers the firmware carries.
 
+config DGX_TCL_EXTRA_MP3
+    bool "MP3 player"
+    depends on DGX_TCL_EXTRA_I2S_TX || DGX_TCL_EXTRA_PWM_AUDIO
+    default n
+    help
+        Add the mp3_player class: MP3 files of a pack through an i2s_tx, a
+        pwm_audio or a mixer object. Brings in esphome/micro-mp3.
+
+config DGX_TCL_EXTRA_MP3_HTTP
+    bool "MP3 over HTTP: internet radio"
+    depends on DGX_TCL_EXTRA_MP3
+    default y
+    help
+        Let mp3_player play from an address, http:// or https://. Without it
+        a program that has no other use for the HTTP client and TLS of
+        ESP-IDF does not carry them.
+
 config DGX_TCL_EXTRA_USB_HID
     bool "USB HID keyboard"
     depends on SOC_USB_OTG_SUPPORTED || IDF_TARGET_LINUX
@@ -260,7 +277,7 @@ config DGX_TCL_EXTRA_CAMERA
 # The conditions of the dependencies in idf_component.yml read these. They have no prompt and no dependency and are
 # numbers, so every sdkconfig holds them, 0 included, as the component manager needs; the options above are missing on
 # a chip without the peripheral and in a program without the Tcl interpreter. Of these components the linux target
-# needs only mqtt.
+# needs only mqtt, fm-synthesizer and micro-mp3.
 config DGX_TCL_EXTRA_NEEDS_LED_STRIP
     int
     default 1 if DGX_TCL_EXTRA_LED_STRIP && !IDF_TARGET_LINUX
@@ -284,6 +301,11 @@ config DGX_TCL_EXTRA_NEEDS_MQTT
 config DGX_TCL_EXTRA_NEEDS_FM_SYNTH
     int
     default 1 if DGX_TCL_EXTRA_SYNTH
+    default 0
+
+config DGX_TCL_EXTRA_NEEDS_MICRO_MP3
+    int
+    default 1 if DGX_TCL_EXTRA_MP3
     default 0
 
 config DGX_TCL_EXTRA_NEEDS_TINYUSB
