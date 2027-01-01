@@ -32,7 +32,7 @@
 ## Содержание
 
 - Чип, память и хранение: [`esp`](#esp), [`crypto`](#crypto), [`nvs`](#nvs), [`buffer`](#buffer)
-- Периферия: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM-ресурсы](#pcm-ресурсы), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`mp3_player`](#mp3_player), [`i2s_rx`](#i2s_rx), [`camera`](#camera), [`usb_hid_keyboard`](#usb_hid_keyboard)
+- Периферия: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM-ресурсы](#pcm-ресурсы), [`i2s_tx`](#i2s_tx), [`es8311`](#es8311), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`mp3_player`](#mp3_player), [`i2s_rx`](#i2s_rx), [`camera`](#camera), [`usb_hid_keyboard`](#usb_hid_keyboard)
 - Сеть: [`wifi_station`](#wifi_station), [`wifi_ap`](#wifi_ap), [`captive_dns`](#captive_dns), [`esp_now`](#esp_now), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`json`](#json), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
 - Bluetooth: [`ble_server`](#ble_server), [`ble_service`](#ble_service), [`ble_characteristic`](#ble_characteristic), [`ble_client`](#ble_client)
 
@@ -1679,6 +1679,66 @@ obj stop
 Прерывает текущее воспроизведение. Ждавший `write` или `play` завершается ошибкой `ESP_ERR_INVALID_STATE`. Если ничего не играет, на следующее воспроизведение не влияет. Если объект занят классом `mixer`, обрываются его звуки и мелодия, а сам он продолжает работать.
 
 **Возвращает:** пусто. **Ждёт:** нет.
+
+## es8311
+
+Кодек ES8311, который на многих платах стоит между I2S и усилителем динамика. `es8311` - класс на Tcl (`tcl/es8311.tcl`), наследник `i2c_device`: он настраивает кодек по I2C, а звук идёт через [`i2s_tx`](#i2s_tx). Настраивается только воспроизведение, микрофонный вход кодека остаётся выключенным.
+
+Доступен всегда вместе с `i2c_device`. Файл компилируется в один модуль со скриптом, который им пользуется, поэтому в `dgx_tcl_need()` указываются оба:
+
+```cmake
+idf_component_get_property(extra_dir jef-sure__dgx-tcl-extra COMPONENT_DIR)
+dgx_tcl_need(app.tcl "${extra_dir}/tcl/es8311.tcl")
+```
+
+На многих платах усилитель включается отдельным выводом. Класс его не трогает: включите его командой `gpio set`, когда объект создан.
+
+### Конструктор
+
+```
+es8311 create name -bus i2c_bus ?-option value? ...
+es8311 new -bus i2c_bus ?-option value? ...
+```
+
+| Опция | Тип | По умолчанию | Значение |
+| --- | --- | --- | --- |
+| `-bus` | объект класса `i2c_bus` | обязательно | Шина, на которой стоит кодек. |
+| `-address` | целое | 0x18 | Семибитный адрес. |
+| `-frequency` | целое | 100000 | Частота SCL в Гц. |
+| `-rate` | целое | 16000 | Частота дискретизации, та же, что `-rate` у `i2s_tx`: от 8000 до 64000 Гц, а с `-mclk false` - от 32000 до 64000 Гц. |
+| `-mclk` | логическое | истина | Истина, если `i2s_tx` даёт кодеку такт MCLK опцией `-mclk`. Ложь: кодек получает свой такт из BCLK, это для плат без такой линии. |
+| `-gain` | число | 0 | См. `gain`. |
+
+Конструктор около 35 мс ждёт обмена по I2C, поэтому ему нужен скрипт, который может ждать.
+
+Ошибки:
+
+- Простые ошибки Tcl: `es8311 options must be option-value pairs`; `unknown es8311 option: <option>`; `es8311 -rate must be between <least> and 64000 Hz`; `es8311 -mclk must be a boolean`; ошибка `gain`; `the device at this address is not an ES8311`.
+- Ошибки конструктора `i2c_device` и обмена по шине передаются как есть, например когда по этому адресу никто не отвечает.
+
+### gain
+
+```
+obj gain decibels
+```
+
+Задаёт усиление кодека, от -95.5 до 32 дБ, с шагом 0,5 дБ. При 0 отсчёты звучат как есть, выше 0 громкий звук ограничивается.
+
+**Возвращает:** ничего.
+**Ждёт:** да, обмена по I2C.
+**Ошибки:** простая ошибка `es8311 gain must be between -95.5 and 32 dB`; ошибки `i2c_device write` передаются как есть.
+
+### mute
+
+```
+obj mute boolean
+```
+
+Выключает звук кодека или включает его снова с прежним усилением.
+
+**Возвращает:** ничего.
+**Ждёт:** да, обмена по I2C.
+**Ошибки:** простая ошибка `es8311 mute takes a boolean`; ошибки `i2c_device write` передаются как есть.
 
 ## pwm_audio
 

@@ -116,6 +116,7 @@ files:
     - "host/**/*.c"
     - "tcl/servo.tcl"
     - "tcl/captive_dns.tcl"
+    - "tcl/es8311.tcl"
     - "README.md"
     - "README-ru.md"
     - "docs/reference-en.md"

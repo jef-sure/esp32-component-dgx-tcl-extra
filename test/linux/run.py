@@ -358,6 +358,7 @@ def main():
     program = os.path.abspath(sys.argv[1])
     tests = [
         lambda: run(program, "mqtt", "MQTT destroy during connect checks passed"),  # the longest
+        lambda: run(program, "codec", "ES8311 checks passed"),
         lambda: run(program, "unconnected", "Modbus RTU validation, timeout, broadcast, destroy and reopen checks passed"),
         lambda: run(program, "storage", "Power checks passed"),
         lambda: wired(program, "uart_loopback", "ALL UART LOOPBACK TESTS PASSED", [0]),

@@ -32,7 +32,7 @@ Each class is a TclOO class: an object is made with `create name` or `new` and r
 ## Contents
 
 - Chip, memory and storage: [`esp`](#esp), [`crypto`](#crypto), [`nvs`](#nvs), [`buffer`](#buffer)
-- Peripherals: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`mp3_player`](#mp3_player), [`i2s_rx`](#i2s_rx), [`camera`](#camera), [`usb_hid_keyboard`](#usb_hid_keyboard)
+- Peripherals: [`ds18b20`](#ds18b20), [`adc`](#adc), [`pwm`](#pwm), [`servo`](#servo), [`i2c_bus`](#i2c_bus), [`i2c_device`](#i2c_device), [`spi_bus`](#spi_bus), [`spi_device`](#spi_device), [`uart`](#uart), [`uart_rs485`](#uart_rs485), [`modbus_rtu_client`](#modbus_rtu_client), [`led_strip`](#led_strip), [`touch`](#touch), [`pcnt`](#pcnt), [`rmt_tx`](#rmt_tx), [`rmt_rx`](#rmt_rx), [`mcpwm`](#mcpwm), [`twai`](#twai), [PCM resources](#pcm-resources), [`i2s_tx`](#i2s_tx), [`es8311`](#es8311), [`pwm_audio`](#pwm_audio), [`sounds`](#sounds), [`mixer`](#mixer), [`mp3_player`](#mp3_player), [`i2s_rx`](#i2s_rx), [`camera`](#camera), [`usb_hid_keyboard`](#usb_hid_keyboard)
 - Network: [`wifi_station`](#wifi_station), [`wifi_ap`](#wifi_ap), [`captive_dns`](#captive_dns), [`esp_now`](#esp_now), [`http_server`](#http_server), [`mdns`](#mdns), [`clock`](#clock), [`sntp`](#sntp), [`json`](#json), [`http_client`](#http_client), [`mqtt_client`](#mqtt_client), [`tcp_socket`](#tcp_socket), [`udp_socket`](#udp_socket), [`websocket_client`](#websocket_client), [`modbus_tcp_client`](#modbus_tcp_client)
 - Bluetooth: [`ble_server`](#ble_server), [`ble_service`](#ble_service), [`ble_characteristic`](#ble_characteristic), [`ble_client`](#ble_client)
 
@@ -1679,6 +1679,66 @@ obj stop
 Cuts off the current playback. The `write` or `play` that was waiting fails with `ESP_ERR_INVALID_STATE`. When nothing plays, it has no effect on the next playback. When a `mixer` holds the object, its sounds and music are cut off; the mixer remains usable.
 
 **Returns:** empty. **Waits:** no.
+
+## es8311
+
+The ES8311 codec, which many boards put between I2S and the amplifier of the speaker. `es8311` is a Tcl class (`tcl/es8311.tcl`) that inherits from `i2c_device`: it sets the codec up over I2C, and the sound goes through an [`i2s_tx`](#i2s_tx). It sets up playing; the microphone input of the codec stays off.
+
+Always available with `i2c_device`. The file is compiled into the same module as the script that uses it, by naming both files in `dgx_tcl_need()`:
+
+```cmake
+idf_component_get_property(extra_dir jef-sure__dgx-tcl-extra COMPONENT_DIR)
+dgx_tcl_need(app.tcl "${extra_dir}/tcl/es8311.tcl")
+```
+
+Many boards have a pin that turns the amplifier on. The class does not touch it: set it with `gpio set` once the codec is created.
+
+### Constructor
+
+```
+es8311 create name -bus i2c_bus ?-option value? ...
+es8311 new -bus i2c_bus ?-option value? ...
+```
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `-bus` | object of class `i2c_bus` | required | The bus the codec is on. |
+| `-address` | integer | 0x18 | The 7-bit address. |
+| `-frequency` | integer | 100000 | The SCL frequency in Hz. |
+| `-rate` | integer | 16000 | The sample rate, the same as `-rate` of the `i2s_tx`: 8000 to 64000 Hz, or 32000 to 64000 Hz with `-mclk false`. |
+| `-mclk` | boolean | true | True when the `i2s_tx` gives the codec its MCLK, by `-mclk`. False: the codec makes its clock from BCLK, for boards without that line. |
+| `-gain` | number | 0 | See `gain`. |
+
+The constructor waits about 35 ms for the I2C transfers, so it needs a script that can wait.
+
+Errors:
+
+- Plain Tcl errors: `es8311 options must be option-value pairs`; `unknown es8311 option: <option>`; `es8311 -rate must be between <least> and 64000 Hz`; `es8311 -mclk must be a boolean`; the error of `gain`; `the device at this address is not an ES8311`.
+- Errors of the `i2c_device` constructor and of its transfers, passed through, for example when nothing answers at the address.
+
+### gain
+
+```
+obj gain decibels
+```
+
+Sets the gain of the codec, -95.5 to 32 dB, in steps of 0.5 dB. At 0 the samples play as they are; above 0 loud sound is clipped.
+
+**Returns:** nothing.
+**Waits:** yes, for an I2C transfer.
+**Errors:** the plain error `es8311 gain must be between -95.5 and 32 dB`; errors of `i2c_device write` passed through.
+
+### mute
+
+```
+obj mute boolean
+```
+
+Silences the codec, or lets it sound again at the same gain.
+
+**Returns:** nothing.
+**Waits:** yes, for an I2C transfer.
+**Errors:** the plain error `es8311 mute takes a boolean`; errors of `i2c_device write` passed through.
 
 ## pwm_audio
 

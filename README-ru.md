@@ -431,6 +431,20 @@ sound play &res sounds/bell.wav
 
 `busy` сообщает, играет ли звук, `stop` прерывает его. Прерванные `write` и `play` завершаются ошибкой `ESP_ERR_INVALID_STATE`, так же как при `destroy` во время воспроизведения. `i2s_tx` и `pwm_audio` пользуются одной задачей звука, поэтому звуки разных объектов играют по очереди: `play` второго объекта ждёт конца первого. Второй `write` или `play` того же объекта, пока он играет, сразу даёт `ESP_ERR_INVALID_STATE`. Задача преобразует кадры блоками и возвращает управление скрипту, когда DMA доиграл последний.
 
+На многих платах отсчёты идут в кодек ES8311, и до первого звука его надо настроить по I²C. Это делает класс [`es8311`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/tcl/es8311.tcl), написанный на Tcl поверх `i2c_device`. Так подключён кодек на Guition JC8012P4A1C:
+
+```tcl
+i2c_bus create wires -sda 7 -scl 8
+i2s_tx create speaker -mclk 13 -bclk 12 -ws 10 -dout 9 -rate 44100
+es8311 create codec -bus wires -rate 44100 -gain -24
+gpio mode 20 output
+gpio set 20 1                    ;# усилитель
+mp3_player create player -output speaker
+player play &res music/morning.mp3
+```
+
+`-rate` - та же частота, что у `i2s_tx`. Если на плате нет линии MCLK, с `-mclk false` кодек берёт такт из BCLK, от 32000 Гц и выше. `gain` меняет усиление от -95.5 до 32 дБ, `mute` выключает звук. Файл компилируется вместе со скриптом, как и `servo`: `dgx_tcl_need(app.tcl "${extra_dir}/tcl/es8311.tcl")`.
+
 ### Звук через ШИМ
 
 `pwm_audio` (`CONFIG_DGX_TCL_EXTRA_PWM_AUDIO`) играет те же ресурсы PCM без кодека: канал LEDC даёт восьмибитную ШИМ-несущую, а аппаратный таймер GPTimer меняет заполнение с частотой отсчётов. На выводе GPIO получается ШИМ, и для динамика нужны фильтр и усилитель.

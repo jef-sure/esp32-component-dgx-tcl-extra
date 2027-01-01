@@ -431,6 +431,20 @@ sound play &res sounds/bell.wav
 
 `busy` tells whether a sound is playing and `stop` cuts it off. A cut-off `write` or `play` fails with `ESP_ERR_INVALID_STATE`, as it does on `destroy` during playback. `i2s_tx` and `pwm_audio` share one sound task, so sounds of different objects play in turn: `play` on a second object waits for the first to finish. A second `write` or `play` on the same object while it plays fails at once with `ESP_ERR_INVALID_STATE`. The task converts frames in blocks and returns control to the script when DMA has played the last one.
 
+On many boards the samples go to an ES8311 codec, which has to be set up over I²C before it sounds. The [`es8311`](https://github.com/jef-sure/esp32-component-dgx-tcl-extra/blob/main/tcl/es8311.tcl) class, written in Tcl over `i2c_device`, does that. This is the wiring of the Guition JC8012P4A1C:
+
+```tcl
+i2c_bus create wires -sda 7 -scl 8
+i2s_tx create speaker -mclk 13 -bclk 12 -ws 10 -dout 9 -rate 44100
+es8311 create codec -bus wires -rate 44100 -gain -24
+gpio mode 20 output
+gpio set 20 1                    ;# the amplifier
+mp3_player create player -output speaker
+player play &res music/morning.mp3
+```
+
+`-rate` is the rate of the `i2s_tx`. On a board without the MCLK line `-mclk false` lets the codec take its clock from BCLK, at 32000 Hz and above. `gain` changes the gain from -95.5 to 32 dB, and `mute` silences the codec. The file is compiled together with the script, as with `servo`: `dgx_tcl_need(app.tcl "${extra_dir}/tcl/es8311.tcl")`.
+
 ### Sound over PWM
 
 `pwm_audio` (`CONFIG_DGX_TCL_EXTRA_PWM_AUDIO`) plays the same PCM resources without a codec: an LEDC channel makes an 8-bit PWM carrier, and a GPTimer hardware timer updates the duty at the sample rate. The GPIO outputs PWM, so a speaker needs a filter and an amplifier.
