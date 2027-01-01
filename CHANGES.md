@@ -1,5 +1,44 @@
 # Changes
 
+## 0.3.0 - 2027-01-01
+
+Options that are off by default are now flags, so scripts that wrote `-notify true` have to be changed. DGX 0.13.7 is
+needed, as before.
+
+Changed:
+
+- `-notify`, `-events`, `-indicate`, `-dma`, `-center`, `-invert`, `-invert_rts`, `-retain`, `-readonly`, `-extended`,
+  `-remote`, `-broadcast`, `-attach` and `-hidden` are written without a value, like the flags of DGX:
+  `uart create u -port 1 -notify`. A value computed by the script goes after `-options`: `-options -retain $keep`. The
+  old form, `-notify true`, is an error.
+
+Added:
+
+- `wifi_ap` (`CONFIG_DGX_TCL_EXTRA_WIFI_AP`): the chip as a Wi-Fi access point with a DHCP server, alone or beside
+  `wifi_station` and `esp_now`, with callbacks when a client joins or leaves.
+- `captive_dns`, a class in Tcl (`tcl/captive_dns.tcl`): a phone that joins the access point is offered the page of the
+  board.
+- `wifi_station` and `wifi_ap` on the ESP32-P4, through the second chip of its board and Espressif's esp_hosted. ESP-IDF
+  5.5 or later is needed for that.
+- `mp3_player` (`CONFIG_DGX_TCL_EXTRA_MP3`): MP3 files of a pack and internet radio over HTTP and HTTPS, through
+  `i2s_tx`, `pwm_audio` or a `mixer`, where it sounds together with music and sounds of the synthesizer.
+- `es8311`, a class in Tcl (`tcl/es8311.tcl`): sets up the ES8311 codec that many boards have between I2S and the
+  speaker.
+- `camera` (`CONFIG_DGX_TCL_EXTRA_CAMERA`): JPEG pictures from a camera on the parallel port of an ESP32, ESP32-S2 or
+  ESP32-S3 with PSRAM.
+- `esp firmware`: the name, the version and the build time of the firmware, and the version of ESP-IDF.
+
+Deprecated:
+
+- `-gmt` of the `clock` commands: use `-timezone GMT`. It works until version 1.0, and its first use writes a warning to
+  the log.
+
+Fixed:
+
+- `play` or `write` of an output, or a new `mixer` on it, right after a `mixer` that was still sounding was destroyed no
+  longer fails with `ESP_ERR_INVALID_STATE`.
+- `pwm_audio` builds on ESP-IDF 6.0.
+
 ## 0.2.3 - 2027-01-01
 
 `clock` counts past 2038. This version needs DGX 0.13.7.
